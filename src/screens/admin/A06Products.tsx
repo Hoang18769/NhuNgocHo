@@ -160,6 +160,9 @@ export function A06Products() {
     }
   }
 
+  // Giữ lại để bật lại nút "Nhân bản" khi cần; hiện nút đang bị ẩn trong JSX.
+  void onDuplicate
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async function onDuplicate(product: Product) {
     setActionError(null)
     try {
@@ -249,22 +252,22 @@ export function A06Products() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Ảnh</th>
+                <th className="admin-cell--narrow">Ảnh</th>
                 <th>Tên món</th>
-                <th>Đơn vị</th>
+                <th className="admin-cell--narrow">Đơn vị</th>
                 <th>Danh mục</th>
-                <th>Giá gốc</th>
-                <th>Đã bán</th>
+                <th className="admin-cell--narrow">Giá gốc</th>
+                <th className="admin-cell--narrow">Đã bán</th>
                 <th>Mô tả</th>
                 <th>Lựa chọn</th>
-                <th>Bán</th>
+                <th className="admin-cell--narrow">Bán</th>
                 <th className="admin-cell--actions">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((product) => (
                 <tr key={product.id}>
-                  <td>
+                  <td className="admin-cell--narrow">
                     {product.image_url ? (
                       <img
                         className="admin-thumb"
@@ -283,10 +286,10 @@ export function A06Products() {
                     {product.is_featured ? ' ★' : ''}
                     {product.is_active ? '' : ' (ẩn)'}
                   </td>
-                  <td>{showValue(product.unit)}</td>
+                  <td className="admin-cell--narrow">{showValue(product.unit)}</td>
                   <td>{categoryById.get(product.category_id)?.name ?? '— (không rõ)'}</td>
-                  <td>{formatVnd(product.base_price)}</td>
-                  <td>{sales.get(product.id) ?? 0}</td>
+                  <td className="admin-cell--narrow">{formatVnd(product.base_price)}</td>
+                  <td className="admin-cell--narrow">{sales.get(product.id) ?? 0}</td>
                   <td className="admin-cell--wrap">{showValue(product.description)}</td>
                   <td>
                     {groupsFor(product.id).length === 0
@@ -295,7 +298,7 @@ export function A06Products() {
                           .map((group) => `${group.name} (${choicesFor(group.id).length})`)
                           .join(', ')}
                   </td>
-                  <td>
+                  <td className="admin-cell--narrow">
                     <label className="admin-checkbox">
                       <input
                         type="checkbox"
@@ -312,7 +315,8 @@ export function A06Products() {
                       onClick={() => setEditing({ mode: 'edit', product })}
                     >
                       Sửa
-                    </button>{' '}
+                    </button>
+                    {/* Tạm ẩn: nhân bản từng gây ra bản sao trùng trong menu.
                     <button
                       type="button"
                       className="button button--ghost"
@@ -320,6 +324,7 @@ export function A06Products() {
                     >
                       Nhân bản
                     </button>
+                    */}
                   </td>
                 </tr>
               ))}

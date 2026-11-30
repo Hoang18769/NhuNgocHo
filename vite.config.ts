@@ -44,6 +44,10 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Bản mới phải thay bản cũ ngay. Thiếu hai dòng này, client giữ bundle
+        // cũ vô thời hạn (từng gây lỗi gửi sai khoá Supabase sau khi deploy).
+        skipWaiting: true,
+        clientsClaim: true,
       },
       devOptions: { enabled: false },
     }),

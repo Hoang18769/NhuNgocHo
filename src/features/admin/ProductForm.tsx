@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { saveProduct } from '@/data/menuAdmin'
+import { uploadProductImage } from '@/data/storage'
+import { friendlyDataError } from '@/lib/errors'
 import type {
   Category,
   ChoiceDraft,
@@ -67,6 +69,22 @@ export function ProductForm({
   const [priceInput, setPriceInput] = useState(String(product?.base_price ?? 0))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+
+  async function onPickImage(file: File | undefined) {
+    if (!file) return
+    setUploadError(null)
+    setUploading(true)
+    try {
+      const url = await uploadProductImage(file)
+      patch({ image_url: url })
+    } catch (err) {
+      setUploadError(friendlyDataError(err))
+    } finally {
+      setUploading(false)
+    }
+  }
 
   function patch(next: Partial<ProductDraft>) {
     setDraft((prev) => ({ ...prev, ...next }))
@@ -248,15 +266,44 @@ export function ProductForm({
 
           <div className="admin-field admin-form-grid__full">
             <label className="admin-field__label" htmlFor="p-image">
-              Ảnh (URL)
+              Ảnh món
             </label>
-            <input
-              id="p-image"
-              className="admin-input"
-              value={draft.image_url ?? ''}
-              onChange={(event) => patch({ image_url: event.target.value })}
-              placeholder="https://…"
-            />
+            <div className="admin-image-field">
+              {draft.image_url ? (
+                <img className="admin-image-preview" src={draft.image_url} alt="Ảnh món" />
+              ) : (
+                <span className="admin-image-preview admin-image-preview--empty" aria-hidden="true">
+                  ?
+                </span>
+              )}
+              <div className="admin-image-field__actions">
+                <label className="button button--secondary admin-file-button">
+                  {uploading ? 'Đang tải…' : draft.image_url ? 'Đổi ảnh' : 'Chọn ảnh'}
+                  <input
+                    id="p-image"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="admin-file-input"
+                    onChange={(event) => void onPickImage(event.target.files?.[0])}
+                    disabled={uploading}
+                  />
+                </label>
+                {draft.image_url ? (
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    onClick={() => patch({ image_url: null })}
+                    disabled={uploading}
+                  >
+                    Bỏ ảnh
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            {uploadError ? <p className="admin-error">{uploadError}</p> : null}
+            <span className="admin-field__hint">
+              JPG, PNG hoặc WebP. Ảnh tự nén còn khoảng 300KB trước khi tải lên.
+            </span>
           </div>
 
           <div className="admin-field admin-form-grid__full">
