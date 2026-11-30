@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Đặt món">
+  <rect width="512" height="512" fill="#b23a1f" />
+  <path d="M170 290h172a9 9 0 0 1 9 9c0 33-27 61-61 61h-68c-34 0-61-28-61-61a9 9 0 0 1 9-9Z" fill="#fff" />
+  <rect x="210" y="160" width="16" height="105" rx="8" fill="#fff" />
+  <rect x="254" y="160" width="16" height="105" rx="8" fill="#fff" />
+  <rect x="298" y="160" width="16" height="105" rx="8" fill="#fff" />
+</svg>

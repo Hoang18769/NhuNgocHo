@@ -1,0 +1,151 @@
+import { supabase } from '@/lib/supabase'
+import type { Database } from '@/types/database'
+
+export type Order = Database['public']['Tables']['orders']['Row']
+export type OrderItem = Database['public']['Tables']['order_items']['Row']
+export type OrderEvent = Database['public']['Tables']['order_events']['Row']
+export type OrderStatus = Database['public']['Enums']['order_status']
+export type OrderType = Database['public']['Enums']['order_type']
+
+export type OrderWithItems = Order & { items: OrderItem[] }
+
+/**
+ * Hàng đợi đơn cho A-02. Đọc trực tiếp bảng orders (admin có RLS admin_all);
+ * mọi thay đổi trạng thái phải qua RPC ở §3.2 để giữ E-13.
+ */
+export async function fetchOrderQueue(statuses: OrderStatus[]): Promise<OrderWithItems[]> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .in('status', statuses)
+    .order('created_at', { ascending: true })
+    .limit(200)
+  if (error) throw new Error(error.message)
+
+  return (data ?? []).map((row) => {
+    const { order_items: items, ...order } = row
+    return { ...(order as Order), items: (items as OrderItem[]) ?? [] }
+  })
+}
+
+/** Đơn gần đây (completed/cancelled trong 24 giờ). */
+export async function fetchRecentOrders(): Promise<OrderWithItems[]> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .in('status', ['completed', 'cancelled'])
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((row) => {
+    const { order_items: items, ...order } = row
+    return { ...(order as Order), items: (items as OrderItem[]) ?? [] }
+  })
+}
+
+export async function fetchOrder(id: number): Promise<OrderWithItems> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('id', id)
+    .single()
+  if (error || !data) throw new Error(error?.message ?? 'Không tìm thấy đơn.')
+  const { order_items: items, ...order } = data
+  return { ...(order as Order), items: (items as OrderItem[]) ?? [] }
+}
+
+export async function fetchOrderEvents(orderId: number): Promise<OrderEvent[]> {
+  const { data, error } = await supabase
+    .from('order_events')
+    .select('*')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(error.message)
+  return data ?? []
+}
+
+// ---- RPC theo spec §3.2 ----
+export async function adminApproveRequest(orderId: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_approve_request', { p_order_id: orderId })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminRejectRequest(orderId: number, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_reject_request', {
+    p_order_id: orderId,
+    p_reason: reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminAddEta(orderId: number, minutes: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_add_eta', { p_order_id: orderId, p_minutes: minutes })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminMarkReady(orderId: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_mark_ready', { p_order_id: orderId })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminCompleteOrder(orderId: number, paid: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_complete_order', {
+    p_order_id: orderId,
+    p_paid: paid,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminCancelOrder(orderId: number, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_cancel_order', {
+    p_order_id: orderId,
+    p_reason: reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminProposeAdjustment(
+  orderId: number,
+  deliveryFee: number,
+  adjustmentAmount: number,
+  note: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('admin_propose_adjustment', {
+    p_order_id: orderId,
+    p_delivery_fee: deliveryFee,
+    p_adjustment_amount: adjustmentAmount,
+    p_note: note,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function adminMarkMessengerHandoff(orderId: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_mark_messenger_handoff', { p_order_id: orderId })
+  if (error) throw new Error(error.message)
+}
+
+export const STATUS_LABELS: Record<OrderStatus, string> = {
+  request: 'Chờ duyệt',
+  new: 'Đã nhận',
+  completed: 'Hoàn tất',
+  cancelled: 'Đã huỷ',
+}
+
+export const TYPE_LABELS: Record<OrderType, string> = {
+  pickup_now: 'Lấy ngay',
+  pickup_scheduled: 'Hẹn giờ',
+  delivery: 'Giao đi',
+  dine_in: 'Tại quán',
+}
+
+export const REQUEST_REASON_LABELS: Record<string, string> = {
+  set_note: 'Đổi món / ghi chú',
+  unverified_customer: 'Khách chưa xác minh',
+  too_far: 'Xa quá bán kính miễn phí',
+  below_min: 'Dưới giá trị miễn phí',
+  hard_route: 'Đường khó',
+  price_change: 'Đổi giá',
+  other: 'Khác',
+}

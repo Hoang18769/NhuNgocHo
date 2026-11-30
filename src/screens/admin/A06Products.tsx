@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { friendlyDataError } from '@/lib/errors'
+import { useDebounced } from '@/lib/useDebounced'
+import { ScreenState } from '@/components/ScreenState'
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
+import {
+  duplicateProduct,
+  fetchCategories,
+  fetchProducts,
+  fetchSalesCounts,
+  setProductAvailability,
+} from '@/data/menuAdmin'
+import type {
+  Category,
+  Product,
+  ProductSortKey,
+  VariantChoice,
+  VariantGroup,
+} from '@/data/menuAdmin'
+import { supabase } from '@/lib/supabase'
+import { ProductForm } from '@/features/admin/ProductForm'
+import { formatVnd } from '@/lib/money'
+
+const SORT_LABELS: Record<ProductSortKey, string> = {
+  default: 'Thứ tự mặc định',
+  category: 'Theo danh mục',
+  'price-asc': 'Giá tăng dần',
+  'price-desc': 'Giá giảm dần',
+  'name-asc': 'Tên A → Z',
+  'sales-desc': 'Bán chạy nhất',
+}
+
+/** Field null từ DB vẫn phải hiện ra, không ẩn. */
+function showValue(value: string | null | undefined): string {
+  return value && value.trim() ? value : '— (trống)'
+}
+
+/** A-06 — Quản lý món (/admin/products). Truy vấn DB sau debounce. */
+export function A06Products() {
+  const [categories, setCategories] = useState<Category[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [groups, setGroups] = useState<VariantGroup[]>([])
+  const [choices, setChoices] = useState<VariantChoice[]>([])
+  const [sales, setSales] = useState<Map<number, number>>(new Map())
+  const [toppingSuggestions, setToppingSuggestions] = useState<{ product_id: number; topping_id: number }[]>([])
+
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebounced(searchInput, 350)
+  const [categoryId, setCategoryId] = useState<number | 'all'>('all')
+  const [sortKey, setSortKey] = useState<ProductSortKey>('default')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null)
+  const [refError, setRefError] = useState<string | null>(null)
+
+  const rowsKey = `${search}|${categoryId}|${sortKey}|${reloadKey}`
+
+  const [editing, setEditing] = useState<{ mode: 'new' } | { mode: 'edit'; product: Product } | null>(
+    null,
+  )
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  // Danh mục, lựa chọn, topping, lượt bán: tải một lần.
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchCategories(), fetchSalesCounts(), loadVariantData()])
+      .then(([categoryRows, salesMap, variant]) => {
+        if (cancelled) return
+        setCategories(categoryRows)
+        setSales(salesMap)
+        setGroups(variant.groups)
+        setChoices(variant.choices)
+        setToppingSuggestions(variant.toppingSuggestions)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setRefError(friendlyDataError(err))
+      })
+    return () => {
+      cancelled = true
+    }
+    // Chỉ tải lại khi có thao tác ghi (refresh) làm dữ liệu tham chiếu đổi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey])
+
+  // Món: TRUY VẤN DB mỗi khi bộ lọc (đã debounce) hoặc sắp xếp đổi.
+  // Sắp theo lượt bán thì sắp trên kết quả đã có lượt bán tải từ DB.
+  useEffect(() => {
+    let cancelled = false
+    fetchProducts({ search, categoryId, sort: sortKey === 'sales-desc' ? 'default' : sortKey })
+      .then((result) => {
+        if (cancelled) return
+        const ordered =
+          sortKey === 'sales-desc'
+            ? [...result].sort(
+                (a, b) => (sales.get(b.id) ?? 0) - (sales.get(a.id) ?? 0),
+              )
+            : result
+        setProducts(ordered)
+        setLoadedKey(rowsKey)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLoadError({ key: rowsKey, message: friendlyDataError(err) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [search, categoryId, sortKey, rowsKey, sales])
+
+  const currentError = loadError?.key === rowsKey ? loadError.message : null
+  const state = currentError
+    ? ('error' as const)
+    : refError
+      ? ('error' as const)
+      : loadedKey !== rowsKey
+        ? ('loading' as const)
+        : products.length === 0
+          ? ('empty' as const)
+          : ('success' as const)
+
+  const categoryById = useMemo(() => {
+    const map = new Map<number, Category>()
+    for (const category of categories) map.set(category.id, category)
+    return map
+  }, [categories])
+
+  /**
+   * Mặc định: gom theo đúng thứ tự danh mục (sort_order), trong mỗi danh mục
+   * theo sort_order của món. Nhờ vậy lướt hết Kimbap mới sang món Gà.
+   */
+  const rows = useMemo(() => {
+    if (sortKey !== 'default') return products
+    const categoryOrder = (product: Product) =>
+      categoryById.get(product.category_id)?.sort_order ?? Number.MAX_SAFE_INTEGER
+    return [...products].sort(
+      (a, b) =>
+        categoryOrder(a) - categoryOrder(b) ||
+        a.sort_order - b.sort_order ||
+        a.id - b.id,
+    )
+  }, [products, sortKey, categoryById])
+
+  const refresh = useCallback(() => setReloadKey((key) => key + 1), [])
+
+  function groupsFor(productId: number): VariantGroup[] {
+    return groups.filter((group) => group.product_id === productId)
+  }
+
+  function choicesFor(groupId: number): VariantChoice[] {
+    return choices.filter((choice) => choice.group_id === groupId)
+  }
+
+  async function toggleSold(product: Product) {
+    setActionError(null)
+    try {
+      await setProductAvailability(product.id, !product.is_available)
+      refresh()
+    } catch (err) {
+      setActionError(friendlyDataError(err))
+    }
+  }
+
+  async function onDuplicate(product: Product) {
+    setActionError(null)
+    try {
+      await duplicateProduct(
+        product,
+        groupsFor(product.id),
+        choices,
+        toppingSuggestions
+          .filter((suggestion) => suggestion.product_id === product.id)
+          .map((suggestion) => suggestion.topping_id),
+      )
+      refresh()
+    } catch (err) {
+      setActionError(friendlyDataError(err))
+    }
+  }
+
+  return (
+    <section className="admin-page" aria-labelledby="products-title">
+      <AdminPageHeader
+        actions={
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => setEditing({ mode: 'new' })}
+          >
+            + Thêm món
+          </button>
+        }
+      >
+        <input
+          className="admin-input admin-input--grow"
+          placeholder="Tìm theo tên món…"
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          aria-label="Tìm món"
+        />
+        <select
+          className="admin-select"
+          value={categoryId}
+          onChange={(event) =>
+            setCategoryId(event.target.value === 'all' ? 'all' : Number(event.target.value))
+          }
+          aria-label="Lọc theo danh mục"
+        >
+          <option value="all">Tất cả danh mục</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="admin-select"
+          value={sortKey}
+          onChange={(event) => setSortKey(event.target.value as ProductSortKey)}
+          aria-label="Sắp xếp"
+        >
+          {(Object.keys(SORT_LABELS) as ProductSortKey[]).map((key) => (
+            <option key={key} value={key}>
+              {SORT_LABELS[key]}
+            </option>
+          ))}
+        </select>
+        <span className="admin-field__hint">{rows.length} món</span>
+      </AdminPageHeader>
+
+      {actionError ? <p className="admin-error">{actionError}</p> : null}
+
+      <ScreenState
+        state={state}
+        errorMessage={currentError ?? refError ?? 'Không tải được dữ liệu.'}
+        onRetry={refresh}
+        emptyTitle="Không có món nào khớp"
+        emptyDescription="Thử xoá bộ lọc hoặc từ khoá tìm kiếm."
+        emptyAction={
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => setEditing({ mode: 'new' })}
+          >
+            + Thêm món
+          </button>
+        }
+      >
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Ảnh</th>
+                <th>Tên món</th>
+                <th>Đơn vị</th>
+                <th>Danh mục</th>
+                <th>Giá gốc</th>
+                <th>Đã bán</th>
+                <th>Mô tả</th>
+                <th>Lựa chọn</th>
+                <th>Bán</th>
+                <th className="admin-cell--actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((product) => (
+                <tr key={product.id}>
+                  <td>
+                    {product.image_url ? (
+                      <img
+                        className="admin-thumb"
+                        src={product.image_url}
+                        alt={product.name}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="admin-thumb admin-thumb--empty" aria-label="Chưa có ảnh">
+                        ?
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {product.name}
+                    {product.is_featured ? ' ★' : ''}
+                    {product.is_active ? '' : ' (ẩn)'}
+                  </td>
+                  <td>{showValue(product.unit)}</td>
+                  <td>{categoryById.get(product.category_id)?.name ?? '— (không rõ)'}</td>
+                  <td>{formatVnd(product.base_price)}</td>
+                  <td>{sales.get(product.id) ?? 0}</td>
+                  <td className="admin-cell--wrap">{showValue(product.description)}</td>
+                  <td>
+                    {groupsFor(product.id).length === 0
+                      ? '— (chưa có)'
+                      : groupsFor(product.id)
+                          .map((group) => `${group.name} (${choicesFor(group.id).length})`)
+                          .join(', ')}
+                  </td>
+                  <td>
+                    <label className="admin-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={product.is_available}
+                        onChange={() => void toggleSold(product)}
+                      />
+                      {product.is_available ? 'Còn' : 'Hết'}
+                    </label>
+                  </td>
+                  <td className="admin-cell--actions">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => setEditing({ mode: 'edit', product })}
+                    >
+                      Sửa
+                    </button>{' '}
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      onClick={() => void onDuplicate(product)}
+                    >
+                      Nhân bản
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ScreenState>
+
+      {editing ? (
+        <ProductForm
+          categories={categories}
+          toppings={products.filter(
+            (product) =>
+              product.is_active && categoryById.get(product.category_id)?.kind === 'topping',
+          )}
+          product={editing.mode === 'edit' ? editing.product : undefined}
+          groups={editing.mode === 'edit' ? groupsFor(editing.product.id) : []}
+          choices={choices}
+          toppingIds={
+            editing.mode === 'edit'
+              ? toppingSuggestions
+                  .filter((suggestion) => suggestion.product_id === editing.product.id)
+                  .map((suggestion) => suggestion.topping_id)
+              : []
+          }
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            refresh()
+          }}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+async function loadVariantData(): Promise<{
+  groups: VariantGroup[]
+  choices: VariantChoice[]
+  toppingSuggestions: { product_id: number; topping_id: number }[]
+}> {
+  const [groupsResult, choicesResult, toppingResult] = await Promise.all([
+    supabase.from('variant_groups').select('*').order('sort_order').order('id'),
+    supabase.from('variant_choices').select('*').order('sort_order').order('id'),
+    supabase.from('product_topping_suggestions').select('product_id, topping_id'),
+  ])
+  if (groupsResult.error) throw new Error(groupsResult.error.message)
+  if (choicesResult.error) throw new Error(choicesResult.error.message)
+  if (toppingResult.error) throw new Error(toppingResult.error.message)
+  return {
+    groups: groupsResult.data ?? [],
+    choices: choicesResult.data ?? [],
+    toppingSuggestions: toppingResult.data ?? [],
+  }
+}

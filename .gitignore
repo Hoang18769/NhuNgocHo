@@ -1,0 +1,66 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# build output
+/dist
+/dist-ssr
+*.local
+
+# misc
+.DS_Store
+*.pem
+*.key
+Thumbs.db
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+pnpm-debug.log*
+
+# env files — chỉ commit file mẫu
+.env
+.env.*
+!.env.example
+
+# supabase CLI — file tạm cục bộ, không commit
+supabase/.temp/
+
+# Schema, migrations, RLS và RPC là tài sản riêng — không push lên GitHub.
+# (src/types/database.ts vẫn commit: 11 file import nó lúc build.)
+/supabase
+
+# cloudflare
+.wrangler
+.dev.vars
+
+# editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# typescript
+*.tsbuildinfo
+
+# docs & business specs (private)
+/docs
+/AGENTS.md
+/README.md
+
+# agent tooling
+/.agents
+/.commandcode
+/skills-lock.json

@@ -1,0 +1,54 @@
+import { supabase } from '@/lib/supabase'
+
+export type CurrentAdmin = {
+  userId: string
+  displayName: string | null
+}
+
+/** Thông báo chung: không lộ lý do (sai mật khẩu hay không phải admin). */
+const GENERIC_ERROR = 'Email hoặc mật khẩu không đúng, hoặc tài khoản không có quyền quản trị.'
+
+/**
+ * Trả về admin đang đăng nhập, hoặc null nếu chưa đăng nhập / không có trong `admins`.
+ * Bảng `admins` chỉ đọc được khi `is_admin()` đúng, nên người ngoài nhận null.
+ */
+export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw new Error(error.message)
+  const user = data.session?.user
+  if (!user) return null
+
+  const { data: row, error: adminError } = await supabase
+    .from('admins')
+    .select('auth_user_id, display_name')
+    .eq('auth_user_id', user.id)
+    .maybeSingle()
+  if (adminError) throw new Error(adminError.message)
+  if (!row) return null
+
+  return { userId: row.auth_user_id, displayName: row.display_name }
+}
+
+/** Đăng nhập bằng email + mật khẩu; từ chối nếu tài khoản không có trong `admins`. */
+export async function signInAdmin(email: string, password: string): Promise<CurrentAdmin> {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error || !data.user) throw new Error(GENERIC_ERROR)
+
+  const { data: row, error: adminError } = await supabase
+    .from('admins')
+    .select('auth_user_id, display_name')
+    .eq('auth_user_id', data.user.id)
+    .maybeSingle()
+
+  if (adminError || !row) {
+    await supabase.auth.signOut()
+    throw new Error(GENERIC_ERROR)
+  }
+
+  return { userId: row.auth_user_id, displayName: row.display_name }
+}
+
+export async function signOutAdmin(): Promise<void> {
+  const { error } = await supabase.auth.signOut()
+  if (error) throw new Error(error.message)
+}

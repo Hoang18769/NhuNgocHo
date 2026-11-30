@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+/* Điểm vào CSS duy nhất. Thứ tự quan trọng: token trước, reset sau, bố cục cuối. */
+@import './design/tokens.css';
+@import './design/base.css';
+@import './design/layout.css';
+@import './design/components.css';
+@import './design/admin.css';
