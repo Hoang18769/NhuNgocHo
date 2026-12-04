@@ -1,137 +1,164 @@
 /**
- * Khung bố cục dùng chung (mục 4).
- * Chỉ là xương sống: sidebar, panel phải, thanh giỏ hàng dưới đáy.
- * Người dựng giao diện thay nội dung bên trong các slot.
+ * Khung bố cục dùng chung (Phase 4 — Layout & Navigation).
+ * Chỉ là xương sống: header, sidebar, bottom nav, receipt panel.
+ *
+ * Quy ước kích thước: shell LUÔN đúng 100vw × 100dvh, không để trang sinh
+ * thanh cuộn ngoài. Vùng nội dung (`.app-shell__main`) tự cuộn bên trong.
+ * Sidebar dính mép trái (left: 0), không bị đẩy vào giữa.
+ *
+ * Mobile (<768px): không sidebar; bottom nav cố định đáy.
+ * Tablet/Desktop (≥768px): sidebar trái thu gọn/mở rộng; không bottom nav.
  */
 
-.app-shell {
-  min-height: 100dvh;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  padding-top: var(--safe-top);
+html,
+body,
+#root {
+  height: 100%;
 }
 
+.app-shell {
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--color-bg);
+}
+
+/* ---------- Header ---------- */
+/* Safe-area trên nằm trong padding của header, không phải của shell: shell đệm
+ * nền `--color-bg` sẽ lộ một dải nền phía trên header trên máy có tai thỏ. */
 .app-shell__header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--layout-header-height);
-  padding-inline: var(--space-4);
+  padding: var(--safe-top) var(--space-4) 0;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 
+/* ---------- Thân: sidebar + nội dung ---------- */
 .app-shell__body {
   display: grid;
   grid-template-columns: 1fr;
-  align-items: start;
+  align-items: stretch;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
+/* Vùng nội dung: cuộn nội bộ. Đây là scroll container duy nhất của trang. */
 .app-shell__main {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: var(--space-4);
-  padding-bottom: calc(var(--layout-bottom-bar-height) + var(--safe-bottom) + var(--space-4));
+  padding-bottom: calc(
+    var(--layout-bottom-nav-height) + var(--safe-bottom) + var(--space-4)
+  );
 }
 
-.app-shell__sidebar,
-.app-shell__aside {
+/* Sidebar chỉ dùng từ 768px. Tăng độ đặc hiệu để không bị `.side-nav`
+ * (display:flex) trong `nav.css` đè lên khi cả hai cùng một phần tử. */
+.app-shell .app-shell__sidebar {
   display: none;
 }
 
-.app-shell__bottom-bar {
+/* ---------- Bottom navigation (chỉ mobile) ---------- */
+.app-shell__bottom-nav {
   position: fixed;
   inset-inline: 0;
   bottom: 0;
   z-index: var(--z-sticky);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: stretch;
+  min-height: var(--layout-bottom-nav-height);
   padding-bottom: var(--safe-bottom);
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
 }
 
-/* Từ 768px: sidebar cố định; panel hoá đơn hiện cạnh nội dung. */
+/* Từ 768px: sidebar cố định, dính mép trái; bỏ bottom nav. */
 @media (min-width: 768px) {
   .app-shell__body {
-    grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr);
+    grid-template-columns: var(--layout-sidebar-rail) minmax(0, 1fr);
   }
 
-  .app-shell__sidebar {
+  /* Cùng độ đặc hiệu với rule ẩn ở trên (0,2,0) để hiện lại được trên desktop. */
+  .app-shell .app-shell__sidebar {
     display: block;
-    position: sticky;
-    top: var(--layout-header-height);
-    align-self: start;
-    height: calc(100dvh - var(--layout-header-height));
+    position: relative;
+    align-self: stretch;
+    min-height: 0;
+    height: 100%;
     overflow-y: auto;
-    padding: var(--space-4);
+    overflow-x: hidden;
+    padding: var(--space-3);
     background: var(--color-surface);
     border-inline-end: 1px solid var(--color-border);
   }
 
-  /* Desktop: thu gọn sidebar bằng nút trong header. */
-  .app-shell--admin .app-shell__body {
-    transition: grid-template-columns var(--duration-normal) var(--ease-standard);
-  }
-
-  .app-shell--admin.app-shell--collapsed .app-shell__body {
-    grid-template-columns: 0 minmax(0, 1fr);
-  }
-
-  .app-shell--admin.app-shell--collapsed .app-shell__sidebar {
-    display: none;
-  }
-
   .app-shell__main {
-    padding-bottom: var(--space-6);
+    padding: var(--space-6) var(--space-7);
+    padding-bottom: var(--space-7);
   }
 
-  .app-shell__bottom-bar {
+  .app-shell__bottom-nav {
     display: none;
   }
 
-  /* Khách: thêm panel hoá đơn bên phải. */
-  .app-shell--customer .app-shell__body {
-    grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr) var(--layout-receipt-width);
+  /* Sidebar mở rộng: icon + label. */
+  .app-shell--expanded .app-shell__body {
+    grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr);
   }
 
-  .app-shell--customer .app-shell__aside {
-    display: block;
-    position: sticky;
-    top: var(--layout-header-height);
-    align-self: start;
-    height: calc(100dvh - var(--layout-header-height));
-    overflow-y: auto;
-    padding: var(--space-4);
-    background: var(--color-surface);
-    border-inline-start: 1px solid var(--color-border);
+  /* Khách: sidebar + nội dung. Hóa đơn và thông báo là overlay, KHÔNG thêm cột,
+   * nên mở chúng không làm co hay đẩy bố cục nội dung. */
+  .app-shell--customer .app-shell__body {
+    grid-template-columns: var(--layout-sidebar-rail) minmax(0, 1fr);
+  }
+
+  .app-shell--customer.app-shell--expanded .app-shell__body {
+    grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr);
   }
 }
 
-/* Admin không header chung: nội dung chiếm trọn chiều cao. */
+/* Admin không có header chung kiểu khách: chỉ còn vùng thân chiếm trọn chiều cao.
+ * `padding-top: 0` để `.admin-page-header` (sticky, con đầu của main) nằm đúng
+ * mép trên; nếu giữ padding, header bị đẩy xuống và để lộ một dải nền phía trên.
+ * `--admin-main-pad-x` là lề ngang thật của main, header dùng nó để tràn full-bleed. */
 .app-shell--no-header {
-  grid-template-rows: 1fr;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .app-shell--no-header .app-shell__main {
-  padding-top: var(--space-4);
-  padding-bottom: var(--space-6);
+  --admin-main-pad-x: var(--space-4);
+  padding-top: 0;
+  padding-bottom: calc(
+    var(--layout-bottom-nav-height) + var(--safe-bottom) + var(--space-4)
+  );
+}
+
+@media (min-width: 768px) {
+  .app-shell--no-header .app-shell__main {
+    --admin-main-pad-x: var(--space-7);
+    padding-bottom: var(--space-7);
+  }
 }
 
 .app-shell--no-header .app-shell__sidebar {
-  top: 0;
-  height: 100dvh;
+  height: 100%;
 }
 
-.app-shell--no-header.app-shell--collapsed .app-shell__body {
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-
-/* Admin: không có panel phải. */
-.app-shell--admin .app-shell__aside {
-  display: none;
-}
-
+/* ---------- Khung tạm cho màn chưa dựng ---------- */
 .screen-placeholder {
   display: grid;
   gap: var(--space-3);
@@ -150,7 +177,7 @@
   color: var(--color-primary);
   background: var(--color-primary-soft);
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
 }
 
 .screen-placeholder__note {

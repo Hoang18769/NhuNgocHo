@@ -3,50 +3,106 @@
  * Quy tắc cứng #10: component không được hard-code màu; chỉ dùng var(--*).
  * Muốn đổi giao diện thì sửa file này, không sửa từng màn.
  *
- * Hệ thống màu thương hiệu thức ăn Hàn Quốc:
- *   - Vibrant Orange #FF6B00: màu chủ đạo, CTA, gọi hành động
- *   - Korean Red #E53924: nhấn mạnh, quan trọng, giảm giá
- *   - White #FFFFFF: nền chính, không gian thở
- *   - Warm Cream #FFF7ED: nền nhấn, soft surface
- *   - Dark Charcoal #24201D: chữ chính, viền nhấn
+ * Nhận diện theo `docs/ui-design.md` Phase 2:
+ *   - Primary   Korean Red   #B9412D: nhận diện, CTA, giá
+ *   - Secondary Earth Brown  #8B4A30: bổ trợ, ấm
+ *   - Highlight Warm Yellow  #E8B957: khuyến mãi, điểm nhấn
+ *   - Background Warm Cream  #FFF8F0: nền trang
+ *   - Text      Dark Brown   #302821
+ *   - Surface   White        #FFFFFF: card, modal, form
  *
- * Nguyên tắc: không gradient, không glassmorphism, không shadow dư,
- * không pill shape (bo góc tối đa 8px), không hiệu ứng bay hovers.
+ * Nguyên tắc: ảnh món là trọng tâm, UI không tranh chấp sự chú ý.
+ * Không gradient, không glassmorphism, ưu tiên border hơn shadow.
  */
 :root {
   color-scheme: light;
 
-  /* ---------- Màu ---------- */
-  --color-bg: #ffffff;
+  /* ---------- Primitive: Korean Red (Primary) ---------- */
+  --primary-50: #fdf3f0;
+  --primary-100: #f8e9e3;
+  --primary-200: #f2d3c9;
+  --primary-300: #e5ab9c;
+  --primary-400: #d27f6b;
+  --primary-500: #b9412d;
+  --primary-600: #a13927;
+  --primary-700: #853020;
+  --primary-800: #67271b;
+  --primary-900: #4d1e15;
+
+  /* ---------- Primitive: Earth Brown (Secondary) ---------- */
+  --secondary-50: #f9f4f0;
+  --secondary-100: #f2e7de;
+  --secondary-200: #e3cfc0;
+  --secondary-300: #cfae98;
+  --secondary-400: #b1876b;
+  --secondary-500: #8b4a30;
+  --secondary-600: #783f29;
+  --secondary-700: #603323;
+  --secondary-800: #48271b;
+  --secondary-900: #331c13;
+
+  /* ---------- Primitive: Warm Yellow (Highlight) ---------- */
+  --highlight-50: #fdf8ed;
+  --highlight-100: #faf0d8;
+  --highlight-200: #f4e0ae;
+  --highlight-300: #eecb80;
+  --highlight-400: #e8b957;
+  --highlight-500: #d8a43c;
+  --highlight-600: #b78430;
+  --highlight-700: #926829;
+  --highlight-800: #6e4f21;
+  --highlight-900: #4c3717;
+
+  /* ---------- Primitive: Neutral (nền ấm) ---------- */
+  --neutral-50: #fff8f0;
+  --neutral-100: #f7efe6;
+  --neutral-200: #eae3dc;
+  --neutral-300: #d8cec4;
+  --neutral-400: #bdb5ae;
+  --neutral-500: #9b9189;
+  --neutral-600: #766d66;
+  --neutral-700: #5c534c;
+  --neutral-800: #443c36;
+  --neutral-900: #302821;
+
+  /* ---------- Semantic: màu theo mục đích ---------- */
+  --color-bg: var(--neutral-50);
   --color-surface: #ffffff;
-  --color-surface-muted: #fff7ed;
+  --color-surface-muted: var(--neutral-100);
   --color-surface-raised: #ffffff;
-  --color-text: #24201d;
-  --color-text-muted: #6b6258;
+  --color-text: var(--neutral-900);
+  --color-text-muted: var(--neutral-600);
   --color-text-inverse: #ffffff;
-  --color-border: #e5d7c8;
-  --color-border-strong: #d4b996;
+  --color-border: var(--neutral-200);
+  --color-border-strong: var(--neutral-300);
 
-  /* Vibrant Orange — màu chủ đạo */
-  --color-primary: #ff6b00;
-  --color-primary-hover: #e55a00;
+  --color-primary: var(--primary-500);
+  --color-primary-hover: var(--primary-600);
   --color-primary-contrast: #ffffff;
-  --color-primary-soft: #fff7ed;
+  --color-primary-soft: var(--primary-100);
 
-  /* Korean Red — nhấn mạnh, quan trọng */
-  --color-danger: #e53924;
-  --color-danger-soft: #fdece8;
+  --color-secondary: var(--secondary-500);
+  --color-secondary-hover: var(--secondary-600);
+  --color-secondary-contrast: #ffffff;
+
+  --color-highlight: var(--highlight-400);
+  --color-highlight-soft: var(--highlight-100);
+  --color-highlight-contrast: var(--neutral-900);
+
+  --color-success: #2f6b4f;
+  --color-success-soft: #eaf4ee;
+  --color-warning: #926829;
+  --color-warning-soft: var(--highlight-100);
+  --color-danger: #b3261e;
+  --color-danger-soft: #fbeceb;
   --color-danger-contrast: #ffffff;
+  --color-info: #2c6e8f;
+  --color-info-soft: #eaf2f6;
 
-  --color-success: #15803d;
-  --color-success-soft: #f0fdf4;
-  --color-warning: #d97706;
-  --color-warning-soft: #fdf3e0;
-  --color-info: #0891b2;
-  --color-info-soft: #eff6ff;
-
-  --color-overlay: rgba(36, 32, 29, 0.45);
-  --color-focus-ring: #ff6b00;
+  --color-disabled: var(--neutral-400);
+  --color-overlay: rgba(48, 40, 33, 0.45);
+  --color-focus-ring: var(--primary-500);
+  --color-accent: var(--primary-500);
 
   /* ---------- Khoảng cách (bội số 4px) ---------- */
   --space-0: 0;
@@ -59,41 +115,52 @@
   --space-7: 32px;
   --space-8: 40px;
   --space-9: 48px;
+  --space-10: 64px;
 
-  /* ---------- Bo góc (không pill, tối đa 8px) ---------- */
+  /* ---------- Bo góc: chủ đạo 12px và 16px ---------- */
   --radius-xs: 2px;
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-pill: 9999px;
 
   /* ---------- Chữ ---------- */
   --font-sans:
-    'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
-  --font-display: 'Be Vietnam Pro', system-ui, sans-serif;
+    'Nunito Sans', Arial, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', 'Noto Sans', sans-serif;
+  --font-display: 'Nunito Sans', Arial, system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
 
   --text-xs: 0.75rem;   /* 12px */
-  --text-sm: 0.8125rem; /* 13px */
-  --text-md: 0.9375rem; /* 15px */
+  --text-sm: 0.875rem;  /* 14px */
+  --text-md: 1rem;      /* 16px */
   --text-lg: 1.125rem;  /* 18px */
   --text-xl: 1.5rem;    /* 24px */
-  --text-2xl: 2rem;     /* 32px */
-  --text-3xl: 2.75rem;  /* 44px */
+  --text-2xl: 1.875rem; /* 30px */
+  --text-3xl: 2.25rem;  /* 36px */
 
   --leading-tight: 1.2;
+  --leading-snug: 1.35;
   --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
   --weight-regular: 400;
   --weight-medium: 500;
+  --weight-semibold: 600;
   --weight-bold: 700;
-  --weight-black: 900;
-  --tracking-tight: -0.02em;
-  --tracking-wide: 0.04em;
+  --weight-extrabold: 800;
+  /* Bí danh cho CSS cũ đang dùng tên này. */
+  --weight-black: var(--weight-extrabold);
 
-  /* ---------- Đổ bóng (rất hạn chế, gần như không) ---------- */
-  --shadow-sm: 0 1px 2px rgba(36, 32, 29, 0.06);
-  --shadow-md: 0 2px 6px rgba(36, 32, 29, 0.08);
+  --tracking-tight: 0;
+  --tracking-wide: 0;
+
+  /* ---------- Đổ bóng (rất hạn chế) ---------- */
+  --shadow-sm: 0 1px 2px rgba(48, 40, 33, 0.06);
+  --shadow-md: 0 4px 12px rgba(48, 40, 33, 0.1);
+  --shadow-lg: 0 12px 32px rgba(48, 40, 33, 0.14);
 
   /* ---------- Lớp chồng ---------- */
   --z-sticky: 10;
@@ -103,10 +170,11 @@
 
   /* ---------- Bố cục ---------- */
   --layout-sidebar-width: 240px;
-  --layout-receipt-width: 360px;
-  --layout-bottom-bar-height: 64px;
-  --layout-header-height: 56px;
-  --layout-max-content: 720px;
+  --layout-sidebar-rail: 72px;
+  --layout-receipt-width: 400px;
+  --layout-bottom-nav-height: 64px;
+  --layout-header-height: 60px;
+  --layout-max-content: 1200px;
   --touch-target: 44px;
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -114,13 +182,13 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
-  /* ---------- Chuyển động (ít, mục đích) ---------- */
+  /* ---------- Chuyển động (ít, có mục đích) ---------- */
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Cho phép ép chế độ tối nếu cần sau này. Hiện chỉ định light. */
+/* Cho phép ép chế độ tối nếu cần sau này. MVP chỉ có light. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 }

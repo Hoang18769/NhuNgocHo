@@ -22,8 +22,8 @@ export default defineConfig({
         orientation: 'portrait',
         // Manifest không đọc được CSS custom property nên buộc phải là mã màu
         // literal; giữ khớp với --color-bg trong tokens.css.
-        background_color: '#f7f7f5',
-        theme_color: '#f7f7f5',
+        background_color: '#fff8f0',
+        theme_color: '#fff8f0',
         icons: [
           {
             src: '/icons/icon.svg',

@@ -1,3 +1,5 @@
+import { Heart } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { formatVnd } from '@/lib/money'
 import type { Product } from '@/data/menu'
 import { Button } from '@/components/ui/button'
@@ -5,30 +7,66 @@ import { Button } from '@/components/ui/button'
 type ProductCardProps = {
   product: Product
   onAdd: (product: Product) => void
+  /** Giá thấp nhất khi món có nhiều size/nhiều giá; bằng `base_price` thì không đổi. */
+  fromPrice?: number
+  /** Món này có nhiều mức giá (spec C-02: hiện "từ X"). */
+  hasMultiplePrices?: boolean
+  isFavorite?: boolean
+  onToggleFavorite?: (productId: number) => void
 }
 
 /** Thẻ món trong lưới menu của C-02. */
-export function ProductCard({ product, onAdd }: ProductCardProps) {
+export function ProductCard({
+  product,
+  onAdd,
+  fromPrice,
+  hasMultiplePrices,
+  isFavorite,
+  onToggleFavorite,
+}: ProductCardProps) {
+  const price = fromPrice ?? product.base_price
+
   return (
     <article
       className={`product-card ${!product.is_available ? 'product-card--unavailable' : ''}`}
     >
       <div className="product-card__media">
-        {product.image_url ? (
-          <img src={product.image_url} alt={product.name} loading="lazy" />
-        ) : (
-          <div className="product-card__placeholder">Ảnh</div>
-        )}
+        <Link to={`/menu/${product.id}`} className="product-card__media-link">
+          {product.image_url ? (
+            <img src={product.image_url} alt={product.name} loading="lazy" />
+          ) : (
+            <div className="product-card__placeholder">Ảnh</div>
+          )}
+        </Link>
         {product.is_featured && <span className="product-card__badge">Best Seller</span>}
         {!product.is_available && (
           <span className="product-card__badge product-card__badge--sold">Hết món</span>
         )}
+        {/* Trái tim yêu thích (C-02/C-11). Vãng lai vẫn bấm được nhưng chỉ lưu máy. */}
+        {onToggleFavorite ? (
+          <button
+            type="button"
+            className={`product-card__fav ${isFavorite ? 'is-on' : ''}`}
+            onClick={() => onToggleFavorite(product.id)}
+            aria-pressed={Boolean(isFavorite)}
+            aria-label={
+              isFavorite ? `Bỏ yêu thích ${product.name}` : `Yêu thích ${product.name}`
+            }
+          >
+            <Heart aria-hidden="true" fill={isFavorite ? 'currentColor' : 'none'} />
+          </button>
+        ) : null}
       </div>
       <div className="product-card__body">
-        <h3 className="product-card__name">{product.name}</h3>
+        {/* Tên/ảnh mở Product Detail; "Thêm vào giỏ" vẫn mở sheet tại chỗ. */}
+        <h3 className="product-card__name">
+          <Link to={`/menu/${product.id}`}>{product.name}</Link>
+        </h3>
         <p className="product-card__desc">{product.description ?? ''}</p>
         <div className="product-card__price-row">
-          <span className="product-card__price">{formatVnd(product.base_price)}</span>
+          <span className="product-card__price">
+            {hasMultiplePrices ? `từ ${formatVnd(price)}` : formatVnd(price)}
+          </span>
           <span className="product-card__unit">{product.unit}</span>
         </div>
         <Button

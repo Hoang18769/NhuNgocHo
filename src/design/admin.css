@@ -2,85 +2,13 @@
  * Mọi màu và khoảng cách lấy từ token; không hard-code. */
 
 /* ---------- Điều hướng quản trị ---------- */
-.admin-header__brand {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-black);
-  letter-spacing: var(--tracking-tight);
-  color: var(--color-text);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.admin-nav-toggle {
-  min-width: var(--touch-target);
-  padding-inline: var(--space-2);
-  font-size: var(--text-lg);
-  line-height: 1;
-}
-
-.admin-nav__list {
-  display: grid;
-  gap: 2px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.admin-nav__link {
-  display: flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--color-text);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  text-decoration: none;
-  border: 1px solid transparent;
-}
-
-.admin-nav__link:hover {
-  background: var(--color-surface-muted);
-  border-color: var(--color-border);
-}
-
-.admin-nav__link--active {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-primary-contrast);
-}
-
+/* Sidebar và bottom nav dùng chung class ở `nav.css` (side-nav, bottom-nav__item).
+ * File này chỉ giữ overlay của drawer "Thêm" và phần bảng / form. */
 .admin-nav-overlay {
   position: fixed;
   inset: 0;
   z-index: var(--z-drawer);
   background: var(--color-overlay);
-}
-
-/* Mobile: sidebar là drawer trượt từ trái. */
-@media (max-width: 767px) {
-  .admin-nav {
-    display: block;
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: calc(var(--z-drawer) + 1);
-    width: min(78vw, 300px);
-    padding: calc(var(--safe-top) + var(--space-4)) var(--space-4) var(--space-4);
-    overflow-y: auto;
-    background: var(--color-surface);
-    border-inline-end: 1px solid var(--color-border-strong);
-    box-shadow: var(--shadow-md);
-    transform: translateX(-100%);
-    transition: transform var(--duration-normal) var(--ease-standard);
-    visibility: hidden;
-  }
-
-  .admin-nav--open {
-    transform: translateX(0);
-    visibility: visible;
-  }
 }
 
 .admin-page {
@@ -117,42 +45,67 @@
   flex: 1 1 220px;
 }
 
-/* Đầu trang của route: dính trên cùng, chứa tiêu đề + hành động + bộ lọc. */
-.admin-page-header {
+/* Khối đầu trang dính: header một dòng + thanh công cụ (action, bộ lọc, sắp
+ * xếp) của màn. Gói chung một khối sticky để toolbar cao bao nhiêu cũng dính
+ * đúng. Full-bleed theo lề ngang thật của main; mang safe-area trên để nền phủ
+ * luôn tai thỏ (không lộ dải nền phía trên). */
+.admin-page-topbar {
   position: sticky;
   top: 0;
   z-index: 6;
-  display: grid;
-  gap: var(--space-2);
-  margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0;
-  padding: var(--space-3) var(--space-4);
+  margin: 0 calc(var(--admin-main-pad-x, var(--space-4)) * -1) 0;
+  padding-top: var(--safe-top);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border-strong);
 }
 
+/* Header của route. Design: mobile admin "một dòng gọn" (tiêu đề, điều hướng,
+ * thông báo, tài khoản). */
+.admin-page-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--admin-main-pad-x, var(--space-4));
+}
+
 .admin-page-header__row {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
-.admin-page-header__title {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-black);
-  letter-spacing: var(--tracking-tight);
-  color: var(--color-text);
-  margin: 0;
+/* Icon trong hàng tiêu đề không được co: mặc định flex cho phép co nên hai icon
+ * bị bóp xuống ~27px, dưới ngưỡng chạm 44px. */
+.admin-page-header__row > .icon-button {
+  flex: none;
 }
 
-.admin-page-header__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+/* Thanh công cụ của màn: action + bộ lọc/sắp xếp. Nằm trong khối dính nên
+ * LUÔN hiện khi cuộn; dưới nó mới tới nội dung cuộn được. */
+.admin-page-toolbar {
+  display: grid;
   gap: var(--space-2);
+  padding: 0 var(--admin-main-pad-x, var(--space-4)) var(--space-3);
 }
 
-/* Khe chứa nút hành động của màn (portal). */
+@media (min-width: 768px) {
+  .admin-page-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding-bottom: var(--space-4);
+  }
+}
+
+/* Ẩn thanh công cụ khi cả hai khe đều rỗng (màn không có action/bộ lọc). */
+.admin-page-toolbar:not(:has(> :not(:empty))) {
+  display: none;
+}
+
 .admin-page-header__actions {
   display: flex;
   flex-wrap: wrap;
@@ -160,22 +113,79 @@
   gap: var(--space-2);
 }
 
+.admin-page-header__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Nút hành động của màn: không xuống dòng, không co chữ. */
+.admin-page-header__actions > .button {
+  white-space: nowrap;
+  flex: none;
+}
+
+.admin-page-header__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 100%;
+}
+
+/* Mobile: ô tìm chiếm trọn một hàng; filter, sort và nút thêm dùng chung hàng
+ * dưới. Toolbar luôn hiện nên mỗi hàng thừa là một phần màn hình mất đi — giữ
+ * nó thấp và gọn nhất có thể. */
+@media (max-width: 767px) {
+  .admin-page-header__filters {
+    gap: var(--space-1);
+  }
+
+  .admin-page-header__filters > .admin-input--grow {
+    flex: 1 1 100%;
+  }
+
+  /* Co theo nội dung để nhãn không bị cắt chữ oan; cỡ chữ nhỏ hơn để filter,
+   * sort và nút thêm vừa chung một hàng ở màn 360px. */
+  .admin-page-header__filters > .admin-select {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+
+  .admin-page-header__add {
+    margin-left: auto;
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+
+  /* Nhãn nút rút còn "+ Thêm" để filter, sort và nút vừa chung một hàng ở 360px. */
+  .admin-page-header__add-suffix {
+    display: none;
+  }
+
+  .admin-page-header__filters > .admin-field__hint {
+    flex: 1 1 100%;
+  }
+}
+
+/* Nút thêm mới nằm chung hàng với bộ lọc/sắp xếp, đẩy về cuối hàng. */
+.admin-page-header__add {
+  margin-left: auto;
+  flex: none;
+}
+
+/* Khe chứa nút hành động của màn (portal). Kiểu dáng đặt ở khối trên. */
 .admin-page-header__filters:empty,
 .admin-page-header__actions:empty {
   display: none;
-}
-
-/* Sidebar: phần đầu chứa tên quán và tài khoản. */
-.admin-nav__head {
-  display: grid;
-  gap: var(--space-2);
-  padding-bottom: var(--space-3);
-  margin-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.admin-nav__head .button {
-  justify-self: start;
 }
 
 /* Nhóm món theo danh mục. */
@@ -188,10 +198,10 @@
 /* Ảnh nhỏ trong bảng món; không có ảnh thì hiện ô giữ chỗ. */
 .admin-thumb {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   object-fit: cover;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: var(--color-surface-muted);
 }
@@ -308,6 +318,13 @@
   max-width: 320px;
   word-break: break-word;
   border-bottom: 1px solid var(--color-border);
+}
+
+/* Cột tên món: rộng hơn các cột phụ nhưng không chiếm quá nhiều bề ngang. */
+.admin-table th.admin-cell--name,
+.admin-table .admin-cell--name {
+  min-width: 180px;
+  max-width: 300px;
 }
 
 /* Cột thao tác: không co, không xuống dòng. */

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { formatVnd } from '@/lib/money'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Search } from 'lucide-react'
 import { fetchMenuData } from '@/data/menu'
 import type {
   Category,
@@ -11,14 +11,12 @@ import type {
 import { ScreenState } from '@/components/ScreenState'
 import { MenuItemSheet } from '@/features/MenuItemSheet'
 import { ProductCard } from '@/features/ProductCard'
-
-type CartLine = {
-  product: Product
-  choices: VariantChoice[]
-  quantity: number
-}
+import { useCart } from '@/features/cart'
+import { useFavorites } from '@/features/favorites'
 
 export function C02Menu() {
+  const { addLine } = useCart()
+  const { isFavorite, toggleFavorite } = useFavorites()
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
@@ -28,54 +26,24 @@ export function C02Menu() {
   const [toppingSuggestions, setToppingSuggestions] = useState<ToppingSuggestion[]>([])
   const [activeCategory, setActiveCategory] = useState<number | null>(null)
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null)
-  const [cart, setCart] = useState<CartLine[]>([])
+  const [sheetNote, setSheetNote] = useState('')
+  // Topping → số lượng (spec C-03). Không có khoá nghĩa là chưa chọn.
+  const [sheetToppingCounts, setSheetToppingCounts] = useState<Record<number, number>>({})
+  const [search, setSearch] = useState('')
   const [sheetChoiceIds, setSheetChoiceIds] = useState<number[]>([])
   const [sheetQty, setSheetQty] = useState(1)
   const [fetchKey, setFetchKey] = useState(0)
 
   const categoryRefs = useRef<Record<number, HTMLElement>>({})
-
-  const scrollSpy = useCallback(
-    (entries: IntersectionObserverEntry[]) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const id = entry.target.id
-          if (id?.startsWith('category-')) {
-            const catId = Number(id.replace('category-', ''))
-            setActiveCategory(catId)
-          } else if (id === 'category-all') {
-            setActiveCategory(null)
-          }
-        }
-      }
-    },
-    [],
-  )
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(scrollSpy, {
-      root: null,
-      rootMargin: '0px',
-      threshold: 0.5,
-    })
-    document.querySelectorAll('section[id]').forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
-  }, [scrollSpy])
-
-  const selectCategory = useCallback(
-    (catId: number | null) => {
-      setActiveCategory(catId)
-      if (catId !== null) {
-        requestAnimationFrame(() => {
-          categoryRefs.current[catId]?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
-          })
-        })
-      }
-    },
-    [],
-  )
+  /** Khối dính gồm ô tìm kiếm + thanh danh mục. */
+  const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const chipsRowRef = useRef<HTMLElement | null>(null)
+  const chipRefs = useRef<Record<number, HTMLButtonElement>>({})
+  // Vùng cuộn thật của trang là `.app-shell__main`, không phải window.
+  const scrollHostRef = useRef<HTMLElement | null>(null)
+  // Đích cuộn khi bấm chip. Trong lúc đang bay tới đích, spy không được đổi
+  // active (tránh nhảy qua các danh mục trung gian).
+  const pendingJump = useRef<{ id: number; top: number; since: number } | null>(null)
 
   const setCategoryRef = useCallback(
     (catId: number) => (el: HTMLElement | null) => {
@@ -84,6 +52,46 @@ export function C02Menu() {
     },
     [],
   )
+
+  const setChipRef = useCallback(
+    (catId: number) => (el: HTMLButtonElement | null) => {
+      if (el) chipRefs.current[catId] = el
+      else delete chipRefs.current[catId]
+    },
+    [],
+  )
+
+  /** Khoảng nhìn bị chiếm khi khối dính đầu = chiều cao thực của cả khối
+   *  (ô tìm kiếm + thanh danh mục, gồm padding) + khe hở. Đo bằng `offsetHeight`
+   *  để không phụ thuộc số cụ thể. */
+  const stickyOffset = useCallback(() => {
+    const block = toolbarRef.current
+    return (block?.offsetHeight ?? 108) + 8
+  }, [])
+
+  /** Cuộn vùng nội dung tới đầu một danh mục, chừa thanh chip dính. */
+  const scrollToCategory = useCallback(
+    (catId: number) => {
+      const el = categoryRefs.current[catId]
+      const host = scrollHostRef.current
+      if (!el || !host) return
+      const top = Math.max(
+        0,
+        host.scrollTop +
+          el.getBoundingClientRect().top -
+          host.getBoundingClientRect().top -
+          stickyOffset(),
+      )
+      pendingJump.current = { id: catId, top, since: Date.now() }
+      setActiveCategory(catId)
+      host.scrollTo({ top, behavior: 'smooth' })
+    },
+    [stickyOffset],
+  )
+
+  const pageRef = useCallback((el: HTMLElement | null) => {
+    scrollHostRef.current = el?.closest<HTMLElement>('.app-shell__main') ?? null
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -108,6 +116,74 @@ export function C02Menu() {
       cancelled = true
     }
   }, [fetchKey])
+
+  const orderedCategories = useMemo(
+    () => [...categories].sort((a, b) => a.sort_order - b.sort_order),
+    [categories],
+  )
+
+  // Scroll spy tính theo vị trí cuộn của container nội dung: danh mục đang ở sát
+  // mép trên (dưới thanh chip dính) là danh mục active.
+  useEffect(() => {
+    if (state !== 'success') return
+    const host = scrollHostRef.current
+    if (!host) return
+    let frame = 0
+
+    const pick = () => {
+      frame = 0
+      // Đang bay tới đích do bấm chip: giữ nguyên active đã chọn; khi tới nơi
+      // (sai số 2px) thì nhả khoá và trả quyền cho spy.
+      const jump = pendingJump.current
+      if (jump) {
+        const arrived = Math.abs(host.scrollTop - jump.top) <= 2
+        // Hết 1,2s coi như đã dừng (danh mục cuối không thể cuộn tới đúng đích).
+        const timedOut = Date.now() - jump.since > 1200
+        if (!arrived && !timedOut) return
+        pendingJump.current = null
+      }
+      const hostTop = host.getBoundingClientRect().top
+      const line = hostTop + stickyOffset() + 4
+      let current = orderedCategories[0]?.id ?? null
+      for (const category of orderedCategories) {
+        const el = categoryRefs.current[category.id]
+        if (!el) continue
+        if (el.getBoundingClientRect().top <= line) current = category.id
+        else break
+      }
+      // Cuối vùng cuộn: luôn chọn danh mục cuối để không kẹt ở danh mục trước.
+      const atBottom = host.scrollTop + host.clientHeight >= host.scrollHeight - 8
+      const last = orderedCategories[orderedCategories.length - 1]
+      if (atBottom && last) current = last.id
+
+      setActiveCategory((prev) => (prev === current ? prev : current))
+    }
+
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(pick)
+    }
+
+    pick()
+    host.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      host.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [state, orderedCategories, stickyOffset])
+
+  // Đưa chip đang active vào giữa thanh chips, không để nằm sát mép.
+  useEffect(() => {
+    if (activeCategory === null) return
+    const chip = chipRefs.current[activeCategory]
+    const row = chipsRowRef.current
+    if (!chip || !row) return
+    const target =
+      chip.offsetLeft - row.clientWidth / 2 + chip.offsetWidth / 2
+    row.scrollTo({ left: Math.max(0, target), behavior: 'smooth' })
+  }, [activeCategory])
 
   const productVariants = useCallback(
     (productId: number) => {
@@ -145,8 +221,41 @@ export function C02Menu() {
     [toppingSuggestions, products],
   )
 
+  /** Giá thấp nhất của món và có nhiều mức giá không (spec C-02: "từ X").
+   *  Giá thấp nhất = giá gốc + chênh lệch nhỏ nhất của nhóm một-lựa-chọn. */
+  const priceInfo = useCallback(
+    (product: Product) => {
+      const groups = productVariants(product.id)
+      const oneChoiceGroups = groups.filter((g) => g.max_select === 1 && g.min_select > 0)
+      if (oneChoiceGroups.length === 0) {
+        return { from: product.base_price, multiple: false }
+      }
+      const minExtra = oneChoiceGroups.reduce((sum, group) => {
+        const available = group.choices.filter((c) => c.is_available)
+        if (available.length === 0) return sum
+        return sum + Math.min(...available.map((c) => c.price_delta))
+      }, 0)
+      const maxExtra = oneChoiceGroups.reduce((sum, group) => {
+        const available = group.choices.filter((c) => c.is_available)
+        if (available.length === 0) return sum
+        return sum + Math.max(...available.map((c) => c.price_delta))
+      }, 0)
+      return {
+        from: Math.max(0, product.base_price + minExtra),
+        multiple: maxExtra > minExtra,
+      }
+    },
+    [productVariants],
+  )
+
   const addToCart = useCallback(
-    (product: Product, choiceIds: number[], quantity: number) => {
+    (
+      product: Product,
+      choiceIds: number[],
+      toppingCounts: Record<number, number>,
+      quantity: number,
+      note: string,
+    ) => {
       const groups = productVariants(product.id)
       const chosenMap = new Set(choiceIds)
       const resolved: VariantChoice[] = []
@@ -175,23 +284,40 @@ export function C02Menu() {
         }
       }
 
-      setCart((prev) => {
-        const choiceKey = JSON.stringify(resolved.map((c) => c.id).sort())
-        const existing = prev.find(
-          (l) =>
-            l.product.id === product.id &&
-            JSON.stringify(l.choices.map((c) => c.id).sort()) === choiceKey,
-        )
-        if (existing) {
-          const next = prev.map((l) =>
-            l === existing ? { ...l, quantity: l.quantity + quantity } : l,
-          )
-          return next.filter((l) => l.quantity > 0)
-        }
-        return [...prev, { product, choices: resolved, quantity }]
+      addLine({
+        productId: product.id,
+        name: product.name,
+        unit: product.unit,
+        imageUrl: product.image_url,
+        basePrice: product.base_price,
+        choices: [
+          ...resolved.map((choice) => ({
+            id: choice.id,
+            name: choice.name,
+            priceDelta: choice.price_delta,
+            kind: 'variant' as const,
+          })),
+          // Topping là sản phẩm bán riêng, có số lượng riêng.
+          ...Object.entries(toppingCounts).flatMap(([rawId, count]) => {
+            if (count <= 0) return []
+            const topping = products.find((p) => p.id === Number(rawId))
+            if (!topping) return []
+            return [
+              {
+                id: topping.id,
+                name: topping.name,
+                priceDelta: topping.base_price,
+                kind: 'topping' as const,
+                quantity: count,
+              },
+            ]
+          }),
+        ],
+        quantity,
+        note,
       })
     },
-    [productVariants],
+    [addLine, productVariants, products],
   )
 
   const openSheet = useCallback((product: Product) => {
@@ -201,24 +327,73 @@ export function C02Menu() {
       g.choices.filter((c) => c.is_default && c.is_available).map((c) => c.id),
     )
     setSheetChoiceIds(defaults)
+    setSheetToppingCounts({})
     setSheetQty(1)
+    setSheetNote('')
   }, [productVariants])
 
   const closeSheet = useCallback(() => setSheetProduct(null), [])
 
-  const toggleChoice = useCallback(
-    (choiceId: number, groupMax: number) => {
-      setSheetChoiceIds((prev) => {
-        const has = prev.includes(choiceId)
-        if (has) return prev.filter((id) => id !== choiceId)
-        const next = [...prev, choiceId]
-        return groupMax === 1 ? [choiceId] : next
-      })
-    },
-    [],
+  /** Tăng/giảm số lượng một topping. Về 0 thì bỏ khỏi map (chưa chọn). */
+  const changeToppingCount = useCallback((toppingId: number, delta: number) => {
+    setSheetToppingCounts((prev) => {
+      const next = { ...prev }
+      const value = (next[toppingId] ?? 0) + delta
+      if (value <= 0) delete next[toppingId]
+      else next[toppingId] = value
+      return next
+    })
+  }, [])
+
+  // `productVariants` trả mảng mới mỗi lần gọi; memo lại để `toggleChoice`
+  // không bị tạo lại liên tục (và không làm hỏng danh tính phụ thuộc).
+  const sheetGroups = useMemo(
+    () => (sheetProduct ? productVariants(sheetProduct.id) : []),
+    [sheetProduct, productVariants],
   )
 
-  const sheetGroups = sheetProduct ? productVariants(sheetProduct.id) : []
+  /** Bật/tắt một lựa chọn. Giới hạn chỉ áp trong CÙNG nhóm: nhóm `max_select = 1`
+   *  thay lựa chọn của chính nó, không được xoá lựa chọn của nhóm khác
+   *  (ví dụ chọn Size không được làm mất Sốt). */
+  const toggleChoice = useCallback(
+    (choiceId: number) => {
+      setSheetChoiceIds((prev) => {
+        const group = sheetGroups.find((g) => g.choices.some((c) => c.id === choiceId))
+        if (!group) return prev
+
+        // Bấm lại mục đang chọn thì bỏ chọn (nhóm không bắt buộc được bỏ trống).
+        if (prev.includes(choiceId)) return prev.filter((id) => id !== choiceId)
+
+        const groupIds = new Set(group.choices.map((c) => c.id))
+        if (group.max_select === 1) {
+          // Chỉ thay trong nhóm này; giữ nguyên mọi nhóm khác.
+          return [...prev.filter((id) => !groupIds.has(id)), choiceId]
+        }
+
+        const chosenInGroup = group.choices.filter((c) => prev.includes(c.id)).length
+        if (chosenInGroup >= group.max_select) return prev
+        return [...prev, choiceId]
+      })
+    },
+    [sheetGroups],
+  )
+
+  /** Nhóm variant chưa chọn đủ (spec C-03): dùng để khoá nút Thêm và báo nhóm thiếu. */
+  const sheetMissingGroups = (() => {
+    const chosenMap = new Set(sheetChoiceIds)
+    return sheetGroups
+      .filter((group) => {
+        const selected = group.choices.filter((c) => chosenMap.has(c.id))
+        if (selected.length > 0) return selected.length < group.min_select
+        // Chưa chọn gì: nhóm một-lựa-chọn có mặc định thì coi như đã chọn.
+        const hasDefault =
+          group.max_select === 1 &&
+          group.choices.some((c) => c.is_default && c.is_available)
+        return group.min_select > 0 && !hasDefault
+      })
+      .map((group) => group.name)
+  })()
+
   const sheetResolved = (() => {
     if (!sheetProduct) return null
     const chosenMap = new Set(sheetChoiceIds)
@@ -249,6 +424,25 @@ export function C02Menu() {
     ? Math.max(0, sheetProduct.base_price + sheetResolved.reduce((s, c) => s + c.price_delta, 0))
     : 0
   const sheetToppings = sheetProduct ? productToppings(sheetProduct.id) : []
+  const sheetToppingTotal = sheetToppings.reduce(
+    (sum, topping) => sum + topping.base_price * (sheetToppingCounts[topping.id] ?? 0),
+    0,
+  )
+  const sheetUnitPriceWithToppings = sheetUnitPrice + sheetToppingTotal
+
+  // Lọc theo ô tìm kiếm rồi nhóm theo danh mục; danh mục rỗng thì ẩn.
+  const visibleSections = useMemo(() => {
+    const keyword = search.trim().toLowerCase()
+    const matched = keyword
+      ? products.filter((product) => product.name.toLowerCase().includes(keyword))
+      : products
+    return orderedCategories
+      .map((category) => ({
+        category,
+        items: matched.filter((product) => product.category_id === category.id),
+      }))
+      .filter((section) => section.items.length > 0)
+  }, [products, orderedCategories, search])
 
   if (state === 'loading') {
     return (
@@ -273,95 +467,83 @@ export function C02Menu() {
   return (
     <ScreenState state="success">
       <>
-        <section className="menu-page" aria-label="Thực đơn">
+        <section className="menu-page" aria-label="Thực đơn" ref={pageRef}>
           <div className="menu-page__header">
             <h1 className="menu-page__title">Menu</h1>
             <p className="menu-page__subtitle">Chọn món, tuỳ chỉnh và thêm vào giỏ hàng.</p>
           </div>
 
-          <nav className="menu-categories" aria-label="Danh mục">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
-                onClick={() => selectCategory(cat.id)}
-              >
-                {cat.name}
-              </button>
-            ))}
-          </nav>
+          {/* Search + danh mục dính cùng nhau: cuộn xuống vẫn thấy cả hai. */}
+          <div className="menu-toolbar" ref={toolbarRef}>
+            <label className="menu-search">
+              <Search aria-hidden="true" width={18} height={18} />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Tìm theo tên món…"
+                aria-label="Tìm món trong thực đơn"
+              />
+            </label>
 
-          {/* Mốc đầu mỗi category: cuộn mượt tới đầu section khi bấm chip */}
-          <div className="menu-sections">
-            <section
-              id="category-all"
-              ref={(el) => {
-                if (el) categoryRefs.current[0] = el
-                else delete categoryRefs.current[0]
-              }}
-              className="menu-section"
+            <nav
+              className="menu-categories"
+              aria-label="Danh mục"
+              ref={chipsRowRef}
             >
-              <h2 className="category-heading">Tất cả</h2>
-              <div className="menu-grid">
-                {products.length === 0 ? (
-                  <div className="menu-empty">
-                    <p>Không có món nào.</p>
-                  </div>
-                ) : (
-                  products.map((product) => (
-                    <ProductCard key={product.id} product={product} onAdd={openSheet} />
-                  ))
-                )}
-              </div>
-            </section>
-            {categories.map((cat) => {
-              const catProducts = products.filter((p) => p.category_id === cat.id)
-              return (
-                <section
+              {orderedCategories.map((cat) => (
+                <button
                   key={cat.id}
-                  ref={setCategoryRef(cat.id)}
-                  id={`category-${cat.id}`}
-                  className="menu-section"
+                  type="button"
+                  ref={setChipRef(cat.id)}
+                  className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
+                  aria-current={activeCategory === cat.id ? 'true' : undefined}
+                  onClick={() => {
+                    setActiveCategory(cat.id)
+                    scrollToCategory(cat.id)
+                  }}
                 >
-                  <h2 className="category-heading">{cat.name}</h2>
-                  <div className="menu-grid">
-                    {catProducts.length === 0 ? (
-                      <div className="menu-empty">
-                        <p>Không có món trong danh mục này.</p>
-                      </div>
-                    ) : (
-                      catProducts.map((product) => (
-                        <ProductCard key={product.id} product={product} onAdd={openSheet} />
-                      ))
-                    )}
-                  </div>
-                </section>
-              )
-            })}
+                  {cat.name}
+                </button>
+              ))}
+            </nav>
           </div>
 
-          {cart.length > 0 && (
-            <div className="menu-cart-summary">
-              <span className="menu-cart-summary__count">
-                Giỏ hàng ({cart.length})
-              </span>
-              <span className="menu-cart-summary__total">
-                {formatVnd(
-                  cart.reduce(
-                    (sum, line) =>
-                      sum +
-                      Math.max(
-                        0,
-                        line.product.base_price +
-                          line.choices.reduce((s, c) => s + c.price_delta, 0),
-                      ) * line.quantity,
-                    0,
-                  )
-                )}
-              </span>
-            </div>
-          )}
+          {/* Mỗi danh mục một section; bấm chip cuộn mượt tới đầu section. */}
+          <div className="menu-sections">
+            {visibleSections.length === 0 ? (
+              <div className="menu-empty">
+                <p>Không tìm thấy món nào khớp.</p>
+              </div>
+            ) : (
+              visibleSections.map(({ category, items }) => (
+                <section
+                  key={category.id}
+                  ref={setCategoryRef(category.id)}
+                  id={`category-${category.id}`}
+                  className="menu-section"
+                >
+                  <h2 className="category-heading">{category.name}</h2>
+                  <div className="menu-grid">
+                    {items.map((product) => {
+                      const info = priceInfo(product)
+                      return (
+                        <ProductCard
+                          key={product.id}
+                          product={product}
+                          onAdd={openSheet}
+                          fromPrice={info.from}
+                          hasMultiplePrices={info.multiple}
+                          isFavorite={isFavorite(product.id)}
+                          onToggleFavorite={toggleFavorite}
+                        />
+                      )
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
         </section>
 
         {sheetProduct && (
@@ -370,14 +552,19 @@ export function C02Menu() {
             groups={sheetGroups}
             toppings={sheetToppings}
             choiceIds={sheetChoiceIds}
+            toppingCounts={sheetToppingCounts}
             quantity={sheetQty}
+            note={sheetNote}
             resolved={sheetResolved}
-            unitPrice={sheetUnitPrice}
+            missingGroups={sheetMissingGroups}
+            unitPrice={sheetUnitPriceWithToppings}
             onToggleChoice={toggleChoice}
+            onToppingCount={changeToppingCount}
             onQuantityChange={setSheetQty}
+            onNoteChange={setSheetNote}
             onClose={closeSheet}
             onAdd={() => {
-              addToCart(sheetProduct, sheetChoiceIds, sheetQty)
+              addToCart(sheetProduct, sheetChoiceIds, sheetToppingCounts, sheetQty, sheetNote)
               closeSheet()
             }}
           />

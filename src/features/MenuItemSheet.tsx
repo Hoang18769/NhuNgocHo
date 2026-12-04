@@ -23,11 +23,18 @@ type MenuItemSheetProps = {
   groups: MenuItemGroup[]
   toppings: Product[]
   choiceIds: number[]
+  /** Số lượng từng topping đã chọn. Topping không có trong map là chưa chọn. */
+  toppingCounts: Record<number, number>
   quantity: number
+  note: string
   resolved: VariantChoice[] | null
+  /** Tên các nhóm variant còn thiếu lựa chọn (để chỉ rõ vì sao khoá nút Thêm). */
+  missingGroups: string[]
   unitPrice: number
-  onToggleChoice: (choiceId: number, groupMax: number) => void
+  onToggleChoice: (choiceId: number) => void
+  onToppingCount: (toppingId: number, delta: number) => void
   onQuantityChange: (updater: (quantity: number) => number) => void
+  onNoteChange: (note: string) => void
   onClose: () => void
   onAdd: () => void
 }
@@ -38,111 +45,187 @@ export function MenuItemSheet({
   groups,
   toppings,
   choiceIds,
+  toppingCounts,
   quantity,
+  note,
   resolved,
+  missingGroups,
   unitPrice,
   onToggleChoice,
+  onToppingCount,
   onQuantityChange,
+  onNoteChange,
   onClose,
   onAdd,
 }: MenuItemSheetProps) {
   return (
     <div className="sheet-overlay" onClick={onClose} aria-hidden="true">
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={product.name}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="sheet__header">
           <h2 className="sheet__title">{product.name}</h2>
-          <button type="button" className="sheet__close" onClick={onClose}>
+          <button type="button" className="sheet__close" onClick={onClose} aria-label="Đóng">
             ×
           </button>
         </div>
-        <div className="sheet__media">
-          {product.image_url ? (
-            <img src={product.image_url} alt={product.name} />
-          ) : (
-            <div className="sheet__placeholder">Ảnh</div>
+
+        {/* Chỉ phần này cuộn; header và footer luôn nằm trong khung màn hình. */}
+        <div className="sheet__body">
+          <div className="sheet__media">
+            {product.image_url ? (
+              <img src={product.image_url} alt={product.name} />
+            ) : (
+              <div className="sheet__placeholder">Ảnh</div>
+            )}
+          </div>
+          <p className="sheet__desc">
+            {product.description || 'Món ngon tại quán Như Ngọc Hồ.'}
+          </p>
+
+          {groups.map((group) => (
+            <section key={group.id} className="variant-group">
+              <h4 className="variant-group__title">{group.name}</h4>
+              <div className="variant-group__choices">
+                {group.choices.map((choice) => {
+                  const selected = choiceIds.includes(choice.id)
+                  return (
+                    <label
+                      key={choice.id}
+                      className={`variant-choice ${selected ? 'selected' : ''} ${
+                        !choice.is_available ? 'disabled' : ''
+                      }`}
+                    >
+                      <input
+                        type={group.max_select === 1 ? 'radio' : 'checkbox'}
+                        name={`variant-${group.id}`}
+                        value={String(choice.id)}
+                        checked={selected}
+                        disabled={!choice.is_available}
+                        onChange={() => onToggleChoice(choice.id)}
+                      />
+                      <span className="variant-choice__name">{choice.name}</span>
+                      {choice.price_delta > 0 && (
+                        <span className="variant-choice__delta">
+                          +{formatVnd(choice.price_delta)}
+                        </span>
+                      )}
+                    </label>
+                  )
+                })}
+              </div>
+              <p className="variant-group__note">
+                Chọn từ {group.min_select} đến {group.max_select} lựa chọn.
+              </p>
+            </section>
+          ))}
+
+          {toppings.length > 0 && (
+            <section className="variant-group">
+              <h4 className="variant-group__title">Topping gợi ý</h4>
+              <div className="variant-group__choices">
+                {toppings.map((t) => {
+                  const count = toppingCounts[t.id] ?? 0
+                  return (
+                    <div
+                      key={t.id}
+                      className={`topping-row ${count > 0 ? 'selected' : ''}`}
+                    >
+                      <label className="topping-row__label">
+                        <input
+                          type="checkbox"
+                          checked={count > 0}
+                          onChange={() => onToppingCount(t.id, count > 0 ? -count : 1)}
+                        />
+                        <span className="variant-choice__name">{t.name}</span>
+                        <span className="variant-choice__delta">
+                          +{formatVnd(t.base_price)}
+                        </span>
+                      </label>
+
+                      {/* Số lượng riêng cho từng topping (spec C-03). */}
+                      {count > 0 ? (
+                        <span className="topping-row__qty">
+                          <button
+                            type="button"
+                            className="topping-row__btn"
+                            onClick={() => onToppingCount(t.id, -1)}
+                            aria-label={`Bớt ${t.name}`}
+                          >
+                            −
+                          </button>
+                          <span aria-label={`Số lượng ${t.name}`}>{count}</span>
+                          <button
+                            type="button"
+                            className="topping-row__btn"
+                            onClick={() => onToppingCount(t.id, 1)}
+                            aria-label={`Thêm ${t.name}`}
+                          >
+                            +
+                          </button>
+                        </span>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="variant-group__note">Topping tính riêng theo giá từng món.</p>
+            </section>
           )}
-        </div>
-        <p className="sheet__desc">
-          {product.description || 'Món ngon tại quán Như Ngọc Hồ.'}
-        </p>
 
-        {groups.map((group) => (
-          <section key={group.id} className="variant-group">
-            <h4 className="variant-group__title">{group.name}</h4>
-            <div className="variant-group__choices">
-              {group.choices.map((choice) => {
-                const selected = choiceIds.includes(choice.id)
-                return (
-                  <label
-                    key={choice.id}
-                    className={`variant-choice ${selected ? 'selected' : ''} ${
-                      !choice.is_available ? 'disabled' : ''
-                    }`}
-                  >
-                    <input
-                      type={group.max_select === 1 ? 'radio' : 'checkbox'}
-                      name={`variant-${group.id}`}
-                      value={String(choice.id)}
-                      checked={selected}
-                      disabled={!choice.is_available}
-                      onChange={() => onToggleChoice(choice.id, group.max_select)}
-                    />
-                    <span className="variant-choice__name">{choice.name}</span>
-                    {choice.price_delta > 0 && (
-                      <span className="variant-choice__delta">
-                        +{formatVnd(choice.price_delta)}
-                      </span>
-                    )}
-                  </label>
-                )
-              })}
-            </div>
-            <p className="variant-group__note">
-              Chọn từ {group.min_select} đến {group.max_select} lựa chọn.
-            </p>
-          </section>
-        ))}
-
-        {toppings.length > 0 && (
           <section className="variant-group">
-            <h4 className="variant-group__title">Topping gợi ý</h4>
-            <div className="variant-group__choices">
-              {toppings.map((t) => (
-                <label key={t.id} className="variant-choice">
-                  <input type="checkbox" value={String(t.id)} readOnly />
-                  <span className="variant-choice__name">{t.name}</span>
-                </label>
-              ))}
-            </div>
+            <h4 className="variant-group__title">Ghi chú</h4>
+            <textarea
+              className="sheet__note"
+              maxLength={200}
+              placeholder="Ví dụ: không cay, thêm sốt…"
+              value={note}
+              onChange={(event) => onNoteChange(event.target.value)}
+              aria-label="Ghi chú cho món"
+            />
           </section>
-        )}
+        </div>
 
         <div className="sheet__footer">
-          <div className="sheet__qty">
-            <button
+          {/* Nói rõ vì sao nút Thêm bị khoá thay vì để nút mờ vô cớ. */}
+          {resolved === null && missingGroups.length > 0 ? (
+            <p className="sheet__missing" role="status">
+              Chọn đủ: {missingGroups.join(', ')}
+            </p>
+          ) : null}
+          <div className="sheet__footer-row">
+            <div className="sheet__qty">
+              <button
+                type="button"
+                className="sheet__qty-btn"
+                onClick={() => onQuantityChange((q) => Math.max(1, q - 1))}
+                aria-label="Bớt một"
+              >
+                −
+              </button>
+              <span className="sheet__qty-value">{quantity}</span>
+              <button
+                type="button"
+                className="sheet__qty-btn"
+                onClick={() => onQuantityChange((q) => q + 1)}
+                aria-label="Thêm một"
+              >
+                +
+              </button>
+            </div>
+            <Button
               type="button"
-              className="sheet__qty-btn"
-              onClick={() => onQuantityChange((q) => Math.max(1, q - 1))}
+              className="sheet__add"
+              disabled={!resolved}
+              onClick={onAdd}
             >
-              −
-            </button>
-            <span className="sheet__qty-value">{quantity}</span>
-            <button
-              type="button"
-              className="sheet__qty-btn"
-              onClick={() => onQuantityChange((q) => q + 1)}
-            >
-              +
-            </button>
+              Thêm — {formatVnd(unitPrice * quantity)}
+            </Button>
           </div>
-          <Button
-            type="button"
-            className="sheet__add w-full"
-            disabled={!resolved}
-            onClick={onAdd}
-          >
-            Thêm vào giỏ — {formatVnd(unitPrice)}
-          </Button>
         </div>
       </div>
     </div>
