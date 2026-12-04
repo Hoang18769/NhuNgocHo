@@ -7,7 +7,7 @@ import { ScreenState } from '@/components/ScreenState'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/features/cart'
 import { formatVnd } from '@/lib/money'
-import { toast } from 'sonner'
+import { CartAddConfirmation } from '@/features/CartAddConfirmation'
 
 type MenuItemGroup = {
   id: number
@@ -35,7 +35,8 @@ type MenuItemGroup = {
 export function C17ProductDetail() {
   const { productId } = useParams()
   const navigate = useNavigate()
-  const { addLine } = useCart()
+  const { addLine, open: openCart } = useCart()
+  const [showAddedDialog, setShowAddedDialog] = useState(false)
 
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
@@ -233,7 +234,7 @@ export function C17ProductDetail() {
     setToppingCounts({})
     setQuantity(1)
     setNote('')
-    toast.success(`${product.name} đã được thêm vào giỏ hàng`)
+    setShowAddedDialog(true)
   }
 
   if (state === 'loading') return <ScreenState state="loading" loadingLabel="Đang tải món…" />
@@ -424,6 +425,15 @@ export function C17ProductDetail() {
         </Button>
       </div>
 
+      <CartAddConfirmation
+        open={showAddedDialog}
+        productName={product.name}
+        onClose={() => setShowAddedDialog(false)}
+        onViewCart={() => {
+          setShowAddedDialog(false)
+          openCart()
+        }}
+      />
     </div>
   )
 }

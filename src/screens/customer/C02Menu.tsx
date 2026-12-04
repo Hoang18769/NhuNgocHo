@@ -14,11 +14,12 @@ import { MenuItemSheet } from '@/features/MenuItemSheet'
 import { ProductCard } from '@/features/ProductCard'
 import { useCart } from '@/features/cart'
 import { useFavorites } from '@/features/favorites'
-import { toast } from 'sonner'
+import { CartAddConfirmation } from '@/features/CartAddConfirmation'
 
 export function C02Menu() {
-  const { addLine } = useCart()
+  const { addLine, open: openCart } = useCart()
   const { isFavorite, toggleFavorite } = useFavorites()
+  const [addedProductName, setAddedProductName] = useState('')
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
@@ -641,11 +642,20 @@ export function C02Menu() {
                 sheetQty,
                 sheetNote,
               )
-              if (added) toast.success(`${sheetProduct.name} đã được thêm vào giỏ hàng`)
+              if (added) setAddedProductName(sheetProduct.name)
               closeSheet()
             }}
           />
         )}
+        <CartAddConfirmation
+          open={Boolean(addedProductName)}
+          productName={addedProductName}
+          onClose={() => setAddedProductName('')}
+          onViewCart={() => {
+            setAddedProductName('')
+            openCart()
+          }}
+        />
       </>
     </ScreenState>
   )
