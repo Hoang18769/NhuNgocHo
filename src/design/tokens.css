@@ -3,50 +3,52 @@
  * Quy tắc cứng #10: component không được hard-code màu; chỉ dùng var(--*).
  * Muốn đổi giao diện thì sửa file này, không sửa từng màn.
  *
- * Hệ thống màu thương hiệu thức ăn Hàn Quốc:
- *   - Vibrant Orange #FF6B00: màu chủ đạo, CTA, gọi hành động
- *   - Korean Red #E53924: nhấn mạnh, quan trọng, giảm giá
- *   - White #FFFFFF: nền chính, không gian thở
- *   - Warm Cream #FFF7ED: nền nhấn, soft surface
- *   - Dark Charcoal #24201D: chữ chính, viền nhấn
+ * Korean Casual brand palette and shared semantic roles for Customer and Admin.
+ * Primitive brand colors stay centralized here; semantic surfaces and states
+ * derive from those primitives so every screen remains consistent.
  *
- * Nguyên tắc: không gradient, không glassmorphism, không shadow dư,
- * không pill shape (bo góc tối đa 8px), không hiệu ứng bay hovers.
+ * No gradients or glassmorphism. Use elevation sparingly and avoid excessive
+ * pill shapes or decorative hover motion.
  */
 :root {
   color-scheme: light;
 
-  /* ---------- Màu ---------- */
-  --color-bg: #ffffff;
+  /* ---------- Brand palette ---------- */
+  --color-brand-primary: #b9412d;
+  --color-brand-secondary: #8b4a30;
+  --color-highlight: #e8b957;
+  --color-bg: #fff8f0;
   --color-surface: #ffffff;
-  --color-surface-muted: #fff7ed;
-  --color-surface-raised: #ffffff;
-  --color-text: #24201d;
-  --color-text-muted: #6b6258;
+  --color-surface-muted: color-mix(in srgb, var(--color-brand-secondary) 6%, var(--color-surface));
+  --color-surface-raised: var(--color-surface);
+  --color-text: var(--color-brand-secondary);
+  --color-text-muted: color-mix(in srgb, var(--color-brand-secondary) 92%, var(--color-surface));
   --color-text-inverse: #ffffff;
-  --color-border: #e5d7c8;
-  --color-border-strong: #d4b996;
+  --color-border: color-mix(in srgb, var(--color-brand-secondary) 16%, var(--color-surface));
+  --color-border-strong: color-mix(in srgb, var(--color-brand-secondary) 30%, var(--color-surface));
+  --color-disabled: color-mix(in srgb, var(--color-brand-secondary) 45%, var(--color-surface));
 
-  /* Vibrant Orange — màu chủ đạo */
-  --color-primary: #ff6b00;
-  --color-primary-hover: #e55a00;
+  --color-primary: var(--color-brand-primary);
+  --color-primary-hover: color-mix(in srgb, var(--color-brand-primary) 88%, var(--color-brand-secondary));
   --color-primary-contrast: #ffffff;
-  --color-primary-soft: #fff7ed;
+  --color-primary-soft: color-mix(in srgb, var(--color-brand-primary) 10%, var(--color-surface));
+  --color-secondary: var(--color-brand-secondary);
+  --color-secondary-soft: color-mix(in srgb, var(--color-brand-secondary) 8%, var(--color-surface));
+  --color-highlight-soft: color-mix(in srgb, var(--color-highlight) 24%, var(--color-surface));
 
-  /* Korean Red — nhấn mạnh, quan trọng */
-  --color-danger: #e53924;
-  --color-danger-soft: #fdece8;
+  /* Semantic status roles reuse the brand palette and always pair with text. */
+  --color-danger: var(--color-brand-primary);
+  --color-danger-soft: var(--color-primary-soft);
   --color-danger-contrast: #ffffff;
+  --color-success: var(--color-brand-secondary);
+  --color-success-soft: var(--color-secondary-soft);
+  --color-warning: var(--color-brand-secondary);
+  --color-warning-soft: var(--color-highlight-soft);
+  --color-info: var(--color-brand-secondary);
+  --color-info-soft: var(--color-secondary-soft);
 
-  --color-success: #15803d;
-  --color-success-soft: #f0fdf4;
-  --color-warning: #d97706;
-  --color-warning-soft: #fdf3e0;
-  --color-info: #0891b2;
-  --color-info-soft: #eff6ff;
-
-  --color-overlay: rgba(36, 32, 29, 0.45);
-  --color-focus-ring: #ff6b00;
+  --color-overlay: color-mix(in srgb, var(--color-brand-secondary) 45%, transparent);
+  --color-focus-ring: var(--color-brand-primary);
 
   /* ---------- Khoảng cách (bội số 4px) ---------- */
   --space-0: 0;
@@ -59,41 +61,47 @@
   --space-7: 32px;
   --space-8: 40px;
   --space-9: 48px;
+  --space-10: 64px;
 
-  /* ---------- Bo góc (không pill, tối đa 8px) ---------- */
-  --radius-xs: 2px;
+  /* ---------- Bo góc ---------- */
+  --radius-xs: 4px;
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-full: 9999px;
+  --radius-pill: var(--radius-full);
 
   /* ---------- Chữ ---------- */
   --font-sans:
-    'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
-  --font-display: 'Be Vietnam Pro', system-ui, sans-serif;
+    'Nunito Sans', Arial, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Nunito Sans', Arial, system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
 
   --text-xs: 0.75rem;   /* 12px */
-  --text-sm: 0.8125rem; /* 13px */
+  --text-sm: 0.875rem;  /* 14px */
   --text-md: 0.9375rem; /* 15px */
   --text-lg: 1.125rem;  /* 18px */
-  --text-xl: 1.5rem;    /* 24px */
-  --text-2xl: 2rem;     /* 32px */
-  --text-3xl: 2.75rem;  /* 44px */
+  --text-xl: 1.25rem;   /* 20px */
+  --text-2xl: 1.5rem;   /* 24px */
+  --text-3xl: 1.875rem; /* 30px */
 
   --leading-tight: 1.2;
+  --leading-snug: 1.35;
   --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
   --weight-regular: 400;
   --weight-medium: 500;
+  --weight-semibold: 600;
   --weight-bold: 700;
-  --weight-black: 900;
+  --weight-black: 800;
   --tracking-tight: -0.02em;
   --tracking-wide: 0.04em;
 
   /* ---------- Đổ bóng (rất hạn chế, gần như không) ---------- */
-  --shadow-sm: 0 1px 2px rgba(36, 32, 29, 0.06);
-  --shadow-md: 0 2px 6px rgba(36, 32, 29, 0.08);
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--color-brand-secondary) 6%, transparent);
+  --shadow-md: 0 2px 6px color-mix(in srgb, var(--color-brand-secondary) 8%, transparent);
 
   /* ---------- Lớp chồng ---------- */
   --z-sticky: 10;
@@ -118,9 +126,4 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-}
-
-/* Cho phép ép chế độ tối nếu cần sau này. Hiện chỉ định light. */
-:root[data-theme='dark'] {
-  color-scheme: dark;
 }

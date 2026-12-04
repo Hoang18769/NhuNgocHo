@@ -6,3 +6,32 @@
 @import './design/layout.css';
 @import './design/components.css';
 @import './design/admin.css';
+
+@theme inline {
+  --color-background: var(--color-bg);
+  --color-foreground: var(--color-text);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-text);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-text);
+  --color-primary: var(--color-brand-primary);
+  --color-primary-foreground: var(--color-primary-contrast);
+  --color-secondary: var(--color-brand-secondary);
+  --color-secondary-foreground: var(--color-text-inverse);
+  --color-accent: var(--color-highlight);
+  --color-accent-foreground: var(--color-brand-secondary);
+  --color-muted: var(--color-surface-muted);
+  --color-muted-foreground: var(--color-text-muted);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: var(--color-danger-contrast);
+  --color-success: var(--color-success);
+  --color-warning: var(--color-warning);
+  --color-info: var(--color-info);
+  --color-border: var(--color-border);
+  --color-input: var(--color-border-strong);
+  --color-ring: var(--color-focus-ring);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+}

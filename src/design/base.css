@@ -41,13 +41,13 @@ h4 {
 }
 
 h1 {
-  font-size: var(--text-xl);
+  font-size: var(--text-3xl);
 }
 h2 {
-  font-size: var(--text-lg);
+  font-size: var(--text-2xl);
 }
 h3 {
-  font-size: var(--text-md);
+  font-size: var(--text-xl);
 }
 
 p {
