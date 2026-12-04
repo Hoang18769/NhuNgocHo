@@ -14,6 +14,7 @@
 @import './design/nav.css' layer(components);
 @import './design/components.css' layer(components);
 @import './design/admin.css' layer(components);
+@import './design/customer-screens.css' layer(components);
 
 /*
  * Cầu nối token -> Tailwind (Phase 3).
