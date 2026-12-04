@@ -1,23 +1,61 @@
+import type { LucideIcon } from 'lucide-react'
+import {
+  ChartColumn,
+  ClipboardList,
+  Database,
+  Ellipsis,
+  LayoutTemplate,
+  MessageSquare,
+  MessageSquareText,
+  QrCode,
+  Settings,
+  Store,
+  Tag,
+  Users,
+  UtensilsCrossed,
+} from 'lucide-react'
+
 export type AdminNavItem = {
   to: string
   label: string
+  icon: LucideIcon
   end?: boolean
 }
 
-/** Điều hướng quản trị. Dùng chung cho sidebar và bảng tiêu đề theo route. */
+/** Toàn bộ mục quản trị — dùng cho sidebar desktop. */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
-  { to: '/admin', label: 'Đơn', end: true },
-  { to: '/admin/products', label: 'Món' },
-  { to: '/admin/categories', label: 'Danh mục' },
-  { to: '/admin/templates', label: 'Mẫu lựa chọn' },
-  { to: '/admin/customers', label: 'Khách' },
-  { to: '/admin/chat', label: 'Chat' },
-  { to: '/admin/feedback', label: 'Góp ý' },
-  { to: '/admin/stats', label: 'Thống kê' },
-  { to: '/admin/qr', label: 'QR' },
-  { to: '/admin/settings', label: 'Cấu hình' },
-  { to: '/admin/database', label: 'CSDL' },
+  { to: '/admin', label: 'Đơn', icon: ClipboardList, end: true },
+  { to: '/admin/products', label: 'Món', icon: UtensilsCrossed },
+  { to: '/admin/categories', label: 'Danh mục', icon: Tag },
+  { to: '/admin/templates', label: 'Mẫu lựa chọn', icon: LayoutTemplate },
+  { to: '/admin/customers', label: 'Khách', icon: Users },
+  { to: '/admin/chat', label: 'Chat', icon: MessageSquareText },
+  { to: '/admin/feedback', label: 'Góp ý', icon: MessageSquare },
+  { to: '/admin/stats', label: 'Thống kê', icon: ChartColumn },
+  { to: '/admin/qr', label: 'QR', icon: QrCode },
+  { to: '/admin/settings', label: 'Cấu hình', icon: Settings },
+  { to: '/admin/database', label: 'CSDL', icon: Database },
 ]
+
+/**
+ * Bottom navigation quản trị trên điện thoại: 4 mục (ui-design §4.2).
+ * Mục còn lại gom vào "Thêm" (drawer).
+ */
+export const ADMIN_BOTTOM_NAV: AdminNavItem[] = [
+  { to: '/admin', label: 'Đơn', icon: ClipboardList, end: true },
+  { to: '/admin/products', label: 'Menu', icon: Store },
+  { to: '/admin/chat', label: 'Chat', icon: MessageSquareText },
+]
+
+export const ADMIN_MORE = {
+  label: 'Thêm',
+  icon: Ellipsis,
+}
+
+/** Các mục còn lại hiện trong drawer "Thêm" (mobile). */
+export const ADMIN_MORE_NAV: AdminNavItem[] = ADMIN_NAV_ITEMS.filter(
+  (item) => !ADMIN_BOTTOM_NAV.some((bottom) => bottom.to === item.to),
+)
 
 /**
  * Tiêu đề của từng route, xác định ở tầng layout nên màn lỗi hay đang tải

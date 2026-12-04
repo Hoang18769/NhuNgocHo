@@ -1,0 +1,896 @@
+/**
+ * Điều hướng và khung phụ (Phase 4).
+ *  - Bottom navigation (mobile): khách 5 mục, admin 4 mục.
+ *  - Sidebar rail (tablet/desktop): icon-only khi thu gọn, icon + label khi mở.
+ *  - Header khách, chat floating button, receipt panel (hóa đơn giấy),
+ *    modal thông báo mở tại chỗ.
+ * Mọi màu qua token; active = Korean Red + nền đỏ nhạt (không chỉ đổi màu icon).
+ */
+
+/* ---------- Bottom navigation ---------- */
+.bottom-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--layout-bottom-nav-height);
+  padding: var(--space-1) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.bottom-nav__item svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+}
+
+.bottom-nav__item:hover {
+  color: var(--color-text);
+}
+
+.bottom-nav__item.active {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+/* ---------- Sidebar rail ---------- */
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  margin-bottom: var(--space-2);
+  padding-inline: var(--space-3);
+  font-size: var(--text-md);
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Rail thu gọn: ẩn chữ thương hiệu, chỉ còn ký tự đầu. */
+.app-shell:not(.app-shell--expanded) .admin-brand {
+  justify-content: center;
+  padding-inline: 0;
+  font-size: 0;
+}
+
+.app-shell:not(.app-shell--expanded) .admin-brand::first-letter {
+  font-size: var(--text-lg);
+}
+
+/* Drawer "Thêm" của admin trên mobile. */
+.admin-nav-drawer {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: calc(var(--z-drawer) + 1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 70dvh;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-surface);
+  border-top-left-radius: var(--radius-2xl);
+  border-top-right-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-lg);
+}
+
+.admin-nav-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.side-nav__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.side-nav__item svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+
+.side-nav__item:hover {
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.side-nav__item.active {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.side-nav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Thu gọn: chỉ icon, ẩn label, căn giữa. */
+.app-shell:not(.app-shell--expanded) .side-nav__item {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.app-shell:not(.app-shell--expanded) .side-nav__label {
+  display: none;
+}
+
+.side-nav__divider {
+  height: 1px;
+  margin: var(--space-2) var(--space-2);
+  background: var(--color-border);
+}
+
+/* Nút thu gọn/mở rộng đặt đáy sidebar desktop. */
+.side-nav__footer {
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+/* ---------- Header khách ---------- */
+.customer-header {
+  justify-content: space-between;
+}
+
+.customer-header__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-decoration: none;
+  color: var(--color-text);
+  min-width: 0;
+}
+
+.customer-header__brand-text {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-extrabold);
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customer-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  position: relative;
+}
+
+.icon-button:hover {
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+
+.icon-button__badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 10px;
+  font-weight: var(--weight-bold);
+  line-height: 16px;
+  text-align: center;
+}
+
+/* ---------- Chat floating button ---------- */
+.chat-fab {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(
+    var(--layout-bottom-nav-height) + var(--safe-bottom) + var(--space-3)
+  );
+  z-index: var(--z-drawer);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  border: 0;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+
+.chat-fab svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+}
+
+.chat-fab:hover {
+  background: var(--color-primary-hover);
+}
+
+@media (min-width: 768px) {
+  .chat-fab {
+    bottom: calc(var(--safe-bottom) + var(--space-5));
+  }
+}
+
+/* ---------- Receipt panel: giỏ hàng dạng tờ hóa đơn giấy ----------
+ * Mobile: trượt xuống từ trên (translateY), nền mờ dừng phía trên bottom nav
+ * để thanh điều hướng vẫn thấy và bấm được. Desktop: trượt từ phải.
+ * Layer luôn mount để lúc đóng cũng có hiệu ứng.
+ */
+.receipt-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear var(--duration-normal);
+}
+
+.receipt-layer.is-open {
+  pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.receipt-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(48, 40, 33, 0.38);
+  opacity: 0;
+  transition: opacity var(--duration-normal) var(--ease-standard);
+}
+
+.receipt-layer.is-open .receipt-overlay {
+  opacity: 1;
+}
+
+/* Mobile: chừa đúng chiều cao bottom nav (+ safe area). */
+@media (max-width: 767px) {
+  .receipt-layer {
+    bottom: calc(var(--layout-bottom-nav-height) + var(--safe-bottom));
+  }
+}
+
+/* Khung ngoài: chỉ chứa tờ giấy. Cắt phần tràn để chỉ phần nội dung cuộn. */
+.receipt {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  z-index: var(--z-sheet);
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .receipt {
+    inset-inline: var(--space-3);
+    top: var(--space-3);
+    max-height: calc(100% - var(--space-3));
+    transform: translateY(-108%);
+    transition: transform 340ms var(--ease-standard);
+    will-change: transform;
+  }
+
+  .receipt-layer.is-open .receipt {
+    transform: translateY(0);
+  }
+}
+
+@media (min-width: 768px) {
+  .receipt {
+    top: var(--layout-header-height);
+    right: 0;
+    bottom: 0;
+    width: var(--layout-receipt-width);
+    transform: translateX(102%);
+    transition: transform 300ms var(--ease-standard);
+  }
+
+  .receipt-layer.is-open .receipt {
+    transform: translateX(0);
+  }
+}
+
+/* Tờ giấy: nền trắng, mép dưới răng cưa như hóa đơn xé.
+ * `flex: 1 1 auto` + `min-height: 0` để tờ co vừa khung; phần thân (.receipt__scroll)
+ * mới là chỗ cuộn, không cuộn cả tờ. */
+.receipt__paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #fdfdfa;
+  border-radius: var(--radius-lg);
+  /* Bóng đặt ở đây chỉ cho desktop; mobile chuyển bóng sang khung ngoài để
+   * không phủ lên dải răng cưa (làm răng bị xám và lộ mép ở hai đầu). */
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+/* Mobile: chỉ bo 2 góc trên. Góc dưới để mép răng cưa lo, nếu bo tròn thì
+ * phần cong sẽ cắt vào dải răng cưa và sinh răng thừa ở hai bên.
+ * Bóng chuyển lên khung ngoài để không phủ lên dải răng cưa. */
+@media (max-width: 767px) {
+  .receipt {
+    box-shadow: var(--shadow-lg);
+  }
+
+  .receipt__paper {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: none;
+  }
+}
+
+/* Chỉ phần nội dung này cuộn khi hóa đơn dài hơn khung. */
+.receipt__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--neutral-800);
+}
+
+/* Mép răng cưa dưới tờ giấy (mobile). Dùng SVG một răng 16×8 phủ lặp ngang:
+ * các răng liền nhau, không có nửa răng lẻ hay khoảng hở ở hai đầu như khi
+ * ghép hai gradient chéo. Bóng của tờ đã chuyển lên khung ngoài nên răng
+ * giữ đúng màu giấy. */
+.receipt__tear {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* `border-image` với `repeat: round` tự co giãn số răng cho khớp TRỌN bề ngang,
+   * nên không bao giờ có nửa răng thừa ở hai góc như khi lặp background + cắt.
+   * Ảnh 12×9: cả ảnh là một răng (đỉnh ở giữa), slice lấy toàn bộ ở cạnh dưới. */
+  .receipt__tear {
+    flex: none;
+    display: block;
+    width: 100%;
+    height: 0;
+    border-style: solid;
+    border-width: 0 0 9px 0;
+    border-color: transparent;
+    border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='9'%3E%3Cpath d='M0 0h12v5L6 9 0 5z' fill='%23fdfdfa'/%3E%3C/svg%3E");
+    border-image-slice: 0 0 9 0;
+    border-image-repeat: round;
+  }
+}
+
+/* Tiêu đề gọn một hàng: tên quán bên trái, ngày bên cạnh, nút đóng bên phải. */
+.receipt__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.receipt__head .receipt__shop {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.receipt__head .receipt__date {
+  flex: 1 1 auto;
+  margin: 0;
+  text-align: right;
+  font-size: var(--text-xs);
+  color: var(--neutral-600);
+}
+
+.receipt__shop {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-extrabold);
+  letter-spacing: 0.02em;
+  color: var(--neutral-900);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.receipt__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  color: var(--neutral-600);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.receipt__close:hover {
+  background: var(--neutral-100);
+  color: var(--neutral-900);
+}
+
+.receipt__close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.receipt__rule {
+  height: 1px;
+  background: var(--neutral-800);
+  opacity: 0.5;
+  margin: var(--space-3) 0;
+}
+
+.receipt__rule--dashed {
+  height: 0;
+  background: none;
+  border-top: 1px dashed var(--neutral-400);
+}
+
+/* Mỗi dòng món: tên · số lượng · giá · xoá trên một hàng ngang.
+ * Bề rộng cột số lượng khai một chỗ để header và dòng dữ liệu dùng chung. */
+.receipt {
+  /* Cột số lượng chỉ cần vừa "− 1 +"; cột tiền vừa "25.000đ". Giữ chặt để
+   * nhường chỗ cho tên món. */
+  --receipt-qty-col: 5.25rem;
+  --receipt-amt-col: 5rem;
+}
+
+.receipt__item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--receipt-qty-col) var(--receipt-amt-col) 2rem;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Header cột dùng cùng lưới với hàng món để chữ thẳng trục với dữ liệu. */
+.receipt__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--receipt-qty-col) var(--receipt-amt-col) 2rem;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-xs);
+  letter-spacing: 0.12em;
+  color: var(--neutral-600);
+}
+
+.receipt__cols-qty {
+  text-align: center;
+}
+
+.receipt__cols-amt {
+  text-align: right;
+}
+
+.receipt__items {
+  display: flex;
+  flex-direction: column;
+}
+
+.receipt__item {
+  padding: var(--space-2) 0;
+  border-bottom: 1px dotted var(--neutral-300);
+}
+
+.receipt__name {
+  font-family: var(--font-sans);
+  font-weight: var(--weight-semibold);
+  color: var(--neutral-900);
+  overflow-wrap: anywhere;
+}
+
+.receipt__amt {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Dòng ghi chú/lựa chọn nằm DƯỚI hàng món, thụt vào bằng bề rộng stepper. */
+.receipt__item-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--neutral-600);
+}
+
+/* Cờ R-27: món hết / giá đã đổi / lỗi kiểm giỏ. Kèm chữ, không dựa màu đơn thuần. */
+.receipt__item-flag {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-primary);
+  line-height: var(--leading-normal);
+}
+
+.receipt__retry {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--neutral-900);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.receipt__stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.receipt__step {
+  min-width: 26px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--neutral-300);
+  background: #ffffff;
+  color: var(--neutral-800);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.receipt__step:hover {
+  background: var(--neutral-100);
+}
+
+.receipt__step-value {
+  min-width: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.receipt__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--neutral-500);
+  cursor: pointer;
+}
+
+.receipt__remove:hover {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.receipt__remove svg {
+  width: 16px;
+  height: 16px;
+}
+
+.receipt__sum {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  letter-spacing: 0.06em;
+  color: var(--neutral-700);
+}
+
+.receipt__sum--total {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--neutral-900);
+}
+
+.receipt__sum-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-primary);
+}
+
+/* Ô ghi chú chung của đơn (spec C-04). */
+.receipt__order-note {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  color: var(--neutral-700);
+}
+
+.receipt__order-note span {
+  font-weight: var(--weight-bold);
+}
+
+.receipt__order-note textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--neutral-800);
+  background: #fff;
+  border: 1px dashed var(--neutral-400);
+  border-radius: var(--radius-sm);
+  /* Không cho kéo giãn: tờ giấy cao cố định, kéo sẽ phá bố cục. */
+  resize: none;
+}
+
+.receipt__order-note textarea:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Dòng ghi chú nhỏ dưới các dòng tổng (ví dụ thời gian giao). */
+.receipt__note-line {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--neutral-600);
+  line-height: var(--leading-normal);
+}
+
+/* Footer cố định của tờ giấy: không cuộn cùng nội dung. */
+.receipt__footer {
+  flex: none;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px dashed var(--neutral-400);
+  background: #fdfdfa;
+}
+
+.receipt__empty {
+  padding: var(--space-6) var(--space-2);
+  text-align: center;
+  font-family: var(--font-sans);
+  color: var(--neutral-600);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.receipt__thanks {
+  margin: var(--space-4) 0 var(--space-2);
+  text-align: center;
+  font-size: var(--text-sm);
+  letter-spacing: 0.16em;
+  font-weight: var(--weight-bold);
+  color: var(--neutral-800);
+}
+
+/* Barcode trang trí thuần CSS (không phải mã thật). */
+.receipt__barcode {
+  height: 44px;
+  margin: 0 auto var(--space-2);
+  width: 78%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--neutral-900) 0 2px,
+    transparent 2px 4px,
+    var(--neutral-900) 4px 5px,
+    transparent 5px 8px,
+    var(--neutral-900) 8px 11px,
+    transparent 11px 12px
+  );
+}
+
+/* Nằm trong footer cố định, ngay dưới dòng TẠM TÍNH. */
+.receipt__footnote {
+  text-align: left;
+  font-size: var(--text-xs);
+  color: var(--neutral-500);
+  margin: 0 0 var(--space-2);
+}
+
+.receipt__cta {
+  margin-top: var(--space-2);
+}
+
+/* ---------- Modal thông báo mở tại chỗ từ biểu tượng chuông ---------- */
+.notif-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: calc(var(--layout-header-height) + var(--space-2)) var(--space-3) var(--space-3);
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear var(--duration-normal);
+}
+
+.notif-layer.is-open {
+  pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.notif-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(48, 40, 33, 0.38);
+  opacity: 0;
+  transition: opacity var(--duration-normal) var(--ease-standard);
+}
+
+.notif-layer.is-open .notif-overlay {
+  opacity: 1;
+}
+
+.notif {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 420px);
+  max-height: calc(100% - var(--layout-header-height));
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  transform: translateY(-12px) scale(0.98);
+  opacity: 0;
+  transition:
+    transform var(--duration-normal) var(--ease-standard),
+    opacity var(--duration-normal) var(--ease-standard);
+}
+
+.notif-layer.is-open .notif {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+.notif__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.notif__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.notif__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.notif__empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.notif__empty svg {
+  width: 32px;
+  height: 32px;
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+
+.notif__empty-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.notif__empty-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.notif__foot {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  border-top: 1px solid var(--color-border);
+}
+
+.notif__settings {
+  justify-self: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Sheet "Thêm" của khách (mobile) ---------- */
+.more-sheet__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.more-sheet__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  background: var(--color-surface);
+}
+
+.more-sheet__link:hover {
+  background: var(--color-surface-muted);
+}
+
+.more-sheet__link svg {
+  width: 20px;
+  height: 20px;
+  color: var(--color-text-muted);
+}

@@ -1,202 +1,224 @@
-import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
-import { ShoppingBag } from 'lucide-react'
-import { CartProvider, useCart } from '@/data/cart'
-import { CartReceiptPanel } from '@/features/CartReceiptPanel'
-import { formatVnd } from '@/lib/money'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Bell,
-  Ellipsis,
-  Search,
-  Heart,
-  MessageCircle,
   MessageSquareText,
-  Settings,
-  ClipboardList,
-  UserRound,
-  UtensilsCrossed,
-  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ReceiptText,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { ReceiptPanel } from '@/features/ReceiptPanel'
+import { NotificationPanel } from '@/features/NotificationPanel'
+import { useCart } from '@/features/cart'
+import {
+  CUSTOMER_MORE_ICON,
+  CUSTOMER_MORE_NAV,
+  CUSTOMER_PRIMARY_NAV,
+  CUSTOMER_SIDEBAR_NAV,
+  isMoreRoute,
+} from './customerNav'
 
-const PRIMARY_LINKS = [
-  { to: '/menu', label: 'Menu', icon: UtensilsCrossed },
-  { to: '/favorites', label: 'Yêu thích', icon: Heart },
-  { to: '/orders', label: 'Đơn hàng', icon: ClipboardList },
-  { to: '/account', label: 'Tài khoản', icon: UserRound },
-] as const
+const SIDEBAR_KEY = 'nhungocho.sidebarExpanded'
 
-const MORE_LINKS = [
-  { to: '/settings', label: 'Cài đặt', icon: Settings },
-  { to: '/feedback', label: 'Góp ý', icon: MessageSquareText },
-] as const
-
-function menuSearchPath(pathname: string) {
-  return pathname === '/menu' || pathname.startsWith('/menu/')
+function readSidebarExpanded(): boolean {
+  try {
+    return sessionStorage.getItem(SIDEBAR_KEY) === '1'
+  } catch {
+    return false
+  }
 }
 
-function CustomerLayoutContent() {
-  const { count, subtotal, setReceiptOpen } = useCart()
+/**
+ * Khung khách (ui-design §4.1–4.3).
+ *  - Mobile: header gọn + bottom nav 5 mục (Menu, Yêu thích, Đơn hàng, Tài khoản, Thêm),
+ *    thanh giỏ cố định trên bottom nav, Receipt Panel trượt xuống từ trên, chat nổi.
+ *  - Desktop: sidebar icon rail (mở rộng được, nhớ trong session) + Receipt Panel bên phải.
+ * Điều hướng bắt đầu từ Menu — không có mục Home.
+ */
+export function CustomerLayout() {
   const location = useLocation()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [moreOpen, setMoreOpen] = useState(false)
-  const moreDialogRef = useRef<HTMLDialogElement>(null)
-  const searchQuery = searchParams.get('q') ?? ''
-  const isMenu = menuSearchPath(location.pathname)
+  const navigate = useNavigate()
+  const { totalQuantity, isOpen, open, close } = useCart()
+  const [expanded, setExpanded] = useState(readSidebarExpanded)
+  // Sheet "Thêm" gắn với route đang mở: đổi route thì tự đóng, không cần effect.
+  const [morePath, setMorePath] = useState<string | null>(null)
+  const moreOpen = morePath === location.pathname
+  const [notifOpen, setNotifOpen] = useState(false)
+
+  const moreActive = useMemo(() => isMoreRoute(location.pathname), [location.pathname])
+  const MoreIcon = CUSTOMER_MORE_ICON
 
   useEffect(() => {
-    const dialog = moreDialogRef.current
-    if (!dialog) return
-    if (moreOpen && !dialog.open) dialog.showModal()
-    if (!moreOpen && dialog.open) dialog.close()
-  }, [moreOpen])
+    try {
+      sessionStorage.setItem(SIDEBAR_KEY, expanded ? '1' : '0')
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage.
+    }
+  }, [expanded])
 
-  function updateSearchQuery(value: string) {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current)
-      if (value) next.set('q', value)
-      else next.delete('q')
-      return next
-    }, { replace: true })
-  }
-
-  function closeMore() {
-    setMoreOpen(false)
-  }
+  const shellClass = cn(
+    'app-shell app-shell--customer',
+    expanded && 'app-shell--expanded',
+  )
 
   return (
-    <div className="app-shell app-shell--customer">
+    <div className={shellClass}>
       <header className="app-shell__header customer-header">
-        <NavLink to="/" className="customer-header__logo" aria-label="Trang chủ Như Ngọc Hồ">
-          <span className="customer-header__logo-text">Như Ngọc Hồ</span>
-          <span className="customer-header__logo-sub">Đặt món online</span>
+        <NavLink to="/menu" className="customer-header__brand" aria-label="Như Ngọc Hồ — Menu">
+          <span className="customer-header__brand-text">Như Ngọc Hồ</span>
         </NavLink>
 
-        {isMenu && (
-          <label className="customer-header__search">
-            <span className="sr-only">Tìm món trên toàn menu</span>
-            <span className="customer-header__search-icon" aria-hidden="true"><Search /></span>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => updateSearchQuery(event.target.value)}
-              placeholder="Tìm món trên toàn menu"
-            />
-          </label>
-        )}
-
         <div className="customer-header__actions">
-          <button type="button" className="customer-icon-link customer-cart-trigger" aria-label={`Mở giỏ hàng, ${count} món, tạm tính ${formatVnd(subtotal)}`} onClick={() => setReceiptOpen(true)}>
-            <ShoppingBag aria-hidden="true" />
-            {count > 0 && <span className="customer-cart-trigger__count">{count}</span>}
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Thông báo"
+            aria-haspopup="dialog"
+            aria-expanded={notifOpen}
+            onClick={() => setNotifOpen(true)}
+          >
+            <Bell />
           </button>
-          <NavLink to="/notifications" className="customer-icon-link" aria-label="Thông báo">
-            <Bell aria-hidden="true" />
-          </NavLink>
-          <NavLink to="/account" className="customer-icon-link" aria-label="Tài khoản">
-            <UserRound aria-hidden="true" />
-          </NavLink>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={isOpen ? 'Đóng hóa đơn' : `Giỏ hàng (${totalQuantity})`}
+            onClick={isOpen ? close : open}
+          >
+            <ReceiptText aria-hidden="true" />
+            {totalQuantity > 0 ? (
+              <span className="icon-button__badge">{totalQuantity}</span>
+            ) : null}
+          </button>
         </div>
       </header>
 
       <div className="app-shell__body">
-        <aside className="app-shell__sidebar customer-sidebar" aria-label="Điều hướng khách hàng">
-          <p className="customer-sidebar__heading">Khám phá</p>
-          <nav aria-label="Điều hướng chính">
-            <ul className="customer-sidebar__list">
-              {PRIMARY_LINKS.map(({ to, label, icon: Icon }) => (
-                <li key={to}>
-                  <NavLink to={to} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-                    <Icon aria-hidden="true" />
-                    <span>{label}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <p className="customer-sidebar__heading customer-sidebar__heading--secondary">Hỗ trợ</p>
-          <nav aria-label="Cài đặt và hỗ trợ">
-            <ul className="customer-sidebar__list">
-              {MORE_LINKS.map(({ to, label, icon: Icon }) => (
-                <li key={to}>
-                  <NavLink to={to} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-                    <Icon aria-hidden="true" />
-                    <span>{label}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </aside>
+        <nav className="app-shell__sidebar side-nav" aria-label="Điều hướng khách">
+          {CUSTOMER_SIDEBAR_NAV.map((item) => {
+            const Icon = item.icon
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  isActive ? 'side-nav__item active' : 'side-nav__item'
+                }
+                title={item.label}
+              >
+                <Icon aria-hidden="true" />
+                <span className="side-nav__label">{item.label}</span>
+              </NavLink>
+            )
+          })}
+
+          <div className="side-nav__footer">
+            <button
+              type="button"
+              className="side-nav__item"
+              onClick={() => setExpanded((value) => !value)}
+              aria-label={expanded ? 'Thu gọn điều hướng' : 'Mở rộng điều hướng'}
+              aria-pressed={expanded}
+            >
+              {expanded ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
+              <span className="side-nav__label">Thu gọn</span>
+            </button>
+          </div>
+        </nav>
 
         <main className="app-shell__main">
           <Outlet />
         </main>
       </div>
 
-      <nav className="app-shell__bottom-bar customer-bottom-bar" aria-label="Điều hướng nhanh">
-        {PRIMARY_LINKS.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/menu'} className={({ isActive }) => `customer-bottom-link${isActive ? ' active' : ''}`}>
-            <Icon aria-hidden="true" />
-            <span>{label}</span>
-          </NavLink>
-        ))}
+      {/* Bottom navigation 5 mục (mobile). */}
+      <nav className="app-shell__bottom-nav" aria-label="Điều hướng dưới">
+        {CUSTOMER_PRIMARY_NAV.map((item) => {
+          const Icon = item.icon
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                isActive ? 'bottom-nav__item active' : 'bottom-nav__item'
+              }
+            >
+              <Icon aria-hidden="true" />
+              <span>{item.label}</span>
+            </NavLink>
+          )
+        })}
         <button
           type="button"
-          className={`customer-bottom-link${moreOpen ? ' active' : ''}`}
+          className={moreActive ? 'bottom-nav__item active' : 'bottom-nav__item'}
+          onClick={() => setMorePath(location.pathname)}
           aria-haspopup="dialog"
           aria-expanded={moreOpen}
-          onClick={() => setMoreOpen(true)}
         >
-          <Ellipsis aria-hidden="true" />
+          <MoreIcon aria-hidden="true" />
           <span>Thêm</span>
         </button>
       </nav>
 
-      {location.pathname !== '/checkout' && (
-        <NavLink className="customer-chat-fab" to="/chat" aria-label="Mở trò chuyện với quán">
-          <MessageCircle aria-hidden="true" />
-        </NavLink>
-      )}
+      {/* Sheet "Thêm" cho các trang phụ trên mobile. */}
+      {moreOpen ? (
+        <div
+          className="sheet-overlay"
+          role="presentation"
+          onClick={() => setMorePath(null)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Thêm"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sheet__header">
+              <h2 className="sheet__title">Thêm</h2>
+              <button
+                type="button"
+                className="sheet__close"
+                onClick={() => setMorePath(null)}
+                aria-label="Đóng"
+              >
+                ×
+              </button>
+            </div>
+            <div className="more-sheet__grid">
+              {CUSTOMER_MORE_NAV.map((item) => {
+                const Icon = item.icon
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className="more-sheet__link"
+                    onClick={() => setMorePath(null)}
+                  >
+                    <Icon aria-hidden="true" />
+                    {item.label}
+                  </NavLink>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
-      <dialog
-        ref={moreDialogRef}
-        className="customer-more-dialog"
-        aria-labelledby="customer-more-title"
-        onCancel={(event) => {
-          event.preventDefault()
-          closeMore()
-        }}
-        onClose={closeMore}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeMore()
-        }}
+      <button
+        type="button"
+        className="chat-fab"
+        aria-label="Chat với quán"
+        onClick={() => navigate('/chat')}
       >
-        <section className="customer-more-sheet">
-          <header className="customer-more-sheet__header">
-            <h2 id="customer-more-title">Thêm lựa chọn</h2>
-            <button type="button" className="customer-icon-link" aria-label="Đóng menu" onClick={closeMore}>
-              <X aria-hidden="true" />
-            </button>
-          </header>
-          <nav aria-label="Mục khác">
-            {MORE_LINKS.map(({ to, label, icon: Icon }) => (
-              <NavLink key={to} to={to} className="customer-more-sheet__link" onClick={closeMore}>
-                <Icon aria-hidden="true" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-          </nav>
-        </section>
-      </dialog>
-      <CartReceiptPanel />
-    </div>
-  )
-}
+        <MessageSquareText />
+      </button>
 
-export function CustomerLayout() {
-  return (
-    <CartProvider>
-      <CustomerLayoutContent />
-    </CartProvider>
+      <ReceiptPanel open={isOpen} onClose={close} />
+      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
+    </div>
   )
 }

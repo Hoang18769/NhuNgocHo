@@ -5,6 +5,7 @@ import { CustomerLayout } from './layouts/CustomerLayout'
 
 import { C01Entry } from '@/screens/customer/C01Entry'
 import { C02Menu } from '@/screens/customer/C02Menu'
+import { C17ProductDetail } from '@/screens/customer/C17ProductDetail'
 import { C05Checkout } from '@/screens/customer/C05Checkout'
 import { C07OrderTracking } from '@/screens/customer/C07OrderTracking'
 import { C08Login } from '@/screens/customer/C08Login'
@@ -70,6 +71,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <C01Entry /> },
       { path: 'menu', element: <C02Menu /> },
+      { path: 'menu/:productId', element: <C17ProductDetail /> },
       { path: 'checkout', element: <C05Checkout /> },
       { path: 'orders', element: <C10Orders /> },
       { path: 'orders/:id', element: <C07OrderTracking /> },

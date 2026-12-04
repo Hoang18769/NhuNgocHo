@@ -1,37 +1,50 @@
 @import "tailwindcss";
 
-/* Điểm vào CSS duy nhất. Thứ tự quan trọng: token trước, reset sau, bố cục cuối. */
-@import './design/tokens.css';
-@import './design/base.css';
-@import './design/layout.css';
-@import './design/components.css';
-@import './design/admin.css';
+/*
+ * Điểm vào CSS duy nhất. Thứ tự quan trọng: token trước, reset sau, bố cục cuối.
+ *
+ * Bắt buộc chia layer: CSS viết tay phải nằm trong `base`/`components` để
+ * utility của Tailwind (ở layer `utilities`) luôn thắng. Không chia layer thì
+ * rule không layer như `a { color: … }` sẽ đè lên `text-primary-foreground`,
+ * làm chữ trên nút bị cùng màu với nền.
+ */
+@import './design/tokens.css' layer(base);
+@import './design/base.css' layer(base);
+@import './design/layout.css' layer(components);
+@import './design/nav.css' layer(components);
+@import './design/components.css' layer(components);
+@import './design/admin.css' layer(components);
 
+/*
+ * Cầu nối token -> Tailwind (Phase 3).
+ * Mỗi biến trỏ tới một primitive trong `tokens.css` (không tự trỏ vào chính nó),
+ * nhờ vậy shadcn/ui dùng `bg-primary`, `text-muted-foreground`… vẫn ra đúng
+ * Korean Red và nền kem, và không màn nào phải hard-code màu (E-21).
+ */
 @theme inline {
-  --color-background: var(--color-bg);
-  --color-foreground: var(--color-text);
+  --color-background: var(--neutral-50);
+  --color-foreground: var(--neutral-900);
   --color-card: var(--color-surface);
   --color-card-foreground: var(--color-text);
   --color-popover: var(--color-surface);
   --color-popover-foreground: var(--color-text);
-  --color-primary: var(--color-brand-primary);
+  --color-primary: var(--primary-500);
   --color-primary-foreground: var(--color-primary-contrast);
-  --color-secondary: var(--color-brand-secondary);
-  --color-secondary-foreground: var(--color-text-inverse);
-  --color-accent: var(--color-highlight);
-  --color-accent-foreground: var(--color-brand-secondary);
-  --color-muted: var(--color-surface-muted);
-  --color-muted-foreground: var(--color-text-muted);
+  --color-secondary: var(--secondary-500);
+  --color-secondary-foreground: var(--color-secondary-contrast);
+  --color-muted: var(--neutral-100);
+  --color-muted-foreground: var(--neutral-600);
+  --color-accent: var(--primary-100);
+  --color-accent-foreground: var(--primary-900);
   --color-destructive: var(--color-danger);
   --color-destructive-foreground: var(--color-danger-contrast);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-info: var(--color-info);
-  --color-border: var(--color-border);
-  --color-input: var(--color-border-strong);
-  --color-ring: var(--color-focus-ring);
-  --radius-sm: var(--radius-sm);
-  --radius-md: var(--radius-md);
-  --radius-lg: var(--radius-lg);
-  --radius-xl: var(--radius-xl);
+  --color-border: var(--neutral-200);
+  --color-input: var(--neutral-200);
+  --color-ring: var(--primary-500);
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
 }

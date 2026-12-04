@@ -182,20 +182,10 @@ export function A06Products() {
 
   return (
     <section className="admin-page" aria-labelledby="products-title">
-      <AdminPageHeader
-        actions={
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => setEditing({ mode: 'new' })}
-          >
-            + Thêm món
-          </button>
-        }
-      >
+      <AdminPageHeader>
         <input
           className="admin-input admin-input--grow"
-          placeholder="Tìm theo tên món…"
+          placeholder={`Tìm trong ${rows.length} món…`}
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
           aria-label="Tìm món"
@@ -227,7 +217,13 @@ export function A06Products() {
             </option>
           ))}
         </select>
-        <span className="admin-field__hint">{rows.length} món</span>
+        <button
+          type="button"
+          className="button button--primary admin-page-header__add"
+          onClick={() => setEditing({ mode: 'new' })}
+        >
+          + Thêm<span className="admin-page-header__add-suffix"> món</span>
+        </button>
       </AdminPageHeader>
 
       {actionError ? <p className="admin-error">{actionError}</p> : null}
@@ -253,13 +249,13 @@ export function A06Products() {
             <thead>
               <tr>
                 <th className="admin-cell--narrow">Ảnh</th>
-                <th>Tên món</th>
+                <th className="admin-cell--name">Tên món</th>
+                <th className="admin-cell--narrow">Giá gốc</th>
+                <th>Mô tả</th>
+                <th>Topping</th>
                 <th className="admin-cell--narrow">Đơn vị</th>
                 <th>Danh mục</th>
-                <th className="admin-cell--narrow">Giá gốc</th>
                 <th className="admin-cell--narrow">Đã bán</th>
-                <th>Mô tả</th>
-                <th>Lựa chọn</th>
                 <th className="admin-cell--narrow">Bán</th>
                 <th className="admin-cell--actions">Thao tác</th>
               </tr>
@@ -281,15 +277,12 @@ export function A06Products() {
                       </span>
                     )}
                   </td>
-                  <td>
+                  <td className="admin-cell--name">
                     {product.name}
                     {product.is_featured ? ' ★' : ''}
                     {product.is_active ? '' : ' (ẩn)'}
                   </td>
-                  <td className="admin-cell--narrow">{showValue(product.unit)}</td>
-                  <td>{categoryById.get(product.category_id)?.name ?? '— (không rõ)'}</td>
                   <td className="admin-cell--narrow">{formatVnd(product.base_price)}</td>
-                  <td className="admin-cell--narrow">{sales.get(product.id) ?? 0}</td>
                   <td className="admin-cell--wrap">{showValue(product.description)}</td>
                   <td>
                     {groupsFor(product.id).length === 0
@@ -298,6 +291,9 @@ export function A06Products() {
                           .map((group) => `${group.name} (${choicesFor(group.id).length})`)
                           .join(', ')}
                   </td>
+                  <td className="admin-cell--narrow">{showValue(product.unit)}</td>
+                  <td>{categoryById.get(product.category_id)?.name ?? '— (không rõ)'}</td>
+                  <td className="admin-cell--narrow">{sales.get(product.id) ?? 0}</td>
                   <td className="admin-cell--narrow">
                     <label className="admin-checkbox">
                       <input
