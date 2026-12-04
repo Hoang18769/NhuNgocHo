@@ -1,13 +1,16 @@
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Bell,
   MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
-  ReceiptText,
+  Search,
+  ShoppingBag,
+  UserRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { formatVnd } from '@/lib/money'
 import { ReceiptPanel } from '@/features/ReceiptPanel'
 import { NotificationPanel } from '@/features/NotificationPanel'
 import { useCart } from '@/features/cart'
@@ -23,9 +26,10 @@ const SIDEBAR_KEY = 'nhungocho.sidebarExpanded'
 
 function readSidebarExpanded(): boolean {
   try {
-    return sessionStorage.getItem(SIDEBAR_KEY) === '1'
+    const stored = sessionStorage.getItem(SIDEBAR_KEY)
+    return stored === null || stored === '1'
   } catch {
-    return false
+    return true
   }
 }
 
@@ -39,7 +43,19 @@ function readSidebarExpanded(): boolean {
 export function CustomerLayout() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { totalQuantity, isOpen, open, close } = useCart()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { totalQuantity, totalAmount, isOpen, open, close } = useCart()
+  const searchQuery = searchParams.get('q') ?? ''
+  const isMenu = location.pathname === '/menu' || location.pathname.startsWith('/menu/')
+
+  function updateSearchQuery(value: string) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set('q', value)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }
   const [expanded, setExpanded] = useState(readSidebarExpanded)
   // Sheet "Thêm" gắn với route đang mở: đổi route thì tự đóng, không cần effect.
   const [morePath, setMorePath] = useState<string | null>(null)
@@ -67,7 +83,22 @@ export function CustomerLayout() {
       <header className="app-shell__header customer-header">
         <NavLink to="/menu" className="customer-header__brand" aria-label="Như Ngọc Hồ — Menu">
           <span className="customer-header__brand-text">Như Ngọc Hồ</span>
+          <span className="customer-header__logo-sub">Đặt món online</span>
         </NavLink>
+
+        {isMenu ? (
+          <label className="customer-header__search">
+            <span className="sr-only">Tìm món trên toàn menu</span>
+            <span className="customer-header__search-icon" aria-hidden="true"><Search /></span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => updateSearchQuery(event.target.value)}
+              placeholder="Tìm món trên toàn menu"
+              aria-label="Tìm món trên toàn menu"
+            />
+          </label>
+        ) : null}
 
         <div className="customer-header__actions">
           <button
@@ -82,15 +113,22 @@ export function CustomerLayout() {
           </button>
           <button
             type="button"
-            className="icon-button"
-            aria-label={isOpen ? 'Đóng hóa đơn' : `Giỏ hàng (${totalQuantity})`}
+            className="icon-button customer-cart-trigger"
+            aria-label={isOpen ? 'Đóng hóa đơn' : `Mở giỏ hàng, ${totalQuantity} món, tạm tính ${formatVnd(totalAmount)}`}
             onClick={isOpen ? close : open}
           >
-            <ReceiptText aria-hidden="true" />
+            <ShoppingBag aria-hidden="true" />
             {totalQuantity > 0 ? (
               <span className="icon-button__badge">{totalQuantity}</span>
             ) : null}
+            <span className="customer-cart-trigger__summary">
+              <span>{totalQuantity} món</span>
+              <strong>{formatVnd(totalAmount)}</strong>
+            </span>
           </button>
+          <NavLink to="/account" className="icon-button" aria-label="Tài khoản">
+            <UserRound aria-hidden="true" />
+          </NavLink>
         </div>
       </header>
 

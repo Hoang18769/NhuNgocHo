@@ -25,12 +25,13 @@ export function ProductCard({
   hasMultiplePrices,
   isFavorite,
   onToggleFavorite,
+  view = 'grid',
 }: ProductCardProps) {
   const price = fromPrice ?? product.base_price
 
   return (
     <article
-      className={`product-card ${!product.is_available ? 'product-card--unavailable' : ''}`}
+      className={`product-card${view === 'list' ? ' product-card--list' : ''}${!product.is_available ? ' product-card--unavailable' : ''}`}
     >
       <div className="product-card__media">
         <Link to={`/menu/${product.id}`} className="product-card__media-link">
