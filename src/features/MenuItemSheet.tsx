@@ -26,6 +26,10 @@ type MenuItemSheetProps = {
   toppings: Product[]
   choiceIds: number[]
   quantity: number
+  toppingQuantities: Record<number, number>
+  note: string
+  onToppingQuantityChange: (productId: number, quantity: number) => void
+  onNoteChange: (note: string) => void
   resolved: VariantChoice[] | null
   unitPrice: number
   onToggleChoice: (choiceId: number, groupId: number, groupMax: number) => void
@@ -40,6 +44,10 @@ export function MenuItemSheet({
   toppings,
   choiceIds,
   quantity,
+  toppingQuantities,
+  note,
+  onToppingQuantityChange,
+  onNoteChange,
   resolved,
   unitPrice,
   onToggleChoice,
@@ -126,18 +134,27 @@ export function MenuItemSheet({
           {toppings.length > 0 && (
             <section className="variant-group" aria-labelledby="topping-suggestions-title">
               <h3 className="variant-group__title" id="topping-suggestions-title">Topping gợi ý</h3>
-              <p className="variant-group__note">Danh sách gợi ý từ thực đơn; chọn topping sẽ được hỗ trợ trong bước giỏ hàng.</p>
+              <p className="variant-group__note">Topping tính riêng theo số lượng.</p>
               <ul className="topping-suggestions">
                 {toppings.map((topping) => (
                   <li key={topping.id}>
-                    <span>{topping.name}</span>
-                    <span>{formatVnd(topping.base_price)}</span>
+                    <span>{topping.name}<small>{formatVnd(topping.base_price)} / phần</small></span>
+                    <div className="receipt-quantity" aria-label={`Số lượng ${topping.name}`}>
+                      <button type="button" aria-label={`Giảm ${topping.name}`} disabled={!toppingQuantities[topping.id]} onClick={() => onToppingQuantityChange(topping.id, Math.max(0, (toppingQuantities[topping.id] ?? 0) - 1))}>−</button>
+                      <output>{toppingQuantities[topping.id] ?? 0}</output>
+                      <button type="button" aria-label={`Tăng ${topping.name}`} disabled={!topping.is_available} onClick={() => onToppingQuantityChange(topping.id, Math.min(99, (toppingQuantities[topping.id] ?? 0) + 1))}>+</button>
+                    </div>
                   </li>
                 ))}
               </ul>
             </section>
           )}
         </div>
+
+        <label className="sheet__note-field">
+          <span>Ghi chú cho món <span className="sheet__note-hint">(có thể khiến quán cần duyệt đơn)</span></span>
+          <textarea value={note} maxLength={500} onChange={(event) => onNoteChange(event.target.value)} placeholder="Ví dụ: ít cay, không hành" rows={2} />
+        </label>
 
         <footer className="sheet__footer">
           <div className="sheet__qty" aria-label="Số lượng">

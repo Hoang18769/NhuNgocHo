@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { ShoppingBag } from 'lucide-react'
+import { CartProvider, useCart } from '@/data/cart'
+import { CartReceiptPanel } from '@/features/CartReceiptPanel'
+import { formatVnd } from '@/lib/money'
 import {
   Bell,
   Ellipsis,
@@ -30,7 +34,8 @@ function menuSearchPath(pathname: string) {
   return pathname === '/menu' || pathname.startsWith('/menu/')
 }
 
-export function CustomerLayout() {
+function CustomerLayoutContent() {
+  const { count, subtotal, setReceiptOpen } = useCart()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -80,6 +85,10 @@ export function CustomerLayout() {
         )}
 
         <div className="customer-header__actions">
+          <button type="button" className="customer-icon-link customer-cart-trigger" aria-label={`Mở giỏ hàng, ${count} món, tạm tính ${formatVnd(subtotal)}`} onClick={() => setReceiptOpen(true)}>
+            <ShoppingBag aria-hidden="true" />
+            {count > 0 && <span className="customer-cart-trigger__count">{count}</span>}
+          </button>
           <NavLink to="/notifications" className="customer-icon-link" aria-label="Thông báo">
             <Bell aria-hidden="true" />
           </NavLink>
@@ -143,9 +152,11 @@ export function CustomerLayout() {
         </button>
       </nav>
 
-      <NavLink className="customer-chat-fab" to="/chat" aria-label="Mở trò chuyện với quán">
-        <MessageCircle aria-hidden="true" />
-      </NavLink>
+      {location.pathname !== '/checkout' && (
+        <NavLink className="customer-chat-fab" to="/chat" aria-label="Mở trò chuyện với quán">
+          <MessageCircle aria-hidden="true" />
+        </NavLink>
+      )}
 
       <dialog
         ref={moreDialogRef}
@@ -177,6 +188,15 @@ export function CustomerLayout() {
           </nav>
         </section>
       </dialog>
+      <CartReceiptPanel />
     </div>
+  )
+}
+
+export function CustomerLayout() {
+  return (
+    <CartProvider>
+      <CustomerLayoutContent />
+    </CartProvider>
   )
 }

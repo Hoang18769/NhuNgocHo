@@ -10,12 +10,7 @@ import { ProductDetailDialog } from '@/features/ProductDetailDialog'
 import { MenuCatalog, type MenuGroup } from '@/features/MenuCatalog'
 import { MenuControls, type MenuView } from '@/features/MenuControls'
 import { MenuLoadingSkeleton } from '@/features/MenuLoadingSkeleton'
-
-type CartLine = {
-  product: Product
-  choices: VariantChoice[]
-  quantity: number
-}
+import { useCart } from '@/data/cart'
 function normalizeSearch(value: string) {
   return value
     .trim()
@@ -39,9 +34,11 @@ export function C02Menu() {
   const [activeCategory, setActiveCategory] = useState<number | 'other' | null>(null)
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null)
   const [detailProduct, setDetailProduct] = useState<Product | null>(null)
-  const [cart, setCart] = useState<CartLine[]>([])
+  const { count: cartQuantity, subtotal: cartTotal, setReceiptOpen, addItem: addCartItem } = useCart()
   const [sheetChoiceIds, setSheetChoiceIds] = useState<number[]>([])
   const [sheetQty, setSheetQty] = useState(1)
+  const [sheetToppingQuantities, setSheetToppingQuantities] = useState<Record<number, number>>({})
+  const [sheetNote, setSheetNote] = useState('')
   const [fetchKey, setFetchKey] = useState(0)
   const [viewMode, setViewMode] = useState<MenuView>(() => {
     try {
@@ -167,7 +164,7 @@ export function C02Menu() {
     else delete categoryRefs.current[String(id)]
   }, [])
 
-  const addToCart = useCallback((product: Product, choiceIds: number[], quantity: number) => {
+  const addToCart = useCallback((product: Product, choiceIds: number[], quantity: number, toppingQuantities: Record<number, number>, note: string) => {
     const groups = productVariants(product.id)
     const chosenMap = new Set(choiceIds)
     const resolved: VariantChoice[] = []
@@ -190,18 +187,12 @@ export function C02Menu() {
       }
     }
 
-    setCart((previous) => {
-      const choiceKey = JSON.stringify(resolved.map((choice) => choice.id).sort())
-      const existing = previous.find((line) =>
-        line.product.id === product.id &&
-        JSON.stringify(line.choices.map((choice) => choice.id).sort()) === choiceKey,
-      )
-      if (existing) {
-        return previous.map((line) => line === existing ? { ...line, quantity: line.quantity + quantity } : line)
-      }
-      return [...previous, { product, choices: resolved, quantity }]
-    })
-  }, [productVariants])
+    const toppings = productToppings(product.id)
+      .filter((topping) => (toppingQuantities[topping.id] ?? 0) > 0)
+      .map((topping) => ({ product: topping, quantity: toppingQuantities[topping.id] ?? 0 }))
+    if (toppings.some(({ product: topping }) => !topping.is_available)) return
+    addCartItem({ product, choices: resolved, toppings, quantity, note: note.trim() })
+  }, [addCartItem, productVariants, productToppings])
 
   const openSheet = useCallback((product: Product) => {
     setSheetProduct(product)
@@ -209,6 +200,8 @@ export function C02Menu() {
       group.choices.filter((choice) => choice.is_default && choice.is_available).map((choice) => choice.id),
     ))
     setSheetQty(1)
+    setSheetToppingQuantities({})
+    setSheetNote('')
   }, [productVariants])
 
   const sheetGroups = useMemo(() => sheetProduct ? productVariants(sheetProduct.id) : [], [sheetProduct, productVariants])
@@ -248,7 +241,8 @@ export function C02Menu() {
   }, [sheetProduct, sheetChoiceIds, sheetGroups])
 
   const sheetUnitPrice = sheetProduct && sheetResolved
-    ? Math.max(0, sheetProduct.base_price + sheetResolved.reduce((sum, choice) => sum + choice.price_delta, 0))
+    ? Math.max(0, sheetProduct.base_price + sheetResolved.reduce((sum, choice) => sum + choice.price_delta, 0) +
+      productToppings(sheetProduct.id).reduce((sum, topping) => sum + topping.base_price * (sheetToppingQuantities[topping.id] ?? 0), 0))
     : 0
   const sheetToppings = sheetProduct ? productToppings(sheetProduct.id) : []
   const detailChoices = detailProduct ? productVariants(detailProduct.id).map((group) => ({
@@ -256,12 +250,6 @@ export function C02Menu() {
     choices: group.choices.filter((choice) => choice.is_available).map((choice) => choice.name),
   })) : []
   const detailToppings = detailProduct ? productToppings(detailProduct.id) : []
-  const cartQuantity = cart.reduce((sum, line) => sum + line.quantity, 0)
-  const cartTotal = cart.reduce((sum, line) => {
-    const unit = line.product.base_price + line.choices.reduce((choiceSum, choice) => choiceSum + choice.price_delta, 0)
-    return sum + Math.max(0, unit) * line.quantity
-  }, 0)
-
   if (state === 'loading') {
     return <ScreenState state="loading" loadingLabel="Đang tải menu…" loadingContent={<MenuLoadingSkeleton />} />
   }
@@ -347,10 +335,10 @@ export function C02Menu() {
         />
 
         {cartQuantity > 0 && (
-          <div className="menu-cart-summary" role="status" aria-live="polite">
+          <button type="button" className="menu-cart-summary" onClick={() => setReceiptOpen(true)}>
             <span className="menu-cart-summary__count">Giỏ hàng · {cartQuantity} món</span>
-            <span className="menu-cart-summary__total">{formatVnd(cartTotal)}</span>
-          </div>
+            <span className="menu-cart-summary__total">{formatVnd(cartTotal)} · Xem hóa đơn</span>
+          </button>
         )}
 
         {detailProduct && (
@@ -374,6 +362,10 @@ export function C02Menu() {
             toppings={sheetToppings}
             choiceIds={sheetChoiceIds}
             quantity={sheetQty}
+            toppingQuantities={sheetToppingQuantities}
+            note={sheetNote}
+            onToppingQuantityChange={(productId, quantity) => setSheetToppingQuantities((current) => ({ ...current, [productId]: quantity }))}
+            onNoteChange={setSheetNote}
             resolved={sheetResolved}
             unitPrice={sheetUnitPrice}
             onToggleChoice={toggleChoice}
@@ -381,7 +373,7 @@ export function C02Menu() {
             onClose={() => setSheetProduct(null)}
             onAdd={() => {
               if (!sheetResolved) return
-              addToCart(sheetProduct, sheetChoiceIds, sheetQty)
+              addToCart(sheetProduct, sheetChoiceIds, sheetQty, sheetToppingQuantities, sheetNote)
               setSheetProduct(null)
             }}
           />
