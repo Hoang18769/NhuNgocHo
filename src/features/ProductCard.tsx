@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 type ProductCardProps = {
   product: Product
   onAdd: (product: Product) => void
+  view?: 'grid' | 'list'
+  onViewDetails?: (product: Product) => void
   /** Giá thấp nhất khi món có nhiều size/nhiều giá; bằng `base_price` thì không đổi. */
   fromPrice?: number
   /** Món này có nhiều mức giá (spec C-02: hiện "từ X"). */
