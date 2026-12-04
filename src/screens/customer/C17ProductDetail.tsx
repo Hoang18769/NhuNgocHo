@@ -7,6 +7,7 @@ import { ScreenState } from '@/components/ScreenState'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/features/cart'
 import { formatVnd } from '@/lib/money'
+import { toast } from 'sonner'
 
 type MenuItemGroup = {
   id: number
@@ -47,7 +48,6 @@ export function C17ProductDetail() {
   const [toppingCounts, setToppingCounts] = useState<Record<number, number>>({})
   const [quantity, setQuantity] = useState(1)
   const [note, setNote] = useState('')
-  const [addedDialogOpen, setAddedDialogOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -233,7 +233,7 @@ export function C17ProductDetail() {
     setToppingCounts({})
     setQuantity(1)
     setNote('')
-    setAddedDialogOpen(true)
+    toast.success(`${product.name} đã được thêm vào giỏ hàng`)
   }
 
   if (state === 'loading') return <ScreenState state="loading" loadingLabel="Đang tải món…" />
@@ -424,34 +424,6 @@ export function C17ProductDetail() {
         </Button>
       </div>
 
-      {addedDialogOpen ? (
-        <div className="pdp-added-overlay" onClick={() => setAddedDialogOpen(false)}>
-          <section
-            className="pdp-added-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pdp-added-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h2 id="pdp-added-title">Đã thêm vào giỏ hàng</h2>
-            <p>{product.name} đã được thêm thành công.</p>
-            <div className="pdp-added-dialog__actions">
-              <Button type="button" variant="outline" onClick={() => setAddedDialogOpen(false)}>
-                Tiếp tục chọn món
-              </Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  setAddedDialogOpen(false)
-                  navigate('/menu')
-                }}
-              >
-                Xem thực đơn
-              </Button>
-            </div>
-          </section>
-        </div>
-      ) : null}
     </div>
   )
 }

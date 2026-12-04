@@ -613,49 +613,7 @@
   flex: 1 1 auto;
 }
 
-.pdp-added-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-sticky) + 2);
-  display: grid;
-  place-items: center;
-  padding: var(--space-4);
-  background: rgb(0 0 0 / 45%);
-}
 
-.pdp-added-dialog {
-  width: min(100%, 420px);
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: var(--shadow-md);
-}
-
-.pdp-added-dialog h2,
-.pdp-added-dialog p {
-  margin: 0;
-}
-
-.pdp-added-dialog h2 {
-  font-size: var(--text-lg);
-}
-
-.pdp-added-dialog p {
-  color: var(--color-text-muted);
-  line-height: var(--leading-normal);
-}
-
-.pdp-added-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
 
 /* Trang có sticky CTA riêng thì đẩy nút chat lên trên CTA để không đè thao tác. */
 @media (max-width: 767px) {

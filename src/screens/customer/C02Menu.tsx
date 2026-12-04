@@ -14,6 +14,7 @@ import { MenuItemSheet } from '@/features/MenuItemSheet'
 import { ProductCard } from '@/features/ProductCard'
 import { useCart } from '@/features/cart'
 import { useFavorites } from '@/features/favorites'
+import { toast } from 'sonner'
 
 export function C02Menu() {
   const { addLine } = useCart()
@@ -342,6 +343,7 @@ export function C02Menu() {
         quantity,
         note,
       })
+      return true
     },
     [addLine, productVariants, products],
   )
@@ -632,7 +634,14 @@ export function C02Menu() {
             onNoteChange={setSheetNote}
             onClose={closeSheet}
             onAdd={() => {
-              addToCart(sheetProduct, sheetChoiceIds, sheetToppingCounts, sheetQty, sheetNote)
+              const added = addToCart(
+                sheetProduct,
+                sheetChoiceIds,
+                sheetToppingCounts,
+                sheetQty,
+                sheetNote,
+              )
+              if (added) toast.success(`${sheetProduct.name} đã được thêm vào giỏ hàng`)
               closeSheet()
             }}
           />

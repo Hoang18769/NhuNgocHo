@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import { router } from './app/router'
 import { CartProvider } from '@/features/cart'
+import { Toaster } from 'sonner'
 import './index.css'
 
 // PWA: tự cập nhật khi có bản mới. Không cache dữ liệu đơn hàng.
@@ -13,6 +14,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <CartProvider>
       <RouterProvider router={router} />
+      <Toaster position="top-center" richColors />
     </CartProvider>
   </StrictMode>,
 )
