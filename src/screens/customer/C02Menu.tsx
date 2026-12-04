@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { LayoutGrid, List } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { fetchMenuData } from '@/data/menu'
 import type {
   Category,
@@ -29,7 +30,9 @@ export function C02Menu() {
   const [sheetNote, setSheetNote] = useState('')
   // Topping → số lượng (spec C-03). Không có khoá nghĩa là chưa chọn.
   const [sheetToppingCounts, setSheetToppingCounts] = useState<Record<number, number>>({})
-  const [search, setSearch] = useState('')
+  const [searchParams] = useSearchParams()
+  const search = searchParams.get('q') ?? ''
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [sheetChoiceIds, setSheetChoiceIds] = useState<number[]>([])
   const [sheetQty, setSheetQty] = useState(1)
   const [fetchKey, setFetchKey] = useState(0)
@@ -473,40 +476,49 @@ export function C02Menu() {
             <p className="menu-page__subtitle">Chọn món, tuỳ chỉnh và thêm vào giỏ hàng.</p>
           </div>
 
-          {/* Search + danh mục dính cùng nhau: cuộn xuống vẫn thấy cả hai. */}
+          {/* Danh mục và chế độ xem luôn dính cùng nhau khi cuộn menu. */}
           <div className="menu-toolbar" ref={toolbarRef}>
-            <label className="menu-search">
-              <Search aria-hidden="true" width={18} height={18} />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Tìm theo tên món…"
-                aria-label="Tìm món trong thực đơn"
-              />
-            </label>
-
-            <nav
-              className="menu-categories"
-              aria-label="Danh mục"
-              ref={chipsRowRef}
-            >
-              {orderedCategories.map((cat) => (
+            <div className="menu-toolbar__category-row">
+              <nav
+                className="menu-categories"
+                aria-label="Danh mục"
+                ref={chipsRowRef}
+              >
+                {orderedCategories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    ref={setChipRef(cat.id)}
+                    className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
+                    aria-current={activeCategory === cat.id ? 'true' : undefined}
+                    onClick={() => {
+                      setActiveCategory(cat.id)
+                      scrollToCategory(cat.id)
+                    }}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </nav>
+              <div className="menu-view-control" role="group" aria-label="Kiểu hiển thị món">
                 <button
-                  key={cat.id}
                   type="button"
-                  ref={setChipRef(cat.id)}
-                  className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
-                  aria-current={activeCategory === cat.id ? 'true' : undefined}
-                  onClick={() => {
-                    setActiveCategory(cat.id)
-                    scrollToCategory(cat.id)
-                  }}
+                  aria-label="Hiển thị dạng lưới"
+                  aria-pressed={viewMode === 'grid'}
+                  onClick={() => setViewMode('grid')}
                 >
-                  {cat.name}
+                  <LayoutGrid aria-hidden="true" />
                 </button>
-              ))}
-            </nav>
+                <button
+                  type="button"
+                  aria-label="Hiển thị dạng danh sách"
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => setViewMode('list')}
+                >
+                  <List aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Mỗi danh mục một section; bấm chip cuộn mượt tới đầu section. */}
@@ -524,13 +536,14 @@ export function C02Menu() {
                   className="menu-section"
                 >
                   <h2 className="category-heading">{category.name}</h2>
-                  <div className="menu-grid">
+                  <div className={`menu-grid${viewMode === 'list' ? ' menu-grid--list' : ''}`}>
                     {items.map((product) => {
                       const info = priceInfo(product)
                       return (
                         <ProductCard
                           key={product.id}
                           product={product}
+                          view={viewMode}
                           onAdd={openSheet}
                           fromPrice={info.from}
                           hasMultiplePrices={info.multiple}
