@@ -90,21 +90,18 @@
     display: none;
   }
 
-  /* Khách: thêm panel hoá đơn bên phải. */
   .app-shell--customer .app-shell__body {
-    grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr) var(--layout-receipt-width);
+    grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr);
+  }
+
+  .app-shell--customer .app-shell__main {
+    min-width: 0;
+    padding: var(--space-6);
+    padding-bottom: var(--space-8);
   }
 
   .app-shell--customer .app-shell__aside {
-    display: block;
-    position: sticky;
-    top: var(--layout-header-height);
-    align-self: start;
-    height: calc(100dvh - var(--layout-header-height));
-    overflow-y: auto;
-    padding: var(--space-4);
-    background: var(--color-surface);
-    border-inline-start: 1px solid var(--color-border);
+    display: none;
   }
 }
 

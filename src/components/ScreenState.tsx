@@ -13,6 +13,7 @@ type ScreenStateProps = {
   emptyDescription?: string
   emptyAction?: ReactNode
   loadingLabel?: string
+  loadingContent?: ReactNode
 }
 
 /**
@@ -28,12 +29,17 @@ export function ScreenState({
   emptyDescription,
   emptyAction,
   loadingLabel = 'Đang tải…',
+  loadingContent,
 }: ScreenStateProps) {
   if (state === 'loading') {
     return (
-      <div className="screen-state screen-state--loading" role="status" aria-live="polite">
-        <span className="screen-state__spinner" aria-hidden="true" />
-        <span>{loadingLabel}</span>
+      <div className="screen-state screen-state--loading" role="status" aria-live="polite" aria-label={loadingLabel}>
+        {loadingContent ?? (
+          <>
+            <span className="screen-state__spinner" aria-hidden="true" />
+            <span>{loadingLabel}</span>
+          </>
+        )}
       </div>
     )
   }

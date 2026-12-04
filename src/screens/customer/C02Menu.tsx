@@ -1,24 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Search, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { formatVnd } from '@/lib/money'
 import { fetchMenuData } from '@/data/menu'
-import type {
-  Category,
-  Product,
-  VariantChoice,
-  VariantGroup,
-  ToppingSuggestion,
-} from '@/data/menu'
+import type { Category, Product, VariantChoice, VariantGroup, ToppingSuggestion } from '@/data/menu'
 import { ScreenState } from '@/components/ScreenState'
 import { MenuItemSheet } from '@/features/MenuItemSheet'
-import { ProductCard } from '@/features/ProductCard'
+import { ProductDetailDialog } from '@/features/ProductDetailDialog'
+import { MenuCatalog, type MenuGroup } from '@/features/MenuCatalog'
+import { MenuControls, type MenuView } from '@/features/MenuControls'
+import { MenuLoadingSkeleton } from '@/features/MenuLoadingSkeleton'
 
 type CartLine = {
   product: Product
   choices: VariantChoice[]
   quantity: number
 }
+function normalizeSearch(value: string) {
+  return value
+    .trim()
+    .toLocaleLowerCase('vi')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+}
 
 export function C02Menu() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const searchQuery = searchParams.get('q') ?? ''
+  const normalizedQuery = normalizeSearch(searchQuery)
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
@@ -26,64 +36,30 @@ export function C02Menu() {
   const [variantGroups, setVariantGroups] = useState<VariantGroup[]>([])
   const [variantChoices, setVariantChoices] = useState<VariantChoice[]>([])
   const [toppingSuggestions, setToppingSuggestions] = useState<ToppingSuggestion[]>([])
-  const [activeCategory, setActiveCategory] = useState<number | null>(null)
+  const [activeCategory, setActiveCategory] = useState<number | 'other' | null>(null)
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null)
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
   const [sheetChoiceIds, setSheetChoiceIds] = useState<number[]>([])
   const [sheetQty, setSheetQty] = useState(1)
   const [fetchKey, setFetchKey] = useState(0)
-
-  const categoryRefs = useRef<Record<number, HTMLElement>>({})
-
-  const scrollSpy = useCallback(
-    (entries: IntersectionObserverEntry[]) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const id = entry.target.id
-          if (id?.startsWith('category-')) {
-            const catId = Number(id.replace('category-', ''))
-            setActiveCategory(catId)
-          } else if (id === 'category-all') {
-            setActiveCategory(null)
-          }
-        }
-      }
-    },
-    [],
-  )
+  const [viewMode, setViewMode] = useState<MenuView>(() => {
+    try {
+      return window.localStorage.getItem('customer-menu-view') === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
+  const categoryRefs = useRef<Record<string, HTMLElement>>({})
+  const menuSectionsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const observer = new IntersectionObserver(scrollSpy, {
-      root: null,
-      rootMargin: '0px',
-      threshold: 0.5,
-    })
-    document.querySelectorAll('section[id]').forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
-  }, [scrollSpy])
-
-  const selectCategory = useCallback(
-    (catId: number | null) => {
-      setActiveCategory(catId)
-      if (catId !== null) {
-        requestAnimationFrame(() => {
-          categoryRefs.current[catId]?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
-          })
-        })
-      }
-    },
-    [],
-  )
-
-  const setCategoryRef = useCallback(
-    (catId: number) => (el: HTMLElement | null) => {
-      if (el) categoryRefs.current[catId] = el
-      else delete categoryRefs.current[catId]
-    },
-    [],
-  )
+    try {
+      window.localStorage.setItem('customer-menu-view', viewMode)
+    } catch {
+      // Preference persistence is optional when storage is unavailable.
+    }
+  }, [viewMode])
 
   useEffect(() => {
     let cancelled = false
@@ -109,125 +85,154 @@ export function C02Menu() {
     }
   }, [fetchKey])
 
-  const productVariants = useCallback(
-    (productId: number) => {
-      return variantGroups
-        .filter((g) => g.product_id === productId)
-        .map((g) => ({
-          id: g.id,
-          name: g.name,
-          min_select: g.min_select,
-          max_select: g.max_select,
-          sort_order: g.sort_order,
-          choices: variantChoices
-            .filter((c) => c.group_id === g.id)
-            .map((c) => ({
-              id: c.id,
-              group_id: c.group_id,
-              name: c.name,
-              price_delta: c.price_delta,
-              is_default: c.is_default,
-              is_available: c.is_available,
-              sort_order: c.sort_order,
-            })),
-        }))
-    },
-    [variantGroups, variantChoices],
+  const productVariants = useCallback((productId: number) => {
+    return variantGroups
+      .filter((group) => group.product_id === productId)
+      .map((group) => ({
+        id: group.id,
+        name: group.name,
+        min_select: group.min_select,
+        max_select: group.max_select,
+        sort_order: group.sort_order,
+        choices: variantChoices
+          .filter((choice) => choice.group_id === group.id)
+          .map((choice) => ({
+            id: choice.id,
+            group_id: choice.group_id,
+            name: choice.name,
+            price_delta: choice.price_delta,
+            is_default: choice.is_default,
+            is_available: choice.is_available,
+            sort_order: choice.sort_order,
+          })),
+      }))
+  }, [variantGroups, variantChoices])
+
+  const productToppings = useCallback((productId: number) => {
+    const toppingIds = toppingSuggestions
+      .filter((suggestion) => suggestion.product_id === productId)
+      .map((suggestion) => suggestion.topping_id)
+    return products.filter((product) => toppingIds.includes(product.id))
+  }, [toppingSuggestions, products])
+
+  const visibleCategories = useMemo(
+    () => categories.filter((category) => products.some((product) => product.category_id === category.id)),
+    [categories, products],
   )
+  const menuGroups = useMemo<MenuGroup[]>(() => {
+    const grouped: MenuGroup[] = visibleCategories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      products: products.filter((product) => product.category_id === category.id),
+    }))
+    const groupedIds = new Set(visibleCategories.map((category) => category.id))
+    const ungrouped = products.filter((product) => product.category_id === null || !groupedIds.has(product.category_id))
+    if (ungrouped.length > 0) grouped.push({ id: 'other', name: 'Khác', products: ungrouped })
+    return grouped
+  }, [visibleCategories, products])
+  const searchResults = useMemo(() => {
+    if (!normalizedQuery) return []
+    return products.filter((product) => normalizeSearch(product.name).includes(normalizedQuery))
+  }, [products, normalizedQuery])
 
-  const productToppings = useCallback(
-    (productId: number) => {
-      const toppingIds = toppingSuggestions
-        .filter((t) => t.product_id === productId)
-        .map((t) => t.topping_id)
-      return products.filter((p) => toppingIds.includes(p.id))
-    },
-    [toppingSuggestions, products],
-  )
+  const scrollSpy = useCallback((entries: IntersectionObserverEntry[]) => {
+    const nearest = entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => Math.abs(a.boundingClientRect.top - 120) - Math.abs(b.boundingClientRect.top - 120))[0]
+    const id = nearest?.target.getAttribute('data-category-id')
+    if (id === 'other') setActiveCategory('other')
+    else if (id) setActiveCategory(Number(id))
+  }, [])
 
-  const addToCart = useCallback(
-    (product: Product, choiceIds: number[], quantity: number) => {
-      const groups = productVariants(product.id)
-      const chosenMap = new Set(choiceIds)
-      const resolved: VariantChoice[] = []
+  useEffect(() => {
+    if (state !== 'success' || normalizedQuery) return
+    const sections = Object.values(categoryRefs.current)
+    if (sections.length === 0) return
+    const observer = new IntersectionObserver(scrollSpy, {
+      rootMargin: '-96px 0px -65% 0px',
+      threshold: 0,
+    })
+    sections.forEach((section) => observer.observe(section))
+    return () => observer.disconnect()
+  }, [scrollSpy, state, menuGroups, normalizedQuery])
 
-      for (const group of groups) {
-        const selectedInGroup = group.choices.filter((c) => chosenMap.has(c.id))
-        for (const choice of selectedInGroup) {
-          if (!choice.is_available) return
-        }
-        if (selectedInGroup.length === 0) {
-          if (group.max_select === 1) {
-            const defaultChoice = group.choices.find((c) => c.is_default && c.is_available)
-            if (defaultChoice) {
-              resolved.push(defaultChoice)
-              continue
-            }
+  const selectCategory = useCallback((categoryId: number | 'other' | null) => {
+    setActiveCategory(categoryId)
+    const target = categoryId === null ? menuSectionsRef.current : categoryRefs.current[String(categoryId)]
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
+
+  const setCategoryRef = useCallback((id: number | 'other') => (element: HTMLElement | null) => {
+    if (element) categoryRefs.current[String(id)] = element
+    else delete categoryRefs.current[String(id)]
+  }, [])
+
+  const addToCart = useCallback((product: Product, choiceIds: number[], quantity: number) => {
+    const groups = productVariants(product.id)
+    const chosenMap = new Set(choiceIds)
+    const resolved: VariantChoice[] = []
+
+    for (const group of groups) {
+      const selectedInGroup = group.choices.filter((choice) => chosenMap.has(choice.id))
+      if (selectedInGroup.some((choice) => !choice.is_available)) return
+      if (selectedInGroup.length === 0) {
+        if (group.max_select === 1) {
+          const defaultChoice = group.choices.find((choice) => choice.is_default && choice.is_available)
+          if (defaultChoice) {
+            resolved.push(defaultChoice)
+            continue
           }
-          if (group.min_select > 0) return
-        } else {
-          if (
-            selectedInGroup.length < group.min_select ||
-            selectedInGroup.length > group.max_select
-          )
-            return
-          resolved.push(...selectedInGroup)
         }
+        if (group.min_select > 0) return
+      } else {
+        if (selectedInGroup.length < group.min_select || selectedInGroup.length > group.max_select) return
+        resolved.push(...selectedInGroup)
       }
+    }
 
-      setCart((prev) => {
-        const choiceKey = JSON.stringify(resolved.map((c) => c.id).sort())
-        const existing = prev.find(
-          (l) =>
-            l.product.id === product.id &&
-            JSON.stringify(l.choices.map((c) => c.id).sort()) === choiceKey,
-        )
-        if (existing) {
-          const next = prev.map((l) =>
-            l === existing ? { ...l, quantity: l.quantity + quantity } : l,
-          )
-          return next.filter((l) => l.quantity > 0)
-        }
-        return [...prev, { product, choices: resolved, quantity }]
-      })
-    },
-    [productVariants],
-  )
+    setCart((previous) => {
+      const choiceKey = JSON.stringify(resolved.map((choice) => choice.id).sort())
+      const existing = previous.find((line) =>
+        line.product.id === product.id &&
+        JSON.stringify(line.choices.map((choice) => choice.id).sort()) === choiceKey,
+      )
+      if (existing) {
+        return previous.map((line) => line === existing ? { ...line, quantity: line.quantity + quantity } : line)
+      }
+      return [...previous, { product, choices: resolved, quantity }]
+    })
+  }, [productVariants])
 
   const openSheet = useCallback((product: Product) => {
     setSheetProduct(product)
-    const groups = productVariants(product.id)
-    const defaults = groups.flatMap((g) =>
-      g.choices.filter((c) => c.is_default && c.is_available).map((c) => c.id),
-    )
-    setSheetChoiceIds(defaults)
+    setSheetChoiceIds(productVariants(product.id).flatMap((group) =>
+      group.choices.filter((choice) => choice.is_default && choice.is_available).map((choice) => choice.id),
+    ))
     setSheetQty(1)
   }, [productVariants])
 
-  const closeSheet = useCallback(() => setSheetProduct(null), [])
+  const sheetGroups = useMemo(() => sheetProduct ? productVariants(sheetProduct.id) : [], [sheetProduct, productVariants])
+  const toggleChoice = useCallback((choiceId: number, groupId: number, groupMax: number) => {
+    const groupChoiceIds = new Set(sheetGroups.find((group) => group.id === groupId)?.choices.map((choice) => choice.id) ?? [])
+    setSheetChoiceIds((previous) => {
+      if (previous.includes(choiceId)) return previous.filter((id) => id !== choiceId)
+      const selectedCount = previous.filter((id) => groupChoiceIds.has(id)).length
+      if (groupMax === 1) return [...previous.filter((id) => !groupChoiceIds.has(id)), choiceId]
+      if (selectedCount >= groupMax) return previous
+      return [...previous, choiceId]
+    })
+  }, [sheetGroups])
 
-  const toggleChoice = useCallback(
-    (choiceId: number, groupMax: number) => {
-      setSheetChoiceIds((prev) => {
-        const has = prev.includes(choiceId)
-        if (has) return prev.filter((id) => id !== choiceId)
-        const next = [...prev, choiceId]
-        return groupMax === 1 ? [choiceId] : next
-      })
-    },
-    [],
-  )
-
-  const sheetGroups = sheetProduct ? productVariants(sheetProduct.id) : []
-  const sheetResolved = (() => {
+  const sheetResolved = useMemo(() => {
     if (!sheetProduct) return null
     const chosenMap = new Set(sheetChoiceIds)
     const resolved: VariantChoice[] = []
     for (const group of sheetGroups) {
-      const selectedInGroup = group.choices.filter((c) => chosenMap.has(c.id))
+      const selectedInGroup = group.choices.filter((choice) => chosenMap.has(choice.id))
+      if (selectedInGroup.some((choice) => !choice.is_available)) return null
       if (selectedInGroup.length === 0) {
         if (group.max_select === 1) {
-          const defaultChoice = group.choices.find((c) => c.is_default && c.is_available)
+          const defaultChoice = group.choices.find((choice) => choice.is_default && choice.is_available)
           if (defaultChoice) {
             resolved.push(defaultChoice)
             continue
@@ -235,25 +240,30 @@ export function C02Menu() {
         }
         if (group.min_select > 0) return null
       } else {
-        if (
-          selectedInGroup.length < group.min_select ||
-          selectedInGroup.length > group.max_select
-        )
-          return null
+        if (selectedInGroup.length < group.min_select || selectedInGroup.length > group.max_select) return null
         resolved.push(...selectedInGroup)
       }
     }
     return resolved
-  })()
+  }, [sheetProduct, sheetChoiceIds, sheetGroups])
+
   const sheetUnitPrice = sheetProduct && sheetResolved
-    ? Math.max(0, sheetProduct.base_price + sheetResolved.reduce((s, c) => s + c.price_delta, 0))
+    ? Math.max(0, sheetProduct.base_price + sheetResolved.reduce((sum, choice) => sum + choice.price_delta, 0))
     : 0
   const sheetToppings = sheetProduct ? productToppings(sheetProduct.id) : []
+  const detailChoices = detailProduct ? productVariants(detailProduct.id).map((group) => ({
+    groupName: group.name,
+    choices: group.choices.filter((choice) => choice.is_available).map((choice) => choice.name),
+  })) : []
+  const detailToppings = detailProduct ? productToppings(detailProduct.id) : []
+  const cartQuantity = cart.reduce((sum, line) => sum + line.quantity, 0)
+  const cartTotal = cart.reduce((sum, line) => {
+    const unit = line.product.base_price + line.choices.reduce((choiceSum, choice) => choiceSum + choice.price_delta, 0)
+    return sum + Math.max(0, unit) * line.quantity
+  }, 0)
 
   if (state === 'loading') {
-    return (
-      <ScreenState state="loading" loadingLabel="Đang tải menu…" />
-    )
+    return <ScreenState state="loading" loadingLabel="Đang tải menu…" loadingContent={<MenuLoadingSkeleton />} />
   }
 
   if (state === 'error') {
@@ -264,105 +274,98 @@ export function C02Menu() {
         onRetry={() => {
           setState('loading')
           setError(null)
-          setFetchKey((k) => k + 1)
+          setFetchKey((key) => key + 1)
         }}
       />
     )
   }
 
+  if (products.length === 0) {
+    return (
+      <ScreenState
+        state="empty"
+        emptyTitle="Menu đang được cập nhật"
+        emptyDescription="Hiện chưa có món nào để hiển thị. Vui lòng quay lại sau."
+      />
+    )
+  }
+
+  function updateSearch(value: string) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set('q', value)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }
+
   return (
     <ScreenState state="success">
-      <>
-        <section className="menu-page" aria-label="Thực đơn">
-          <div className="menu-page__header">
-            <h1 className="menu-page__title">Menu</h1>
-            <p className="menu-page__subtitle">Chọn món, tuỳ chỉnh và thêm vào giỏ hàng.</p>
+      <section className="menu-page" aria-label="Thực đơn">
+        <div className="menu-page__header">
+          <div>
+            <p className="menu-page__eyebrow">Như Ngọc Hồ · Món ngon mỗi ngày</p>
+            <h1 className="menu-page__title">Thực đơn</h1>
+            <p className="menu-page__subtitle">Chọn món yêu thích, xem thông tin và tuỳ chỉnh theo khẩu vị.</p>
           </div>
-
-          <nav className="menu-categories" aria-label="Danh mục">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
-                onClick={() => selectCategory(cat.id)}
-              >
-                {cat.name}
+          <label className="menu-search menu-search--mobile">
+            <Search aria-hidden="true" />
+            <span className="sr-only">Tìm món trên toàn menu</span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => updateSearch(event.target.value)}
+              placeholder="Tìm món trên toàn menu"
+            />
+            {searchQuery && (
+              <button type="button" aria-label="Xoá tìm kiếm" onClick={() => updateSearch('')}>
+                <X aria-hidden="true" />
               </button>
-            ))}
-          </nav>
+            )}
+          </label>
+        </div>
 
-          {/* Mốc đầu mỗi category: cuộn mượt tới đầu section khi bấm chip */}
-          <div className="menu-sections">
-            <section
-              id="category-all"
-              ref={(el) => {
-                if (el) categoryRefs.current[0] = el
-                else delete categoryRefs.current[0]
-              }}
-              className="menu-section"
-            >
-              <h2 className="category-heading">Tất cả</h2>
-              <div className="menu-grid">
-                {products.length === 0 ? (
-                  <div className="menu-empty">
-                    <p>Không có món nào.</p>
-                  </div>
-                ) : (
-                  products.map((product) => (
-                    <ProductCard key={product.id} product={product} onAdd={openSheet} />
-                  ))
-                )}
-              </div>
-            </section>
-            {categories.map((cat) => {
-              const catProducts = products.filter((p) => p.category_id === cat.id)
-              return (
-                <section
-                  key={cat.id}
-                  ref={setCategoryRef(cat.id)}
-                  id={`category-${cat.id}`}
-                  className="menu-section"
-                >
-                  <h2 className="category-heading">{cat.name}</h2>
-                  <div className="menu-grid">
-                    {catProducts.length === 0 ? (
-                      <div className="menu-empty">
-                        <p>Không có món trong danh mục này.</p>
-                      </div>
-                    ) : (
-                      catProducts.map((product) => (
-                        <ProductCard key={product.id} product={product} onAdd={openSheet} />
-                      ))
-                    )}
-                  </div>
-                </section>
-              )
-            })}
+        <MenuControls
+          groups={menuGroups}
+          hasQuery={Boolean(normalizedQuery)}
+          activeCategory={activeCategory}
+          viewMode={viewMode}
+          onSelectCategory={selectCategory}
+          onViewModeChange={setViewMode}
+        />
+
+        <MenuCatalog
+          groups={menuGroups}
+          hasQuery={Boolean(normalizedQuery)}
+          searchResults={searchResults}
+          viewMode={viewMode}
+          setCategoryRef={setCategoryRef}
+          menuSectionsRef={menuSectionsRef}
+          onAdd={openSheet}
+          onViewDetails={setDetailProduct}
+          onClearSearch={() => updateSearch('')}
+        />
+
+        {cartQuantity > 0 && (
+          <div className="menu-cart-summary" role="status" aria-live="polite">
+            <span className="menu-cart-summary__count">Giỏ hàng · {cartQuantity} món</span>
+            <span className="menu-cart-summary__total">{formatVnd(cartTotal)}</span>
           </div>
+        )}
 
-          {cart.length > 0 && (
-            <div className="menu-cart-summary">
-              <span className="menu-cart-summary__count">
-                Giỏ hàng ({cart.length})
-              </span>
-              <span className="menu-cart-summary__total">
-                {formatVnd(
-                  cart.reduce(
-                    (sum, line) =>
-                      sum +
-                      Math.max(
-                        0,
-                        line.product.base_price +
-                          line.choices.reduce((s, c) => s + c.price_delta, 0),
-                      ) * line.quantity,
-                    0,
-                  )
-                )}
-              </span>
-            </div>
-          )}
-        </section>
+        {detailProduct && (
+          <ProductDetailDialog
+            key={detailProduct.id}
+            product={detailProduct}
+            choices={detailChoices}
+            toppings={detailToppings}
+            onClose={() => setDetailProduct(null)}
+            onCustomize={(product) => {
+              setDetailProduct(null)
+              openSheet(product)
+            }}
+          />
+        )}
 
         {sheetProduct && (
           <MenuItemSheet
@@ -375,14 +378,15 @@ export function C02Menu() {
             unitPrice={sheetUnitPrice}
             onToggleChoice={toggleChoice}
             onQuantityChange={setSheetQty}
-            onClose={closeSheet}
+            onClose={() => setSheetProduct(null)}
             onAdd={() => {
+              if (!sheetResolved) return
               addToCart(sheetProduct, sheetChoiceIds, sheetQty)
-              closeSheet()
+              setSheetProduct(null)
             }}
           />
         )}
-      </>
+      </section>
     </ScreenState>
   )
 }
