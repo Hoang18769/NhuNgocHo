@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutGrid, List } from 'lucide-react'
+import { LayoutGrid, List, Search, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchMenuData } from '@/data/menu'
 import type {
@@ -30,9 +30,15 @@ export function C02Menu() {
   const [sheetNote, setSheetNote] = useState('')
   // Topping → số lượng (spec C-03). Không có khoá nghĩa là chưa chọn.
   const [sheetToppingCounts, setSheetToppingCounts] = useState<Record<number, number>>({})
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('q') ?? ''
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    try {
+      return sessionStorage.getItem('nhungocho.menuViewMode') === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
   const [sheetChoiceIds, setSheetChoiceIds] = useState<number[]>([])
   const [sheetQty, setSheetQty] = useState(1)
   const [fetchKey, setFetchKey] = useState(0)
@@ -95,6 +101,23 @@ export function C02Menu() {
   const pageRef = useCallback((el: HTMLElement | null) => {
     scrollHostRef.current = el?.closest<HTMLElement>('.app-shell__main') ?? null
   }, [])
+
+  const updateSearch = useCallback((value: string) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set('q', value)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('nhungocho.menuViewMode', viewMode)
+    } catch {
+      // Ignore unavailable session storage; the view remains usable in memory.
+    }
+  }, [viewMode])
 
   useEffect(() => {
     let cancelled = false
@@ -476,6 +499,29 @@ export function C02Menu() {
             <p className="menu-page__subtitle">Chọn món, tuỳ chỉnh và thêm vào giỏ hàng.</p>
           </div>
 
+          <div className="menu-search" role="search">
+            <Search aria-hidden="true" />
+            <label className="sr-only" htmlFor="menu-search-input">Tìm món trên toàn menu</label>
+            <input
+              id="menu-search-input"
+              type="search"
+              value={search}
+              onChange={(event) => updateSearch(event.target.value)}
+              placeholder="Tìm món trên toàn menu"
+              autoComplete="off"
+            />
+            {search ? (
+              <button
+                className="menu-search__clear"
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => updateSearch('')}
+              >
+                <X aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
           {/* Danh mục và chế độ xem luôn dính cùng nhau khi cuộn menu. */}
           <div className="menu-toolbar" ref={toolbarRef}>
             <div className="menu-toolbar__category-row">
@@ -524,8 +570,17 @@ export function C02Menu() {
           {/* Mỗi danh mục một section; bấm chip cuộn mượt tới đầu section. */}
           <div className="menu-sections">
             {visibleSections.length === 0 ? (
-              <div className="menu-empty">
-                <p>Không tìm thấy món nào khớp.</p>
+              <div className="menu-empty" role="status" aria-live="polite">
+                <p>
+                  {products.length === 0
+                    ? 'Thực đơn hiện chưa có món.'
+                    : 'Không tìm thấy món nào khớp với từ khóa.'}
+                </p>
+                {search && products.length > 0 ? (
+                  <button className="button button--secondary" type="button" onClick={() => updateSearch('')}>
+                    Xóa tìm kiếm
+                  </button>
+                ) : null}
               </div>
             ) : (
               visibleSections.map(({ category, items }) => (

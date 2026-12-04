@@ -688,6 +688,14 @@
 
 .menu-search:focus-within {
   border-color: var(--color-primary);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.menu-search > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
 }
 
 .menu-search input {
@@ -701,6 +709,34 @@
 
 .menu-search input:focus-visible {
   outline: none;
+}
+
+.menu-search input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.menu-search__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.menu-search__clear svg {
+  width: 18px;
+  height: 18px;
+}
+
+.menu-search__clear:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 /* Khối dính của trang Menu: ô tìm kiếm + thanh danh mục luôn hiện khi cuộn.
@@ -858,6 +894,12 @@
 
 .menu-grid--list .product-card__body {
   align-content: center;
+}
+
+@media (max-width: 767px) {
+  .menu-grid--list .product-card__body {
+    padding-right: calc(var(--space-3) + var(--touch-target) + var(--space-3));
+  }
 }
 
 @media (min-width: 768px) {
