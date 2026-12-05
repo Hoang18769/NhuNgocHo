@@ -111,7 +111,7 @@ export function A10Chat() {
   }
 
   return (
-    <section className="admin-page" aria-labelledby="chat-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader />
 
       <div className="admin-panel">

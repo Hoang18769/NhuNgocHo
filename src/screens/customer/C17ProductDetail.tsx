@@ -7,6 +7,7 @@ import { ScreenState } from '@/components/ScreenState'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/features/cart'
 import { formatVnd } from '@/lib/money'
+import { CartAddConfirmation } from '@/features/CartAddConfirmation'
 
 type MenuItemGroup = {
   id: number
@@ -34,7 +35,8 @@ type MenuItemGroup = {
 export function C17ProductDetail() {
   const { productId } = useParams()
   const navigate = useNavigate()
-  const { addLine } = useCart()
+  const { addLine, open: openCart } = useCart()
+  const [showAddedDialog, setShowAddedDialog] = useState(false)
 
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
@@ -223,7 +225,16 @@ export function C17ProductDetail() {
       quantity,
       note,
     })
-    // Ở lại PDP sau khi thêm (ui-design §7.2).
+    // Keep the product page open, but clear transient customization for the next item.
+    setChoiceIds(
+      groups.flatMap((group) =>
+        group.choices.filter((choice) => choice.is_default && choice.is_available).map((choice) => choice.id),
+      ),
+    )
+    setToppingCounts({})
+    setQuantity(1)
+    setNote('')
+    setShowAddedDialog(true)
   }
 
   if (state === 'loading') return <ScreenState state="loading" loadingLabel="Đang tải món…" />
@@ -413,6 +424,16 @@ export function C17ProductDetail() {
           Thêm — {formatVnd(unitPrice * quantity)}
         </Button>
       </div>
+
+      <CartAddConfirmation
+        open={showAddedDialog}
+        productName={product.name}
+        onClose={() => setShowAddedDialog(false)}
+        onViewCart={() => {
+          setShowAddedDialog(false)
+          openCart()
+        }}
+      />
     </div>
   )
 }

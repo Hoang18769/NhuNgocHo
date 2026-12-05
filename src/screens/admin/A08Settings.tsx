@@ -119,7 +119,7 @@ export function A08Settings() {
   const extraSettings = settings.filter((row) => !knownKeys.has(row.key))
 
   return (
-    <section className="admin-page" aria-labelledby="settings-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader>
         <span className="admin-field__hint">
           Đổi xong bấm Lưu ở từng ô. Web khách cập nhật ngay, không cần deploy lại.

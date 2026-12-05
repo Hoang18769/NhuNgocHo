@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, MapPin, Store } from 'lucide-react'
-import { useCart, cartUnitPrice } from '@/data/cart'
-import { fetchMenuData } from '@/data/menu'
+import { ArrowLeft, ClipboardList, CreditCard, MapPin, Smartphone, Store, Wallet } from 'lucide-react'
+import { useCart } from '@/features/cart'
+import { lineUnitPrice } from '@/features/cartModel'
 import { formatVnd } from '@/lib/money'
 
 type OrderType = 'pickup_now' | 'pickup_scheduled' | 'delivery'
@@ -30,40 +30,40 @@ function isValidPhone(value: string) {
 }
 
 export function C05Checkout() {
-  const { items, subtotal, updateProduct, confirmPrice } = useCart()
-  const cartSnapshot = useRef(items)
-  const [checkingCart, setCheckingCart] = useState(() => items.length > 0)
-  const [cartChecked, setCartChecked] = useState(() => items.length === 0)
-  const [cartError, setCartError] = useState('')
-  const [validationAttempt, setValidationAttempt] = useState(0)
-  const hasUnavailable = items.some((item) => item.available === false)
-  const hasUnconfirmedPrice = items.some((item) => item.previousUnitPrice !== null && !item.priceConfirmed)
-  const [orderType, setOrderType] = useState<OrderType>('pickup_now')
-  const [fields, setFields] = useState(INITIAL_FIELDS)
+  const {
+    lines,
+    totalAmount,
+    orderType: cartOrderType,
+    orderNote: cartOrderNote,
+    setOrderType: setCartOrderType,
+    setOrderNote: setCartOrderNote,
+    checks,
+  } = useCart()
+  const hasUnavailable = lines.some((line) => checks[line.key]?.available === false)
+  const hasUnconfirmedPrice = lines.some((line) => checks[line.key]?.changed === true)
+  const [orderType, setOrderType] = useState<OrderType>(cartOrderType)
+  const [paymentMethod, setPaymentMethod] = useState<'counter' | 'cash' | 'momo'>(cartOrderType === 'pickup_now' ? 'counter' : 'cash')
+  const [fields, setFields] = useState(() => ({ ...INITIAL_FIELDS, orderNote: cartOrderNote }))
   const [attempted, setAttempted] = useState(false)
+  const [submitBlocked, setSubmitBlocked] = useState(false)
   const needsContact = orderType !== 'pickup_now'
-  const isRequest = orderType !== 'pickup_now' || Boolean(fields.orderNote.trim()) || items.some((item) => Boolean(item.note.trim()))
-  const updateField = (key: keyof CheckoutFields, value: string) => setFields((current) => ({ ...current, [key]: value }))
-
-  useEffect(() => {
-    let active = true
-    const itemsToValidate = cartSnapshot.current
-    if (itemsToValidate.length === 0) return () => { active = false }
-    fetchMenuData().then((data) => {
-      if (!active) return
-      const products = new Map(data.products.map((product) => [product.id, product]))
-      itemsToValidate.forEach((item) => {
-        const latest = products.get(item.product.id)
-        updateProduct(item.id, latest ?? { ...item.product, is_active: false, is_available: false })
-      })
-      setCartChecked(true)
-    }).catch(() => {
-      if (active) setCartError('Chưa thể kiểm tra menu và giá hiện tại. Giỏ hàng được giữ nguyên.')
-    }).finally(() => {
-      if (active) setCheckingCart(false)
-    })
-    return () => { active = false }
-  }, [validationAttempt, updateProduct])
+  const isRequest = orderType !== 'pickup_now' || Boolean(fields.orderNote.trim()) || lines.some((item) => Boolean(item.note.trim()))
+  const updateField = (key: keyof CheckoutFields, value: string) => {
+    setFields((current) => ({ ...current, [key]: value }))
+    if (key === 'orderNote') setCartOrderNote(value)
+    setSubmitBlocked(false)
+  }
+  const updateOrderType = (value: OrderType) => {
+    setOrderType(value)
+    setCartOrderType(value)
+    setPaymentMethod(value === 'pickup_now' ? 'counter' : 'cash')
+    setSubmitBlocked(false)
+  }
+  const submitCheckout = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setAttempted(true)
+    if (!hasErrors) setSubmitBlocked(true)
+  }
 
   const errors = useMemo(() => ({
     recipient: needsContact && !fields.recipient.trim(),
@@ -81,12 +81,11 @@ export function C05Checkout() {
         <h1 id="checkout-title">Thanh toán</h1>
         <p>Kiểm tra đơn hàng và chọn cách nhận món. Phí giao hàng sẽ do quán thông báo.</p>
       </header>
-      {checkingCart && items.length > 0 && <p className="checkout-inline-note" role="status">Đang kiểm tra menu và giá hiện tại…</p>}
-      {cartError && <div className="checkout-validation-error" role="alert"><p>{cartError}</p><button type="button" className="button button--secondary" onClick={() => { setCheckingCart(true); setCartChecked(false); setCartError(''); setValidationAttempt((value) => value + 1) }}>Thử kiểm tra lại</button></div>}
-      {cartChecked && hasUnavailable && <p className="checkout-validation-error" role="alert">Có món không còn bán. Hãy quay lại giỏ để bỏ món trước khi tiếp tục.</p>}
-      {cartChecked && hasUnconfirmedPrice && <p className="checkout-validation-error" role="alert">Giá một hoặc nhiều món đã thay đổi. Hãy xác nhận giá mới trong giỏ hàng trước khi tiếp tục.</p>}
+      {lines.length > 0 && <p className="checkout-inline-note" role="status">Đây là bản xem trước frontend: chưa kiểm tra tồn món hoặc giá mới nhất. Chưa thể gửi đơn trong phiên này.</p>}
+      {hasUnavailable && <p className="checkout-validation-error" role="alert">Có món đã được đánh dấu không còn bán. Hãy quay lại giỏ để bỏ món trước khi tiếp tục.</p>}
+      {hasUnconfirmedPrice && <p className="checkout-validation-error" role="alert">Giá một hoặc nhiều món đã thay đổi. Hãy xác nhận giá mới trong giỏ hàng trước khi tiếp tục.</p>}
 
-      {items.length === 0 ? (
+      {lines.length === 0 ? (
         <div className="checkout-empty" role="status">
           <ClipboardList aria-hidden="true" />
           <h2>Giỏ hàng đang trống</h2>
@@ -94,21 +93,21 @@ export function C05Checkout() {
           <Link className="button button--primary" to="/menu">Xem thực đơn</Link>
         </div>
       ) : (
-        <form className="checkout-layout" onSubmit={(event) => { event.preventDefault(); setAttempted(true) }} noValidate>
+        <form className="checkout-layout" onSubmit={submitCheckout} noValidate>
           <div className="checkout-form-column">
             <fieldset className="checkout-section">
               <legend><span>01</span> Cách nhận món</legend>
               <div className="checkout-order-types">
                 <label className={`checkout-order-type${orderType === 'pickup_now' ? ' is-selected' : ''}`}>
-                  <input type="radio" name="orderType" value="pickup_now" checked={orderType === 'pickup_now'} onChange={() => setOrderType('pickup_now')} />
+                  <input type="radio" name="orderType" value="pickup_now" checked={orderType === 'pickup_now'} onChange={() => updateOrderType('pickup_now')} />
                   <Store aria-hidden="true" /><span><strong>Lấy tại quán</strong><small>Đặt món ngay</small></span>
                 </label>
                 <label className={`checkout-order-type${orderType === 'pickup_scheduled' ? ' is-selected' : ''}`}>
-                  <input type="radio" name="orderType" value="pickup_scheduled" checked={orderType === 'pickup_scheduled'} onChange={() => setOrderType('pickup_scheduled')} />
+                  <input type="radio" name="orderType" value="pickup_scheduled" checked={orderType === 'pickup_scheduled'} onChange={() => updateOrderType('pickup_scheduled')} />
                   <ClipboardList aria-hidden="true" /><span><strong>Hẹn giờ lấy</strong><small>Cần quán duyệt</small></span>
                 </label>
                 <label className={`checkout-order-type${orderType === 'delivery' ? ' is-selected' : ''}`}>
-                  <input type="radio" name="orderType" value="delivery" checked={orderType === 'delivery'} onChange={() => setOrderType('delivery')} />
+                  <input type="radio" name="orderType" value="delivery" checked={orderType === 'delivery'} onChange={() => updateOrderType('delivery')} />
                   <MapPin aria-hidden="true" /><span><strong>Giao đi</strong><small>Phí quán báo</small></span>
                 </label>
               </div>
@@ -117,7 +116,53 @@ export function C05Checkout() {
             </fieldset>
 
             <fieldset className="checkout-section">
-              <legend><span>02</span> Thông tin nhận hàng</legend>
+              <legend><span>02</span> Thanh toán</legend>
+              <div className="checkout-payment-options">
+                {orderType === 'pickup_now' ? (
+                  <>
+                    <label className="checkout-payment-option">
+                      <input type="radio" name="paymentMethod" value="counter" checked={paymentMethod === 'counter'} onChange={() => { setPaymentMethod('counter'); setSubmitBlocked(false) }} />
+                      <Wallet aria-hidden="true" />
+                      <span><strong>Tại quầy</strong><small>Thanh toán khi đến lấy món</small></span>
+                    </label>
+                    <label className="checkout-payment-option">
+                      <input type="radio" name="paymentMethod" value="momo" checked={paymentMethod === 'momo'} onChange={() => { setPaymentMethod('momo'); setSubmitBlocked(false) }} />
+                      <Smartphone aria-hidden="true" />
+                      <span><strong>MoMo</strong><small>Quán xác nhận thanh toán thủ công</small></span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="checkout-payment-option">
+                      <input type="radio" name="paymentMethod" value="cash" checked={paymentMethod === 'cash'} onChange={() => { setPaymentMethod('cash'); setSubmitBlocked(false) }} />
+                      <CreditCard aria-hidden="true" />
+                      <span><strong>{orderType === 'delivery' ? 'Tiền mặt khi nhận hàng' : 'Tiền mặt khi lấy'}</strong><small>Thanh toán trực tiếp</small></span>
+                    </label>
+                    <label className="checkout-payment-option">
+                      <input type="radio" name="paymentMethod" value="momo" checked={paymentMethod === 'momo'} onChange={() => { setPaymentMethod('momo'); setSubmitBlocked(false) }} />
+                      <Smartphone aria-hidden="true" />
+                      <span><strong>MoMo</strong><small>QR chỉ hiện sau khi quán chấp nhận</small></span>
+                    </label>
+                  </>
+                )}
+              </div>
+              {paymentMethod === 'momo' && (
+                <p className="checkout-inline-note" role="status">
+                  {orderType === 'pickup_now' && !isRequest
+                    ? 'Mã QR MoMo chỉ được hiển thị sau khi đơn được tạo. Quán sẽ xác nhận thanh toán thủ công.'
+                    : 'Đơn đang chờ quán chấp nhận; hiện chưa có mã QR thanh toán.'}
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="checkout-section">
+              <legend><span>03</span> Thông tin nhận hàng</legend>
+              {orderType === 'pickup_now' && (
+                <label className="checkout-field">
+                  <span>Tên người nhận <small>(không bắt buộc)</small></span>
+                  <input autoComplete="name" value={fields.recipient} onChange={(event) => updateField('recipient', event.target.value)} />
+                </label>
+              )}
               {needsContact && (
                 <div className="checkout-fields">
                   <label className="checkout-field">
@@ -158,7 +203,7 @@ export function C05Checkout() {
             </fieldset>
 
             <fieldset className="checkout-section">
-              <legend><span>03</span> Ghi chú đơn hàng</legend>
+              <legend><span>04</span> Ghi chú đơn hàng</legend>
               <label className="checkout-field">
                 <span>Ghi chú chung <small>(không bắt buộc)</small></span>
                 <textarea rows={3} maxLength={500} value={fields.orderNote} onChange={(event) => updateField('orderNote', event.target.value)} placeholder="Lời nhắn cho quán" />
@@ -167,35 +212,35 @@ export function C05Checkout() {
 
             <div className="checkout-submit-block">
               <div className="checkout-routing" role="status">
-                <strong>{isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}</strong>
-                <span>{isRequest ? 'Quán cần xác nhận trước khi chuẩn bị đơn.' : 'Đơn chỉ được tạo sau khi hệ thống xác nhận thành công.'}</span>
+                <strong>{isRequest ? 'Gửi yêu cầu cho quán · request' : 'Đặt hàng · new'}</strong>
+                <span>{isRequest ? 'Đơn cần quán duyệt trước khi chuẩn bị.' : 'Đơn sẽ được đặt trực tiếp sau khi máy chủ xác nhận.'}</span>
               </div>
               {attempted && hasErrors && <p className="checkout-submit-error" role="alert">Vui lòng kiểm tra các trường bắt buộc ở trên.</p>}
-              <button type="submit" className="button button--primary button--block" disabled={checkingCart || !cartChecked || hasUnavailable || hasUnconfirmedPrice || Boolean(cartError)} aria-describedby="checkout-backend-note">
-                {checkingCart ? 'Đang kiểm tra…' : isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}
+              {submitBlocked && !hasErrors && <p className="checkout-submit-error" role="alert">Chưa gửi được đơn: chức năng tạo đơn chưa được kết nối. Thông tin của bạn vẫn ở trên trang.</p>}
+              <button type="submit" className="button button--primary button--block" disabled={hasUnavailable || hasUnconfirmedPrice} aria-describedby="checkout-backend-note">
+                {isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}
               </button>
-              <p id="checkout-backend-note" className="checkout-backend-note" role="note">Gửi đơn chưa được bật: phiên này không có xác minh được hợp đồng đặt hàng và xác nhận từ backend. Thông tin bạn nhập vẫn được giữ trên trang; chưa có đơn nào được tạo.</p>
+              <p id="checkout-backend-note" className="checkout-backend-note" role="note">Chế độ frontend: chưa kết nối chức năng tạo đơn, kiểm tra giá/tồn món, khung giờ, khoảng cách giao hoặc thông tin tài khoản. Không có đơn nào được tạo; dữ liệu nhập không bị gửi đi.</p>
             </div>
           </div>
 
           <aside className="checkout-summary" aria-label="Tóm tắt đơn hàng">
             <div className="checkout-summary__header"><span>Như Ngọc Hồ</span><small>HÓA ĐƠN TẠM TÍNH</small></div>
             <div className="checkout-summary__items">
-              {items.map((item) => (
-                <article className="checkout-summary__item" key={item.id}>
-                  <div><strong>{item.product.name}</strong><small>{item.quantity} × {formatVnd(cartUnitPrice(item))}</small>
-                    {item.choices.map((choice) => <small key={choice.id}>{choice.name}</small>)}
-                    {item.toppings.map(({ product, quantity }) => <small key={product.id}>+ {product.name} × {quantity}</small>)}
+              {lines.map((item) => (
+                <article className="checkout-summary__item" key={item.key}>
+                  <div><strong>{item.name}</strong><small>{item.quantity} × {formatVnd(lineUnitPrice(item))}</small>
+                    {item.choices.map((choice) => <small key={`${choice.kind ?? 'variant'}-${choice.id}`}>{choice.kind === 'topping' ? `+ ${choice.name} × ${choice.quantity ?? 1}` : choice.name}</small>)}
                     {item.note && <small>Ghi chú món: {item.note}</small>}
                   </div>
-                  <strong>{formatVnd(cartUnitPrice(item) * item.quantity)}</strong>
-                  {item.previousUnitPrice !== null && !item.priceConfirmed && <button type="button" className="button button--secondary" onClick={() => confirmPrice(item.id)}>Đồng ý giá mới · {formatVnd(cartUnitPrice(item))}</button>}
-                  {item.available === false && <small className="checkout-submit-error">Món hiện không thể đặt</small>}
+                  <strong>{formatVnd(lineUnitPrice(item) * item.quantity)}</strong>
+                  {checks[item.key]?.changed === true && <small className="checkout-submit-error">Giá đã thay đổi. Hãy kiểm tra lại giỏ trước khi tiếp tục.</small>}
+                  {checks[item.key]?.available === false && <small className="checkout-submit-error">Món hiện không thể đặt</small>}
                 </article>
               ))}
             </div>
-            <div className="checkout-summary__totals"><div><span>Tạm tính</span><strong>{formatVnd(subtotal)}</strong></div><div><span>Phí giao hàng</span><span>Quán sẽ báo</span></div></div>
-            <div className="checkout-summary__total"><span>Tổng tạm tính</span><strong>{formatVnd(subtotal)}{orderType === 'delivery' ? ' +' : ''}</strong></div>
+            <div className="checkout-summary__totals"><div><span>Tạm tính</span><strong>{formatVnd(totalAmount)}</strong></div><div><span>Phí giao hàng</span><span>Quán sẽ báo</span></div></div>
+            <div className="checkout-summary__total"><span>Tổng tạm tính</span><strong>{formatVnd(totalAmount)}{orderType === 'delivery' ? ' +' : ''}</strong></div>
             {orderType === 'delivery' && <p className="checkout-summary__note">Phí giao hàng chưa được tính và sẽ do quán đề xuất.</p>}
           </aside>
         </form>

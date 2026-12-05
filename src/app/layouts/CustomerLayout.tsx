@@ -1,11 +1,10 @@
-import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Bell,
   MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   ShoppingBag,
   UserRound,
 } from 'lucide-react'
@@ -43,19 +42,7 @@ function readSidebarExpanded(): boolean {
 export function CustomerLayout() {
   const location = useLocation()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
   const { totalQuantity, totalAmount, isOpen, open, close } = useCart()
-  const searchQuery = searchParams.get('q') ?? ''
-  const isMenu = location.pathname === '/menu' || location.pathname.startsWith('/menu/')
-
-  function updateSearchQuery(value: string) {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current)
-      if (value) next.set('q', value)
-      else next.delete('q')
-      return next
-    }, { replace: true })
-  }
   const [expanded, setExpanded] = useState(readSidebarExpanded)
   // Sheet "Thêm" gắn với route đang mở: đổi route thì tự đóng, không cần effect.
   const [morePath, setMorePath] = useState<string | null>(null)
@@ -85,20 +72,6 @@ export function CustomerLayout() {
           <span className="customer-header__brand-text">Như Ngọc Hồ</span>
           <span className="customer-header__logo-sub">Đặt món online</span>
         </NavLink>
-
-        {isMenu ? (
-          <label className="customer-header__search">
-            <span className="sr-only">Tìm món trên toàn menu</span>
-            <span className="customer-header__search-icon" aria-hidden="true"><Search /></span>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => updateSearchQuery(event.target.value)}
-              placeholder="Tìm món trên toàn menu"
-              aria-label="Tìm món trên toàn menu"
-            />
-          </label>
-        ) : null}
 
         <div className="customer-header__actions">
           <button

@@ -88,7 +88,7 @@ export function A03OrderDetail() {
   }
 
   return (
-    <section className="admin-page" aria-labelledby="order-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
           <Link className="button button--ghost" to="/admin">

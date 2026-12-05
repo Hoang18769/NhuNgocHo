@@ -73,7 +73,7 @@ export function A11Feedback() {
   }
 
   return (
-    <section className="admin-page" aria-labelledby="feedback-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader>
         <div className="admin-tabs">
           {(['all', 'new', 'read', 'done'] as const).map((value) => (
