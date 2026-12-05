@@ -94,7 +94,7 @@ export function A09Customers() {
   }
 
   return (
-    <section className="admin-page" aria-labelledby="customers-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader>
         <span className="admin-field__hint">{filtered.length} khách</span>
         <input

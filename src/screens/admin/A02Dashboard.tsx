@@ -71,7 +71,7 @@ export function A02Dashboard() {
   }, [])
 
   return (
-    <section className="admin-page" aria-labelledby="queue-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
           <button

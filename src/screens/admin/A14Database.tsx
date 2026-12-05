@@ -160,7 +160,7 @@ export function A14Database() {
   }, [tableName])
 
   return (
-    <section className="admin-page" aria-labelledby="db-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
           <>

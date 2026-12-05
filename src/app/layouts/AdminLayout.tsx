@@ -202,7 +202,7 @@ export function AdminLayout() {
                   >
                     <PanelLeftOpen aria-hidden="true" />
                   </button>
-                  <h1 className="admin-page-header__title">{title}</h1>
+                  <h1 id="admin-page-title" className="admin-page-header__title">{title}</h1>
                   <span className="admin-toolbar__spacer" />
                   <NavLink to="/admin/chat" className="icon-button" aria-label="Thông báo chat">
                     <Bell />

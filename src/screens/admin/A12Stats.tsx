@@ -113,7 +113,7 @@ export function A12Stats() {
   const stats = useMemo(() => computeStats(inRange, items), [inRange, items])
 
   return (
-    <section className="admin-page" aria-labelledby="stats-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
           <button

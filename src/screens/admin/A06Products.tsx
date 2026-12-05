@@ -181,7 +181,7 @@ export function A06Products() {
   }
 
   return (
-    <section className="admin-page" aria-labelledby="products-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader>
         <input
           className="admin-input admin-input--grow"

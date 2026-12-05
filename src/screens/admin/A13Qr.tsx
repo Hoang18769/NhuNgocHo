@@ -82,7 +82,7 @@ export function A13Qr() {
     : null
 
   return (
-    <section className="admin-page" aria-labelledby="qr-title">
+    <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
           <button
