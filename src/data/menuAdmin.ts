@@ -74,7 +74,6 @@ export async function fetchCategoriesWithCounts(): Promise<
 export type CategoryInput = {
   name: string
   kind: CategoryKind
-  review_on_note: boolean
   is_active: boolean
   sort_order: number
 }
@@ -117,6 +116,31 @@ export type ChoiceDraft = {
   price_delta: number
   is_default: boolean
   is_available: boolean
+}
+
+/** Nhóm mẫu lựa chọn dùng lại được (A-07), áp vào món bằng cách sao chép (FR-38). */
+export type TemplateOption = {
+  id: number
+  name: string
+  group_name: string
+  min_select: number
+  max_select: number
+  choices: ChoiceDraft[]
+}
+
+/** Chuyển mẫu thành nhóm nháp để áp vào form món (sao chép, không liên kết). */
+export function draftFromTemplate(template: TemplateOption): GroupDraft {
+  return {
+    name: template.group_name,
+    min_select: template.min_select,
+    max_select: template.max_select,
+    choices: template.choices.map((choice) => ({
+      name: choice.name,
+      price_delta: choice.price_delta,
+      is_default: choice.is_default,
+      is_available: choice.is_available,
+    })),
+  }
 }
 
 export type GroupDraft = {

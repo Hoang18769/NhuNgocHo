@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateSubtotal,
   calculateTotal,
+  choiceFinalPrice,
+  deltaFromFinalPrice,
   isPriceMatched,
   resolveCartLine,
   type ProductPricingInfo,
@@ -331,5 +333,23 @@ describe('H-03: Bộ test kiểm giá theo mục 2.1 của đặc tả', () => {
 
     const resNegative = resolveCartLine({ product: CHA_GIO, quantity: -2 })
     expect(resNegative.success).toBe(false)
+  })
+
+  // Ca 13–15: Giá cuối và nhập theo giá cuối (FR-37)
+  it('Ca 13: Giá cuối = giá gốc + phụ thu', () => {
+    expect(choiceFinalPrice(30000, 0)).toBe(30000)
+    expect(choiceFinalPrice(30000, 5000)).toBe(35000)
+    expect(choiceFinalPrice(30000, -40000)).toBe(0)
+  })
+
+  it('Ca 14: Nhập giá cuối đổi ra phụ thu đúng', () => {
+    expect(deltaFromFinalPrice(30000, 35000)).toBe(5000)
+    expect(deltaFromFinalPrice(30000, 30000)).toBe(0)
+  })
+
+  it('Ca 15: Giá cuối thấp hơn giá gốc hoặc không hợp lệ -> null (schema chặn phụ thu âm)', () => {
+    expect(deltaFromFinalPrice(30000, 25000)).toBeNull()
+    expect(deltaFromFinalPrice(30000, -1)).toBeNull()
+    expect(deltaFromFinalPrice(30000, 12.5)).toBeNull()
   })
 })

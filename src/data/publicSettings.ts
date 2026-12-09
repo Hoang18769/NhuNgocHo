@@ -7,12 +7,18 @@ export type PublicSettings = {
   acceptingOrders: boolean
   pausedUntil: string | null
   waitDefaultMin: number
+  /** Ảnh QR MoMo quán tự tải lên ở A-08; null = quán chưa đặt. */
+  paymentQrUrl: string | null
+  /** Mẫu lời nhắn chuyển khoản, có chỗ trống `{code}` và `{total}`. */
+  paymentMessageTemplate: string | null
 }
 
 const DEFAULTS: PublicSettings = {
   acceptingOrders: true,
   pausedUntil: null,
   waitDefaultMin: 20,
+  paymentQrUrl: null,
+  paymentMessageTemplate: null,
 }
 
 function asNumber(value: Json | undefined): number | null {
@@ -38,10 +44,36 @@ export async function fetchPublicSettings(): Promise<PublicSettings> {
   const wait = asNumber(map.get('wait_default_min'))
   const accepting = map.get('accepting_orders')
   const paused = map.get('paused_until')
+  const qr = map.get('payment_qr_image_url')
+  const template = map.get('payment_message_template')
 
   return {
     acceptingOrders: typeof accepting === 'boolean' ? accepting : DEFAULTS.acceptingOrders,
     pausedUntil: typeof paused === 'string' ? paused : null,
     waitDefaultMin: wait ?? DEFAULTS.waitDefaultMin,
+    // Chuỗi rỗng cũng coi như chưa đặt, để khách không thấy ô ảnh trống.
+    paymentQrUrl: typeof qr === 'string' && qr.trim() ? qr : null,
+    paymentMessageTemplate: typeof template === 'string' && template.trim() ? template : null,
   }
+}
+
+/**
+ * Điền lời nhắn chuyển khoản từ mẫu của quán.
+ *
+ * Mẫu mặc định ở DB là `Đơn {code} - {total}đ`. Chỗ trống lạ giữ nguyên để quán
+ * thấy được là mẫu sai, thay vì im lặng bỏ mất chữ.
+ */
+export function fillPaymentMessage(
+  template: string | null,
+  values: { code: string; total: number },
+): string {
+  const pattern = template?.trim() || 'Đơn {code} - {total}đ'
+  return pattern
+    .replaceAll('{code}', values.code)
+    .replaceAll('{total}', new Intl.NumberFormat('vi-VN').format(values.total))
+}
+
+/** Ảnh QR chỉ có nghĩa khi quán đã tải lên. */
+export function paymentQrIsReady(settings: PublicSettings): boolean {
+  return settings.paymentQrUrl !== null
 }

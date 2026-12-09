@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { saveProduct } from '@/data/menuAdmin'
+import { draftFromTemplate, saveProduct } from '@/data/menuAdmin'
 import { uploadProductImage } from '@/data/storage'
-import { friendlyDataError } from '@/lib/errors'
 import type {
   Category,
   ChoiceDraft,
   GroupDraft,
   Product,
   ProductDraft,
+  TemplateOption,
   VariantChoice,
   VariantGroup,
 } from '@/data/menuAdmin'
 import { ChoiceEditor } from '@/features/admin/ChoiceEditor'
-import { parseVndInput } from '@/lib/money'
+import { ImageInput } from '@/features/admin/ImageInput'
+import { choiceFinalPrice } from '@/lib/pricing'
+import { formatVnd, parseVndInput } from '@/lib/money'
 
 type Props = {
   categories: Category[]
@@ -21,6 +23,10 @@ type Props = {
   groups: VariantGroup[]
   choices: VariantChoice[]
   toppingIds: number[]
+  /** Mẫu lựa chọn dùng lại được (A-07). */
+  templates?: TemplateOption[]
+  /** Món cùng danh mục (đã loại chính nó), để cảnh báo trùng tên (FR-36). */
+  siblings?: { id: number; name: string }[]
   onClose: () => void
   onSaved: () => void
 }
@@ -33,6 +39,8 @@ export function ProductForm({
   groups,
   choices,
   toppingIds,
+  templates = [],
+  siblings = [],
   onClose,
   onSaved,
 }: Props) {
@@ -69,22 +77,6 @@ export function ProductForm({
   const [priceInput, setPriceInput] = useState(String(product?.base_price ?? 0))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-
-  async function onPickImage(file: File | undefined) {
-    if (!file) return
-    setUploadError(null)
-    setUploading(true)
-    try {
-      const url = await uploadProductImage(file)
-      patch({ image_url: url })
-    } catch (err) {
-      setUploadError(friendlyDataError(err))
-    } finally {
-      setUploading(false)
-    }
-  }
 
   function patch(next: Partial<ProductDraft>) {
     setDraft((prev) => ({ ...prev, ...next }))
@@ -124,6 +116,29 @@ export function ProductForm({
         : [...prev.topping_ids, id],
     }))
   }
+
+  /** FR-38: áp mẫu là sao chép dữ liệu vào nhóm của món, không liên kết lâu dài. */
+  function applyTemplate(templateId: string) {
+    const template = templates.find((item) => String(item.id) === templateId)
+    if (!template) return
+    const next = draftFromTemplate(template)
+    const duplicated = draft.groups.some(
+      (group) => group.name.trim().toLowerCase() === next.name.trim().toLowerCase(),
+    )
+    if (duplicated) {
+      setError(`Món đã có nhóm “${next.name}”. Đổi tên nhóm đó hoặc xoá trước khi áp mẫu.`)
+      return
+    }
+    setError(null)
+    setDraft((prev) => ({ ...prev, groups: [...prev.groups, next] }))
+  }
+
+  /** FR-36: cảnh báo trùng tên trong cùng danh mục (không chặn lưu). */
+  const duplicateName = (() => {
+    const typed = draft.name.trim().toLowerCase()
+    if (!typed) return false
+    return siblings.some((item) => item.name.trim().toLowerCase() === typed)
+  })()
 
   function validate(): string | null {
     if (!draft.name.trim()) return 'Nhập tên món.'
@@ -188,6 +203,11 @@ export function ProductForm({
               onChange={(event) => patch({ name: event.target.value })}
               autoFocus
             />
+            {duplicateName ? (
+              <span className="admin-field__hint">
+                Đã có món cùng tên trong danh mục này. Vẫn lưu được, nhưng dễ nhầm khi chọn món.
+              </span>
+            ) : null}
           </div>
 
           <div className="admin-field">
@@ -265,45 +285,13 @@ export function ProductForm({
           </div>
 
           <div className="admin-field admin-form-grid__full">
-            <label className="admin-field__label" htmlFor="p-image">
-              Ảnh món
-            </label>
-            <div className="admin-image-field">
-              {draft.image_url ? (
-                <img className="admin-image-preview" src={draft.image_url} alt="Ảnh món" />
-              ) : (
-                <span className="admin-image-preview admin-image-preview--empty" aria-hidden="true">
-                  ?
-                </span>
-              )}
-              <div className="admin-image-field__actions">
-                <label className="button button--secondary admin-file-button">
-                  {uploading ? 'Đang tải…' : draft.image_url ? 'Đổi ảnh' : 'Chọn ảnh'}
-                  <input
-                    id="p-image"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="admin-file-input"
-                    onChange={(event) => void onPickImage(event.target.files?.[0])}
-                    disabled={uploading}
-                  />
-                </label>
-                {draft.image_url ? (
-                  <button
-                    type="button"
-                    className="button button--ghost"
-                    onClick={() => patch({ image_url: null })}
-                    disabled={uploading}
-                  >
-                    Bỏ ảnh
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            {uploadError ? <p className="admin-error">{uploadError}</p> : null}
-            <span className="admin-field__hint">
-              JPG, PNG hoặc WebP. Ảnh tự nén còn khoảng 300KB trước khi tải lên.
-            </span>
+            <span className="admin-field__label">Ảnh món</span>
+            <ImageInput
+              value={draft.image_url}
+              onChange={(url) => patch({ image_url: url })}
+              upload={uploadProductImage}
+              label="Ảnh món"
+            />
           </div>
 
           <div className="admin-field admin-form-grid__full">
@@ -338,6 +326,24 @@ export function ProductForm({
         <div className="admin-toolbar">
           <p className="admin-subheading">Nhóm lựa chọn</p>
           <span className="admin-toolbar__spacer" />
+          {templates.length > 0 ? (
+            <select
+              className="admin-select"
+              value=""
+              onChange={(event) => {
+                applyTemplate(event.target.value)
+                event.target.value = ''
+              }}
+              aria-label="Áp mẫu lựa chọn"
+            >
+              <option value="">Áp mẫu…</option>
+              {templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name} — nhóm “{template.group_name}”
+                </option>
+              ))}
+            </select>
+          ) : null}
           <button type="button" className="button button--secondary" onClick={addGroup}>
             + Thêm nhóm
           </button>
@@ -396,9 +402,44 @@ export function ProductForm({
             <ChoiceEditor
               choices={group.choices}
               onChange={(next) => patchGroup(index, { choices: next })}
+              basePrice={draft.base_price}
             />
           </div>
         ))}
+
+        {draft.groups.length > 0 ? (
+          <>
+            <p className="admin-subheading">Bảng giá cuối để đối chiếu menu giấy</p>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Nhóm</th>
+                    <th>Lựa chọn</th>
+                    <th className="admin-cell--narrow">Phụ thu</th>
+                    <th className="admin-cell--narrow">Giá cuối</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draft.groups.flatMap((group, groupIndex) =>
+                    group.choices.map((choice, choiceIndex) => (
+                      <tr key={`${group.id ?? groupIndex}-${choice.id ?? choiceIndex}`}>
+                        <td>{choiceIndex === 0 ? group.name || '— (chưa đặt tên)' : ''}</td>
+                        <td>{choice.name || '— (chưa đặt tên)'}</td>
+                        <td className="admin-cell--narrow">
+                          {choice.price_delta > 0 ? `+${formatVnd(choice.price_delta)}` : '0đ'}
+                        </td>
+                        <td className="admin-cell--narrow">
+                          {formatVnd(choiceFinalPrice(draft.base_price, choice.price_delta))}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : null}
 
         {toppingOnly.length > 0 ? (
           <>

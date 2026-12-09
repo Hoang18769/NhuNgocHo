@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
@@ -18,7 +19,6 @@ type Editing = { mode: 'new' } | { mode: 'edit'; row: Row }
 type Draft = {
   name: string
   kind: CategoryKind
-  review_on_note: boolean
   is_active: boolean
 }
 
@@ -64,7 +64,7 @@ export function A05Categories() {
     try {
       await saveCategoryOrder(next.map((row, i) => ({ id: row.id, sort_order: i + 1 })))
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
       setReloadKey((key) => key + 1)
     } finally {
       setBusy(false)
@@ -77,15 +77,15 @@ export function A05Categories() {
       await updateCategory(row.id, { is_active: !row.is_active })
       setReloadKey((key) => key + 1)
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }
   }
 
   async function remove(row: Row) {
     if (row.productCount > 0) {
-      setActionError(
-        `“${row.name}” còn ${row.productCount} món. Chuyển hoặc ngừng bán các món đó trước khi xoá.`,
-      )
+      const msg = `“${row.name}” còn ${row.productCount} món. Chuyển hoặc ngừng bán các món đó trước khi xoá.`
+      setActionError(msg)
+      notifyError(msg)
       return
     }
     if (!window.confirm(`Xoá danh mục “${row.name}”?`)) return
@@ -94,7 +94,7 @@ export function A05Categories() {
       await deleteCategory(row.id)
       setReloadKey((key) => key + 1)
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }
   }
 
@@ -159,7 +159,6 @@ export function A05Categories() {
                   <span className="admin-row__title">
                     {row.name}
                     {row.kind === 'topping' ? ' · topping' : ''}
-                    {row.review_on_note ? ' · duyệt ghi chú' : ''}
                   </span>
                   <span className="admin-row__meta">
                     {row.productCount} món · {row.is_active ? 'Đang hiện' : 'Đang ẩn'}
@@ -219,7 +218,6 @@ function CategoryForm({
   const [draft, setDraft] = useState<Draft>({
     name: row?.name ?? '',
     kind: row?.kind ?? 'normal',
-    review_on_note: row?.review_on_note ?? false,
     is_active: row?.is_active ?? true,
   })
   const [error, setError] = useState<string | null>(null)
@@ -237,14 +235,12 @@ function CategoryForm({
         await updateCategory(row.id, {
           name: draft.name.trim(),
           kind: draft.kind,
-          review_on_note: draft.review_on_note,
           is_active: draft.is_active,
         })
       } else {
         await createCategory({
           name: draft.name.trim(),
           kind: draft.kind,
-          review_on_note: draft.review_on_note,
           is_active: draft.is_active,
           sort_order: 0,
         })
@@ -293,16 +289,6 @@ function CategoryForm({
           </div>
           <div className="admin-field">
             <span className="admin-field__label">Tuỳ chọn</span>
-            <label className="admin-checkbox">
-              <input
-                type="checkbox"
-                checked={draft.review_on_note}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, review_on_note: event.target.checked }))
-                }
-              />
-              Duyệt khi khách ghi chú
-            </label>
             <label className="admin-checkbox">
               <input
                 type="checkbox"

@@ -62,9 +62,18 @@
 .customer-verification > svg { flex: none; width: 22px; height: 22px; }
 .customer-verification p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-normal); }
 .customer-inline-form { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.customer-inline-form__title { margin: 0; color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-bold); }
 .customer-fields-row, .customer-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .customer-fields-row > * { flex: 1 1 220px; }
 .customer-actions .button svg, .customer-panel__header .button svg { width: 16px; height: 16px; }
+/* FR-14: gợi ý lý do huỷ, bấm để điền vào ô lý do. */
+.customer-chip { display: inline-flex; align-items: center; min-height: var(--touch-target); padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.customer-chip:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.customer-cancel-note { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); font-size: var(--text-sm); line-height: var(--leading-normal); }
+.customer-cancel-note p { margin: 0; color: var(--color-text-muted); }
+.customer-cancel-note__late { color: var(--color-danger); font-weight: var(--weight-semibold); }
+/* FR-16: nội dung đơn để chép gửi Messenger. Giữ xuống dòng, không tràn ngang. */
+.customer-messenger-text { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-muted); font-family: inherit; font-size: var(--text-sm); line-height: var(--leading-normal); white-space: pre-wrap; overflow-wrap: anywhere; }
 .customer-address-list { display: flex; flex-direction: column; }
 .customer-address { display: flex; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--color-border); }
 .customer-address:first-child { padding-top: 0; }
@@ -99,6 +108,7 @@
 .customer-order-card__eta svg { width: 16px; height: 16px; }
 .customer-order-card__bottom { padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
 .customer-order-card__bottom > strong { color: var(--color-primary); }
+.customer-order-card__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
 .customer-order-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); color: var(--color-primary); font-size: var(--text-sm); font-weight: var(--weight-bold); text-decoration: none; }
 .customer-order-link svg { width: 16px; height: 16px; }
 .customer-inline-callout { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--color-surface-muted); color: var(--color-text-muted); }
@@ -278,6 +288,54 @@
   .customer-profile { flex-wrap: wrap; }
   .customer-profile .customer-status { margin-left: 60px; }
   .customer-order-card__top { align-items: flex-start; flex-direction: column; }
+  .customer-order-card__bottom { flex-wrap: wrap; }
+  .customer-order-card__actions { justify-content: flex-start; }
   .customer-favorite-card__actions .button { flex: 1; }
   .customer-chat__header { gap: var(--space-2); padding-inline: var(--space-2); }
+}
+
+/* ---- Thanh toán MoMo (C-07, FR-17) ---- */
+
+.customer-payment-qr {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-3);
+}
+
+.customer-payment-qr img {
+  width: min(260px, 100%);
+  height: auto;
+  border-radius: var(--radius-md);
+}
+
+.customer-payment-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-primary-soft);
+  border-radius: var(--radius-md);
+}
+
+.customer-payment-state svg {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  color: var(--color-primary);
+  margin-top: 2px;
+}
+
+.customer-payment-state strong {
+  display: block;
+  color: var(--color-text);
+}
+
+.customer-payment-state p {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }

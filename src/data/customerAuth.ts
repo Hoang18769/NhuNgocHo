@@ -1,0 +1,100 @@
+import { supabase } from '@/lib/supabase'
+import type { Database } from '@/types/database'
+
+export type Customer = Database['public']['Tables']['customers']['Row']
+
+/** Email nội bộ dẫn xuất từ SĐT. Khách không bao giờ thấy giá trị này. */
+export function emailForPhone(phone: string): string {
+  const normalized = normalizePhone(phone) ?? phone.replace(/[\s.\-()]/g, '')
+  return `p${normalized}@khach.nhungocho.local`
+}
+
+export function normalizePhone(raw: string): string | null {
+  let digits = raw.replace(/[\s.\-()]/g, '')
+  // Chấp nhận cả đầu số +84 / 84 và chuyển về dạng 0xxxxxxxxx.
+  if (digits.startsWith('+84')) digits = '0' + digits.slice(3)
+  else if (digits.startsWith('84') && digits.length === 11) digits = '0' + digits.slice(2)
+  return /^0\d{9}$/.test(digits) ? digits : null
+}
+
+/** Hồ sơ khách đang đăng nhập, hoặc null nếu chưa đăng nhập. */
+export async function getCurrentCustomer(): Promise<Customer | null> {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw new Error(error.message)
+  const user = data.session?.user
+  if (!user) return null
+
+  const { data: row, error: rowError } = await supabase
+    .from('customers')
+    .select('*')
+    .eq('auth_user_id', user.id)
+    .maybeSingle()
+  if (rowError) throw new Error(rowError.message)
+  return row
+}
+
+/** BR-46: đăng nhập bằng SĐT + PIN. SĐT được đổi thành email nội bộ. */
+export async function signInCustomer(phone: string, pin: string): Promise<void> {
+  const normalized = normalizePhone(phone)
+  if (!normalized) throw new Error('PHONE_INVALID')
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email: emailForPhone(normalized),
+    password: pin,
+  })
+  if (error) {
+    // Không lộ tài khoản có tồn tại hay không.
+    throw new Error('LOGIN_FAILED')
+  }
+}
+
+/**
+ * BR-49: đăng ký bằng SĐT + PIN. Phải qua Edge Function vì tạo tài khoản cần
+ * `service_role`, khoá này không bao giờ được ở client.
+ */
+export async function registerCustomer(name: string, phone: string, pin: string): Promise<void> {
+  const normalized = normalizePhone(phone)
+  if (!normalized) throw new Error('PHONE_INVALID')
+
+  const { data, error } = await supabase.functions.invoke('customer-register', {
+    body: { name, phone: normalized, pin },
+  })
+
+  if (error) {
+    const context = (error as { context?: { body?: unknown } }).context
+    const body = context?.body
+    if (body && typeof body === 'object' && 'error' in body) {
+      throw new Error(String((body as { error: unknown }).error))
+    }
+    throw new Error('REGISTER_FAILED')
+  }
+  if ((data as { created?: boolean } | null)?.created !== true) {
+    throw new Error('REGISTER_FAILED')
+  }
+
+  // Đăng ký xong đăng nhập luôn để khách vào được ngay.
+  await signInCustomer(normalized, pin)
+}
+
+/** FR-18: khách tự đổi PIN. */
+export async function changeCustomerPin(currentPin: string, newPin: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('customer-change-pin', {
+    body: { current_pin: currentPin, new_pin: newPin },
+  })
+  if (error) {
+    const context = (error as { context?: { body?: unknown } }).context
+    const body = context?.body
+    if (body && typeof body === 'object' && 'error' in body) {
+      throw new Error(String((body as { error: unknown }).error))
+    }
+    throw new Error('PIN_CHANGE_FAILED')
+  }
+  if ((data as { changed?: boolean } | null)?.changed !== true) {
+    throw new Error('PIN_CHANGE_FAILED')
+  }
+}
+
+export async function signOutCustomer(): Promise<void> {
+  const { error } = await supabase.auth.signOut()
+  if (error) throw new Error(error.message)
+}

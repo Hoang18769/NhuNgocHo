@@ -29,6 +29,12 @@
   width: 22px;
   height: 22px;
   stroke-width: 2;
+  flex: none;
+}
+
+.bottom-nav__item span {
+  white-space: nowrap;
+  overflow: visible;
 }
 
 .bottom-nav__item:hover {
@@ -144,6 +150,11 @@
 
 .app-shell:not(.app-shell--expanded) .side-nav__label {
   display: none;
+}
+
+/* Drawer "Thêm" luôn hiện nhãn, bất kể trạng thái thu gọn sidebar. */
+.admin-nav-drawer .side-nav__label {
+  display: inline;
 }
 
 .side-nav__divider {

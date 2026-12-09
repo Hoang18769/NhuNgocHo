@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
 import { useDebounced } from '@/lib/useDebounced'
+import { adminResetPin } from '@/data/resetPin'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { supabase } from '@/lib/supabase'
@@ -53,6 +55,9 @@ export function A09Customers() {
   const [rows, setRows] = useState<Summary[]>([])
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null)
+  const [resettingId, setResettingId] = useState<number | null>(null)
+  /** PIN chỉ trả một lần; giữ ở đây để quán đọc rồi tự chép cho khách. */
+  const [issuedPin, setIssuedPin] = useState<{ name: string; pin: string } | null>(null)
 
   const queryKey = `${search}|${reloadKey}`
   const currentError = loadError?.key === queryKey ? loadError.message : null
@@ -89,7 +94,28 @@ export function A09Customers() {
       await setAccountStatus(row.customer_id, status)
       setReloadKey((key) => key + 1)
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
+    }
+  }
+
+  async function onResetPin(row: Summary) {
+    const name = row.display_name ?? row.phone ?? `khách #${row.customer_id}`
+    const confirmed = window.confirm(
+      `Đặt lại PIN cho ${name}? PIN hiện tại sẽ mất hiệu lực ngay và khách phải đổi PIN ở lần đăng nhập sau.`,
+    )
+    if (!confirmed) return
+
+    setActionError(null)
+    setIssuedPin(null)
+    setResettingId(row.customer_id)
+    try {
+      const result = await adminResetPin(row.customer_id)
+      setIssuedPin({ name, pin: result.pin })
+      setReloadKey((key) => key + 1)
+    } catch (err) {
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
+    } finally {
+      setResettingId(null)
     }
   }
 
@@ -107,6 +133,34 @@ export function A09Customers() {
       </AdminPageHeader>
 
         {actionError ? <p className="admin-error">{actionError}</p> : null}
+
+        {issuedPin ? (
+          <div className="admin-panel">
+            <p className="admin-row__title">PIN mới của {issuedPin.name}</p>
+            <p style={{ fontSize: '28px', letterSpacing: '6px', margin: '8px 0' }}>
+              <strong>{issuedPin.pin}</strong>
+            </p>
+            <p className="admin-field__hint">
+              Chỉ hiện một lần. Chép ngay rồi gửi khách; đóng trang là mất.
+            </p>
+            <div className="admin-actions">
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() => void navigator.clipboard.writeText(issuedPin.pin)}
+              >
+                Chép PIN
+              </button>
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={() => setIssuedPin(null)}
+              >
+                Đã chép xong
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <ScreenState
           state={state}
@@ -126,6 +180,7 @@ export function A09Customers() {
                   <th>Tổng chi</th>
                   <th>Đơn gần nhất</th>
                   <th className="admin-cell--actions">Đổi trạng thái</th>
+                  <th className="admin-cell--actions">PIN</th>
                 </tr>
               </thead>
               <tbody>
@@ -150,6 +205,16 @@ export function A09Customers() {
                         <option value="verified">Đã xác minh</option>
                         <option value="disputed">Tranh chấp</option>
                       </select>
+                    </td>
+                    <td className="admin-cell--actions">
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        disabled={resettingId === row.customer_id}
+                        onClick={() => void onResetPin(row)}
+                      >
+                        Đặt lại PIN
+                      </button>
                     </td>
                   </tr>
                 ))}

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Heart } from 'lucide-react'
+import { toast } from 'sonner'
 import { fetchMenuData } from '@/data/menu'
 import type { Product, VariantChoice, VariantGroup, ToppingSuggestion } from '@/data/menu'
 import { ScreenState } from '@/components/ScreenState'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/features/cart'
+import { useFavorites } from '@/features/favorites'
 import { formatVnd } from '@/lib/money'
-import { CartAddConfirmation } from '@/features/CartAddConfirmation'
 
 type MenuItemGroup = {
   id: number
@@ -35,8 +36,8 @@ type MenuItemGroup = {
 export function C17ProductDetail() {
   const { productId } = useParams()
   const navigate = useNavigate()
-  const { addLine, open: openCart } = useCart()
-  const [showAddedDialog, setShowAddedDialog] = useState(false)
+  const { addLine } = useCart()
+  const { isFavorite, toggleFavorite } = useFavorites()
 
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
@@ -234,7 +235,7 @@ export function C17ProductDetail() {
     setToppingCounts({})
     setQuantity(1)
     setNote('')
-    setShowAddedDialog(true)
+    toast.success('Đã thêm vào giỏ hàng', { duration: 3000 })
   }
 
   if (state === 'loading') return <ScreenState state="loading" loadingLabel="Đang tải món…" />
@@ -285,7 +286,20 @@ export function C17ProductDetail() {
         </div>
 
         <div className="pdp__info">
-          <h1 className="pdp__title">{product.name}</h1>
+          <div className="pdp__heading">
+            <h1 className="pdp__title">{product.name}</h1>
+            <button
+              type="button"
+              className={`product-card__fav ${isFavorite(product.id) ? 'is-on' : ''}`}
+              onClick={() => void toggleFavorite(product.id)}
+              aria-pressed={isFavorite(product.id)}
+              aria-label={
+                isFavorite(product.id) ? `Bỏ yêu thích ${product.name}` : `Yêu thích ${product.name}`
+              }
+            >
+              <Heart aria-hidden="true" fill={isFavorite(product.id) ? 'currentColor' : 'none'} />
+            </button>
+          </div>
           <p className="pdp__price">
             {formatVnd(unitPrice)}
             <span className="pdp__unit"> / {product.unit}</span>
@@ -424,16 +438,6 @@ export function C17ProductDetail() {
           Thêm — {formatVnd(unitPrice * quantity)}
         </Button>
       </div>
-
-      <CartAddConfirmation
-        open={showAddedDialog}
-        productName={product.name}
-        onClose={() => setShowAddedDialog(false)}
-        onViewCart={() => {
-          setShowAddedDialog(false)
-          openCart()
-        }}
-      />
     </div>
   )
 }

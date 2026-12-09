@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
+import { notifyError, notifySuccess } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
@@ -9,10 +10,17 @@ import {
   saveOpeningHour,
   saveSettingValue,
 } from '@/data/settings'
+import { uploadProductImage } from '@/data/storage'
+import { ImageInput } from '@/features/admin/ImageInput'
+import { OperationsPanel } from '@/features/admin/OperationsPanel'
 import type { OpeningHour, SettingField, SettingRow } from '@/data/settings'
 import type { Json } from '@/types/database'
 
 const DOW_LABELS = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
+
+function uploadPaymentQr(file: File): Promise<string> {
+  return uploadProductImage(file, 'payment-qr')
+}
 
 function toInputValue(field: SettingField, value: unknown): string {
   if (value === null || value === undefined) return ''
@@ -91,9 +99,13 @@ export function A08Settings() {
     try {
       const value = parseInput(field, drafts[field.key] ?? '')
       await saveSettingValue(field.key, value)
-      setMessage(`Đã lưu “${field.label}”.`)
+      const msg = `Đã lưu “${field.label}”.`
+      setMessage(msg)
+      notifySuccess(msg)
     } catch (err) {
-      setError(friendlyDataError(err))
+      const msg = friendlyDataError(err)
+      setError(msg)
+      notifyError(msg)
     } finally {
       setSavingKey(null)
     }
@@ -107,9 +119,13 @@ export function A08Settings() {
     setSavingKey(`hour-${hour.id}`)
     try {
       await saveOpeningHour(hour.id, `${draft.open}:00`, `${draft.close}:00`)
-      setMessage(`Đã lưu giờ ${DOW_LABELS[hour.dow] ?? hour.dow}.`)
+      const msg = `Đã lưu giờ ${DOW_LABELS[hour.dow] ?? hour.dow}.`
+      setMessage(msg)
+      notifySuccess(msg)
     } catch (err) {
-      setError(friendlyDataError(err))
+      const msg = friendlyDataError(err)
+      setError(msg)
+      notifyError(msg)
     } finally {
       setSavingKey(null)
     }
@@ -135,6 +151,8 @@ export function A08Settings() {
           errorMessage={error ?? 'Không tải được cấu hình.'}
           onRetry={() => setReloadKey((key) => key + 1)}
         >
+          <OperationsPanel onChanged={() => setReloadKey((key) => key + 1)} />
+
           <p className="admin-subheading">Giờ mở cửa</p>
           <div className="admin-list">
             {hours.map((hour) => {
@@ -234,6 +252,17 @@ export function A08Settings() {
                                 setDrafts((prev) => ({ ...prev, [field.key]: event.target.value }))
                               }
                               aria-label={field.label}
+                            />
+                          ) : field.key === 'payment_qr_image_url' ? (
+                            <ImageInput
+                              value={drafts[field.key] || null}
+                              onChange={(url) =>
+                                setDrafts((prev) => ({ ...prev, [field.key]: url ?? '' }))
+                              }
+                              upload={uploadPaymentQr}
+                              label={field.label}
+                              hint="Chọn ảnh QR MoMo (JPG, PNG, WebP) hoặc dán bằng Ctrl/Cmd+V, rồi bấm Lưu."
+                              disabled={savingKey === field.key}
                             />
                           ) : (
                             <input

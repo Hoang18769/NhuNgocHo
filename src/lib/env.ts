@@ -43,12 +43,28 @@ const supabaseUrl = required(
   'Sao chép .env.example thành .env.local rồi điền URL dự án Supabase.',
 )
 
-try {
-  const parsed = new URL(supabaseUrl)
-  if (parsed.protocol !== 'https:') {
-    throw new Error('giao thức phải là https')
+/**
+ * Kiểm URL dự án Supabase.
+ *
+ * Bắt buộc `https` với mọi máy chủ thật, nhưng Supabase chạy bằng `supabase start`
+ * chỉ có `http://127.0.0.1:54321`. Không mở ngoại lệ này thì không ai chạy được
+ * app với stack local, tức mất luôn đường kiểm thử trước khi đẩy lên dự án thật.
+ * Ngoại lệ giới hạn đúng ba tên máy local, không mở cho mạng LAN.
+ */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+
+export function isAllowedSupabaseUrl(value: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    return false
   }
-} catch {
+  if (parsed.protocol === 'https:') return true
+  return parsed.protocol === 'http:' && LOCAL_HOSTS.has(parsed.hostname)
+}
+
+if (!isAllowedSupabaseUrl(supabaseUrl)) {
   throw new Error(`VITE_SUPABASE_URL không hợp lệ: "${supabaseUrl}".`)
 }
 

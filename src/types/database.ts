@@ -1,3 +1,4 @@
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -6,7 +7,25 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: '17.1'
   }
-  "public": {
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
           Tables: {
             "admins": {
                   Row: {
@@ -24,40 +43,54 @@ export type Database = {
                   ]
                 },"categories": {
                   Row: {
-                    "id": number,"is_active": boolean,"kind": Database["public"]['Enums']["category_kind"],"name": string,"review_on_note": boolean,"sort_order": number
+                    "id": number,"is_active": boolean,"kind": Database["public"]['Enums']["category_kind"],"name": string,"sort_order": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: never,"is_active"?: boolean,"kind"?: Database["public"]['Enums']["category_kind"],"name": string,"review_on_note"?: boolean,"sort_order"?: number
+                    "id"?: never,"is_active"?: boolean,"kind"?: Database["public"]['Enums']["category_kind"],"name": string,"sort_order"?: number
                   }
                   Update: {
-                    "id"?: never,"is_active"?: boolean,"kind"?: Database["public"]['Enums']["category_kind"],"name"?: string,"review_on_note"?: boolean,"sort_order"?: number
+                    "id"?: never,"is_active"?: boolean,"kind"?: Database["public"]['Enums']["category_kind"],"name"?: string,"sort_order"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"closed_dates": {
+                  Row: {
+                    "created_at": string,"day": string,"kind": string,"label": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"day": string,"kind"?: string,"label"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"day"?: string,"kind"?: string,"label"?: string | null
                   }
                   Relationships: [
                     
                   ]
                 },"conversations": {
                   Row: {
-                    "channel": string,"created_at": string,"customer_id": number | null,"guest_token": string | null,"handled_by": string,"id": number,"last_message_at": string,"status": Database["public"]['Enums']["conv_status"]
+                    "admin_last_read_at": string | null,"channel": string,"created_at": string,"customer_id": number | null,"customer_last_read_at": string | null,"guest_token": string | null,"handled_by": string,"id": number,"last_message_at": string,"status": Database["public"]['Enums']["conv_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "channel"?: string,"created_at"?: string,"customer_id"?: number | null,"guest_token"?: string | null,"handled_by"?: string,"id"?: never,"last_message_at"?: string,"status"?: Database["public"]['Enums']["conv_status"]
+                    "admin_last_read_at"?: string | null,"channel"?: string,"created_at"?: string,"customer_id"?: number | null,"customer_last_read_at"?: string | null,"guest_token"?: string | null,"handled_by"?: string,"id"?: never,"last_message_at"?: string,"status"?: Database["public"]['Enums']["conv_status"]
                   }
                   Update: {
-                    "channel"?: string,"created_at"?: string,"customer_id"?: number | null,"guest_token"?: string | null,"handled_by"?: string,"id"?: never,"last_message_at"?: string,"status"?: Database["public"]['Enums']["conv_status"]
+                    "admin_last_read_at"?: string | null,"channel"?: string,"created_at"?: string,"customer_id"?: number | null,"customer_last_read_at"?: string | null,"guest_token"?: string | null,"handled_by"?: string,"id"?: never,"last_message_at"?: string,"status"?: Database["public"]['Enums']["conv_status"]
                   }
                   Relationships: [
                     {
       foreignKeyName: "conversations_customer_id_fkey"
       columns: ["customer_id"]
-isOneToOne: false
+isOneToOne: true
       referencedRelation: "customers"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "conversations_customer_id_fkey"
       columns: ["customer_id"]
-isOneToOne: false
+isOneToOne: true
       referencedRelation: "v_customer_summary"
       referencedColumns: ["customer_id"]
     }
@@ -164,6 +197,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "feedback_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
     }
                   ]
                 },"load_adjustments": {
@@ -205,11 +244,23 @@ isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "message_refs_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
+    },{
       foreignKeyName: "message_refs_order_item_id_fkey"
       columns: ["order_item_id"]
 isOneToOne: false
       referencedRelation: "order_items"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_refs_order_item_id_fkey"
+      columns: ["order_item_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_item_id"]
     },{
       foreignKeyName: "message_refs_product_id_fkey"
       columns: ["product_id"]
@@ -274,6 +325,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
     }
                   ]
                 },"opening_hours": {
@@ -322,6 +379,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_events_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
     }
                   ]
                 },"order_item_variants": {
@@ -348,6 +411,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "order_items"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_item_variants_order_item_id_fkey"
+      columns: ["order_item_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_item_id"]
     }
                   ]
                 },"order_items": {
@@ -369,11 +438,23 @@ isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "order_items_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
+    },{
       foreignKeyName: "order_items_parent_item_id_fkey"
       columns: ["parent_item_id"]
 isOneToOne: false
       referencedRelation: "order_items"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_items_parent_item_id_fkey"
+      columns: ["parent_item_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_item_id"]
     },{
       foreignKeyName: "order_items_product_id_fkey"
       columns: ["product_id"]
@@ -384,14 +465,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "address_id": number | null,"adjustment_amount": number,"adjustment_note": string | null,"admin_route_note": string | null,"approved_at": string | null,"attention_reason": string | null,"awaiting_customer": boolean,"bill_snapshot": Json | null,"cancel_reason": string | null,"cancel_request_late": boolean,"cancel_request_reason": string | null,"cancel_requested_at": string | null,"cancelled_at": string | null,"code": string,"completed_at": string | null,"contact_facebook": string | null,"contact_name": string | null,"contact_phone": string | null,"created_at": string,"customer_confirmed_at": string | null,"customer_id": number | null,"delivery_address": string | null,"delivery_fee": number,"delivery_fee_mode": Database["public"]['Enums']["delivery_fee_mode"] | null,"delivery_fee_note": string | null,"delivery_lat": number | null,"delivery_lng": number | null,"delivery_recipient_name": string | null,"delivery_recipient_phone": string | null,"distance_km": number | null,"estimated_ready_at": string | null,"id": number,"idempotency_key": string | null,"last_reminded_at": string | null,"messenger_handoff_at": string | null,"needs_attention": boolean,"note": string | null,"paid_at": string | null,"payment_claimed_at": string | null,"payment_method": Database["public"]['Enums']["payment_method"],"payment_status": Database["public"]['Enums']["payment_status"],"public_id": string,"ready_at": string | null,"request_expires_at": string | null,"request_reasons": (string)[],"request_reminder_count": number,"scheduled_for": string | null,"status": Database["public"]['Enums']["order_status"],"subtotal": number,"table_id": number | null,"total": number,"type": Database["public"]['Enums']["order_type"],"updated_at": string
+                    "address_id": number | null,"adjustment_amount": number,"adjustment_note": string | null,"admin_route_note": string | null,"approved_at": string | null,"attention_reason": string | null,"awaiting_customer": boolean,"bill_snapshot": Json | null,"cancel_reason": string | null,"cancel_request_late": boolean,"cancel_request_reason": string | null,"cancel_requested_at": string | null,"cancelled_at": string | null,"code": string,"completed_at": string | null,"contact_facebook": string | null,"contact_name": string | null,"contact_phone": string | null,"created_at": string,"customer_confirmed_at": string | null,"customer_id": number | null,"delivery_address": string | null,"delivery_fee": number,"delivery_fee_mode": Database["public"]['Enums']["delivery_fee_mode"] | null,"delivery_fee_note": string | null,"delivery_lat": number | null,"delivery_lng": number | null,"delivery_recipient_name": string | null,"delivery_recipient_phone": string | null,"distance_km": number | null,"estimated_ready_at": string | null,"id": number,"idempotency_key": string | null,"internal_note": string | null,"last_reminded_at": string | null,"messenger_handoff_at": string | null,"needs_attention": boolean,"note": string | null,"paid_at": string | null,"payment_claimed_at": string | null,"payment_confirmed_at": string | null,"payment_method": Database["public"]['Enums']["payment_method"],"payment_status": Database["public"]['Enums']["payment_status"],"public_id": string,"ready_at": string | null,"request_expires_at": string | null,"request_reasons": (string)[],"request_reminder_count": number,"scheduled_for": string | null,"status": Database["public"]['Enums']["order_status"],"subtotal": number,"table_id": number | null,"total": number,"type": Database["public"]['Enums']["order_type"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_id"?: number | null,"adjustment_amount"?: number,"adjustment_note"?: string | null,"admin_route_note"?: string | null,"approved_at"?: string | null,"attention_reason"?: string | null,"awaiting_customer"?: boolean,"bill_snapshot"?: Json | null,"cancel_reason"?: string | null,"cancel_request_late"?: boolean,"cancel_request_reason"?: string | null,"cancel_requested_at"?: string | null,"cancelled_at"?: string | null,"code": string,"completed_at"?: string | null,"contact_facebook"?: string | null,"contact_name"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"customer_confirmed_at"?: string | null,"customer_id"?: number | null,"delivery_address"?: string | null,"delivery_fee"?: number,"delivery_fee_mode"?: Database["public"]['Enums']["delivery_fee_mode"] | null,"delivery_fee_note"?: string | null,"delivery_lat"?: number | null,"delivery_lng"?: number | null,"delivery_recipient_name"?: string | null,"delivery_recipient_phone"?: string | null,"distance_km"?: number | null,"estimated_ready_at"?: string | null,"id"?: never,"idempotency_key"?: string | null,"last_reminded_at"?: string | null,"messenger_handoff_at"?: string | null,"needs_attention"?: boolean,"note"?: string | null,"paid_at"?: string | null,"payment_claimed_at"?: string | null,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"public_id"?: string,"ready_at"?: string | null,"request_expires_at"?: string | null,"request_reasons"?: (string)[],"request_reminder_count"?: number,"scheduled_for"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"subtotal"?: number,"table_id"?: number | null,"total"?: number,"type": Database["public"]['Enums']["order_type"],"updated_at"?: string
+                    "address_id"?: number | null,"adjustment_amount"?: number,"adjustment_note"?: string | null,"admin_route_note"?: string | null,"approved_at"?: string | null,"attention_reason"?: string | null,"awaiting_customer"?: boolean,"bill_snapshot"?: Json | null,"cancel_reason"?: string | null,"cancel_request_late"?: boolean,"cancel_request_reason"?: string | null,"cancel_requested_at"?: string | null,"cancelled_at"?: string | null,"code": string,"completed_at"?: string | null,"contact_facebook"?: string | null,"contact_name"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"customer_confirmed_at"?: string | null,"customer_id"?: number | null,"delivery_address"?: string | null,"delivery_fee"?: number,"delivery_fee_mode"?: Database["public"]['Enums']["delivery_fee_mode"] | null,"delivery_fee_note"?: string | null,"delivery_lat"?: number | null,"delivery_lng"?: number | null,"delivery_recipient_name"?: string | null,"delivery_recipient_phone"?: string | null,"distance_km"?: number | null,"estimated_ready_at"?: string | null,"id"?: never,"idempotency_key"?: string | null,"internal_note"?: string | null,"last_reminded_at"?: string | null,"messenger_handoff_at"?: string | null,"needs_attention"?: boolean,"note"?: string | null,"paid_at"?: string | null,"payment_claimed_at"?: string | null,"payment_confirmed_at"?: string | null,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"public_id"?: string,"ready_at"?: string | null,"request_expires_at"?: string | null,"request_reasons"?: (string)[],"request_reminder_count"?: number,"scheduled_for"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"subtotal"?: number,"table_id"?: number | null,"total"?: number,"type": Database["public"]['Enums']["order_type"],"updated_at"?: string
                   }
                   Update: {
-                    "address_id"?: number | null,"adjustment_amount"?: number,"adjustment_note"?: string | null,"admin_route_note"?: string | null,"approved_at"?: string | null,"attention_reason"?: string | null,"awaiting_customer"?: boolean,"bill_snapshot"?: Json | null,"cancel_reason"?: string | null,"cancel_request_late"?: boolean,"cancel_request_reason"?: string | null,"cancel_requested_at"?: string | null,"cancelled_at"?: string | null,"code"?: string,"completed_at"?: string | null,"contact_facebook"?: string | null,"contact_name"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"customer_confirmed_at"?: string | null,"customer_id"?: number | null,"delivery_address"?: string | null,"delivery_fee"?: number,"delivery_fee_mode"?: Database["public"]['Enums']["delivery_fee_mode"] | null,"delivery_fee_note"?: string | null,"delivery_lat"?: number | null,"delivery_lng"?: number | null,"delivery_recipient_name"?: string | null,"delivery_recipient_phone"?: string | null,"distance_km"?: number | null,"estimated_ready_at"?: string | null,"id"?: never,"idempotency_key"?: string | null,"last_reminded_at"?: string | null,"messenger_handoff_at"?: string | null,"needs_attention"?: boolean,"note"?: string | null,"paid_at"?: string | null,"payment_claimed_at"?: string | null,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"public_id"?: string,"ready_at"?: string | null,"request_expires_at"?: string | null,"request_reasons"?: (string)[],"request_reminder_count"?: number,"scheduled_for"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"subtotal"?: number,"table_id"?: number | null,"total"?: number,"type"?: Database["public"]['Enums']["order_type"],"updated_at"?: string
+                    "address_id"?: number | null,"adjustment_amount"?: number,"adjustment_note"?: string | null,"admin_route_note"?: string | null,"approved_at"?: string | null,"attention_reason"?: string | null,"awaiting_customer"?: boolean,"bill_snapshot"?: Json | null,"cancel_reason"?: string | null,"cancel_request_late"?: boolean,"cancel_request_reason"?: string | null,"cancel_requested_at"?: string | null,"cancelled_at"?: string | null,"code"?: string,"completed_at"?: string | null,"contact_facebook"?: string | null,"contact_name"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"customer_confirmed_at"?: string | null,"customer_id"?: number | null,"delivery_address"?: string | null,"delivery_fee"?: number,"delivery_fee_mode"?: Database["public"]['Enums']["delivery_fee_mode"] | null,"delivery_fee_note"?: string | null,"delivery_lat"?: number | null,"delivery_lng"?: number | null,"delivery_recipient_name"?: string | null,"delivery_recipient_phone"?: string | null,"distance_km"?: number | null,"estimated_ready_at"?: string | null,"id"?: never,"idempotency_key"?: string | null,"internal_note"?: string | null,"last_reminded_at"?: string | null,"messenger_handoff_at"?: string | null,"needs_attention"?: boolean,"note"?: string | null,"paid_at"?: string | null,"payment_claimed_at"?: string | null,"payment_confirmed_at"?: string | null,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"public_id"?: string,"ready_at"?: string | null,"request_expires_at"?: string | null,"request_reasons"?: (string)[],"request_reminder_count"?: number,"scheduled_for"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"subtotal"?: number,"table_id"?: number | null,"total"?: number,"type"?: Database["public"]['Enums']["order_type"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -438,6 +519,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payments_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
     }
                   ]
                 },"product_topping_suggestions": {
@@ -685,6 +772,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"v_prep_board": {
+                  Row: {
+                    "choices": string | null,"estimated_ready_at": string | null,"note": string | null,"order_code": string,"order_created_at": string,"order_id": number,"order_item_id": number,"parent_item_id": number | null,"product_name": string,"quantity": number,"selection_key": string,"toppings": Json | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "order_items_parent_item_id_fkey"
+      columns: ["parent_item_id"]
+isOneToOne: false
+      referencedRelation: "order_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_items_parent_item_id_fkey"
+      columns: ["parent_item_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_item_id"]
+    }
+                  ]
                 },"v_public_settings": {
                   Row: {
                     "key": string,"value": NonNullable<Json>
@@ -714,10 +821,24 @@ isOneToOne: false
 "admin_complete_order":
 { Args: { "p_order_id": number,"p_paid"?: boolean }; Returns: undefined
                            },
+"admin_confirm_payment":
+{ Args: { "p_order_id": number }; Returns: undefined
+                           },
+"admin_create_shop_qr":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"id": number,"token": string
+            }[]
+                           },
+"admin_mark_conversation_read":
+{ Args: { "p_conversation_id": number }; Returns: undefined
+                           },
 "admin_mark_messenger_handoff":
 { Args: { "p_order_id": number }; Returns: undefined
                            },
 "admin_mark_ready":
+{ Args: { "p_order_id": number }; Returns: undefined
+                           },
+"admin_mark_refunded":
 { Args: { "p_order_id": number }; Returns: undefined
                            },
 "admin_propose_adjustment":
@@ -726,17 +847,59 @@ isOneToOne: false
 "admin_reject_request":
 { Args: { "p_order_id": number,"p_reason": string }; Returns: undefined
                            },
+"admin_reply":
+{ Args: { "p_body": string,"p_conversation_id": number,"p_is_good_example"?: boolean,"p_order_id"?: number,"p_product_id"?: number }; Returns: number
+                           },
+"admin_resolve_cancel_request":
+{ Args: { "p_accept": boolean,"p_note"?: string,"p_order_id": number }; Returns: undefined
+                           },
+"admin_set_accepting_orders":
+{ Args: { "p_accepting": boolean,"p_until"?: string }; Returns: undefined
+                           },
+"admin_set_customer_status":
+{ Args: { "p_customer_id": number,"p_note"?: string,"p_status": Database["public"]['Enums']["account_status"] }; Returns: undefined
+                           },
+"admin_set_item_made":
+{ Args: { "p_item_id": number,"p_made"?: boolean }; Returns: undefined
+                           },
 "calc_distance_km":
 { Args: { "lat1": number,"lat2": number,"lng1": number,"lng2": number }; Returns: number
                            },
 "current_customer_id":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"customer_claim_payment":
+{ Args: { "p_order_id": number }; Returns: undefined
+                           },
+"customer_request_cancel":
+{ Args: { "p_order_id": number,"p_reason": string }; Returns: undefined
+                           },
+"customer_respond_proposal":
+{ Args: { "p_accept": boolean,"p_note"?: string,"p_order_id": number }; Returns: undefined
+                           },
+"get_order_by_public_id":
+{ Args: { "p_public_id": string }; Returns: Json
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "is_open_at":
 { Args: { "ts": string }; Returns: boolean
+                           },
+"job_expire_requests":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"job_keepalive":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"job_purge_guest_chat":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"job_reopen_after_pause":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"job_reset_sold_out":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "next_order_code":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -752,12 +915,20 @@ isOneToOne: false
 "reset_sold_out":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"shop_qr_is_active":
+{ Args: { "p_token": string }; Returns: boolean
+                           },
 "slot_load":
 { Args: { "p_from": string,"p_to": string }; Returns: number
+                           },
+"validate_cart":
+{ Args: { "p_items": Json }; Returns: {
+              "available": boolean,"changed": boolean,"line_index": number,"price": number
+            }[]
                            }
           }
           Enums: {
-            "account_status": "unverified"|"verified"|"disputed","category_kind": "normal"|"topping","conv_status": "open"|"needs_human"|"resolved","delivery_fee_mode": "free"|"charged"|"admin_quoted"|"third_party","order_status": "request"|"new"|"completed"|"cancelled","order_type": "dine_in"|"pickup_now"|"pickup_scheduled"|"delivery","payment_method": "cash"|"momo","payment_status": "unpaid"|"paid"|"refunded","sender_type": "customer"|"staff"|"bot"|"system"
+            "account_status": "unverified"|"verified"|"disputed","category_kind": "normal"|"topping","conv_status": "open"|"needs_human"|"resolved","delivery_fee_mode": "free"|"charged"|"admin_quoted"|"third_party","order_status": "request"|"new"|"completed"|"cancelled","order_type": "dine_in"|"pickup_now"|"pickup_scheduled"|"delivery","payment_method": "cash"|"momo","payment_status": "unpaid"|"claimed"|"paid"|"refunded","sender_type": "customer"|"staff"|"bot"|"system"
           }
           CompositeTypes: {
             "place_order_result": {
@@ -873,9 +1044,13 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "public": {
+  "graphql_public": {
           Enums: {
-            "account_status": ["unverified", "verified", "disputed"],"category_kind": ["normal", "topping"],"conv_status": ["open", "needs_human", "resolved"],"delivery_fee_mode": ["free", "charged", "admin_quoted", "third_party"],"order_status": ["request", "new", "completed", "cancelled"],"order_type": ["dine_in", "pickup_now", "pickup_scheduled", "delivery"],"payment_method": ["cash", "momo"],"payment_status": ["unpaid", "paid", "refunded"],"sender_type": ["customer", "staff", "bot", "system"]
+            
+          }
+        },"public": {
+          Enums: {
+            "account_status": ["unverified", "verified", "disputed"],"category_kind": ["normal", "topping"],"conv_status": ["open", "needs_human", "resolved"],"delivery_fee_mode": ["free", "charged", "admin_quoted", "third_party"],"order_status": ["request", "new", "completed", "cancelled"],"order_type": ["dine_in", "pickup_now", "pickup_scheduled", "delivery"],"payment_method": ["cash", "momo"],"payment_status": ["unpaid", "claimed", "paid", "refunded"],"sender_type": ["customer", "staff", "bot", "system"]
           }
         }
 } as const

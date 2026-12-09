@@ -128,6 +128,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         toppings: line.choices
           .filter((c) => c.kind === 'topping')
           .map((c) => ({ product_id: c.id, qty: c.quantity ?? 1 })),
+        // Giá khách đang thấy cho dòng này; server lệch thì bật cờ "changed" (BR-06).
+        expected_price: lineUnitPrice(line),
       }))
       const result = await validateCartLines(items)
       if (result === null) {

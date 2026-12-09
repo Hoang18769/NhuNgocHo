@@ -14,6 +14,7 @@ export type RpcErrorCode =
   | 'PRICE_CHANGED'
   | 'NOT_FOUND'
   | 'EXPIRED'
+  | 'ALREADY_RESPONDED'
 
 /**
  * Câu tiếng Việt cho từng mã lỗi RPC (mục 3: "Lỗi trả mã ổn định (chữ in hoa)
@@ -23,7 +24,7 @@ const MESSAGES: Record<RpcErrorCode, string> = {
   SHOP_CLOSED: 'Quán đang đóng cửa. Vui lòng quay lại trong giờ mở cửa.',
   PAUSED: 'Quán đang tạm ngưng nhận đơn. Bạn thử lại sau ít phút nhé.',
   SLOT_FULL: 'Khung giờ này đã nhận đủ đơn. Bạn chọn khung giờ khác nhé.',
-  SLOT_INVALID: 'Khung giờ không hợp lệ hoặc đã qua. Bạn chọn lại giúp quán nhé.',
+  SLOT_INVALID: 'Khung giờ không hợp lệ, đã qua, hoặc quán đóng cửa lúc đó. Bạn chọn lại giúp quán nhé.',
   OUT_OF_RANGE: 'Địa chỉ nằm ngoài phạm vi giao hàng của quán.',
   LOGIN_REQUIRED: 'Vui lòng đăng nhập để tiếp tục.',
   ITEM_UNAVAILABLE: 'Có món vừa hết. Bạn kiểm tra lại giỏ hàng nhé.',
@@ -31,6 +32,7 @@ const MESSAGES: Record<RpcErrorCode, string> = {
   PRICE_CHANGED: 'Giá món vừa được cập nhật. Bạn xem lại giá mới trước khi đặt nhé.',
   NOT_FOUND: 'Không tìm thấy đơn hàng.',
   EXPIRED: 'Đã hết hạn xác nhận cho đơn này.',
+  ALREADY_RESPONDED: 'Bạn đã trả lời đề xuất này rồi.',
 }
 
 const DEFAULT_MESSAGE = 'Có lỗi xảy ra. Bạn thử lại giúp quán nhé.'

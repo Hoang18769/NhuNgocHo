@@ -1,12 +1,35 @@
 import { useState, type FormEvent } from 'react'
 import { Eye, EyeOff, LockKeyhole, Phone, UserRound } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
-import { CustomerPage, PrototypeNotice } from './CustomerScreenUI'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { registerCustomer, signInCustomer } from '@/data/customerAuth'
+import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
+import { CustomerPage } from './CustomerScreenUI'
 
 type Mode = 'login' | 'register'
 
+/** Thông báo thân thiện cho các mã lỗi của luồng tài khoản. */
+const MESSAGES: Record<string, string> = {
+  PHONE_INVALID: 'Số điện thoại cần 10 chữ số và bắt đầu bằng 0.',
+  PIN_INVALID: 'Mã PIN cần đúng 6 chữ số.',
+  PIN_UNCHANGED: 'Mã PIN mới trùng mã PIN cũ.',
+  CURRENT_PIN_REQUIRED: 'Vui lòng nhập mã PIN hiện tại.',
+  SERVER_ERROR: 'Máy chủ gặp sự cố. Bạn thử lại giúp quán nhé.',
+  SERVER_MISCONFIGURED: 'Máy chủ chưa cấu hình xong. Bạn báo quán giúp nhé.',
+  NAME_REQUIRED: 'Vui lòng nhập tên của bạn.',
+  PHONE_TAKEN: 'Số điện thoại này đã có tài khoản. Hãy đăng nhập, hoặc liên hệ quán nếu bạn quên PIN.',
+  LOGIN_FAILED: 'Số điện thoại hoặc mã PIN chưa đúng.',
+  REGISTER_FAILED: 'Chưa tạo được tài khoản. Bạn thử lại giúp quán nhé.',
+}
+
+function messageFor(err: unknown): string {
+  const raw = err instanceof Error ? err.message : ''
+  return MESSAGES[raw] ?? friendlyDataError(err)
+}
+
 export function C08Login() {
   const location = useLocation()
+  const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('login')
   const [showPin, setShowPin] = useState(false)
   const [name, setName] = useState('')
@@ -15,33 +38,51 @@ export function C08Login() {
   const [confirmPin, setConfirmPin] = useState('')
   const [message, setMessage] = useState('')
   const [attempted, setAttempted] = useState(false)
+  const [busy, setBusy] = useState(false)
   const returnTo = new URLSearchParams(location.search).get('returnTo')
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setAttempted(true)
+    setMessage('')
+
     if (!/^0\d{9}$/.test(phone.replace(/[\s.-]/g, ''))) {
-      setMessage('Nhập số điện thoại gồm 10 chữ số, bắt đầu bằng 0.')
+      setMessage(MESSAGES.PHONE_INVALID ?? 'Số điện thoại chưa đúng.')
       return
     }
     if (!/^\d{6}$/.test(pin)) {
-      setMessage('Mã PIN cần có đúng 6 chữ số.')
+      setMessage(MESSAGES.PIN_INVALID ?? 'Mã PIN chưa đúng.')
       return
     }
     if (mode === 'register' && !name.trim()) {
-      setMessage('Vui lòng nhập tên của bạn.')
+      setMessage(MESSAGES.NAME_REQUIRED ?? 'Vui lòng nhập tên của bạn.')
       return
     }
     if (mode === 'register' && pin !== confirmPin) {
       setMessage('Hai mã PIN chưa trùng khớp.')
       return
     }
-    setMessage('Thông tin đã được kiểm tra trên giao diện. Đăng nhập/đăng ký chưa được gửi vì chưa kết nối dịch vụ tài khoản.')
+
+    setBusy(true)
+    try {
+      if (mode === 'register') {
+        await registerCustomer(name.trim(), phone, pin)
+      } else {
+        await signInCustomer(phone, pin)
+      }
+      // Quay lại đúng chỗ khách đang dở; `returnTo` do C-05 gắn vào.
+      navigate(returnTo && returnTo.startsWith('/') ? returnTo : '/account', { replace: true })
+    } catch (err) {
+      const msg = messageFor(err)
+      setMessage(msg)
+      notifyError(msg)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
     <CustomerPage title="Chào mừng bạn" description="Đăng nhập để theo dõi đơn hàng và lưu lại những món yêu thích.">
-      <PrototypeNotice>Dữ liệu chỉ tồn tại trong phiên xem trước này. Chưa có tài khoản nào được tạo hoặc xác thực.</PrototypeNotice>
       <div className="customer-auth-layout">
         <section className="customer-auth-card" aria-labelledby="auth-form-title">
           <div className="customer-auth-card__intro">
@@ -80,7 +121,7 @@ export function C08Login() {
               </label>
             ) : null}
             {message ? <p className="customer-form-message" role="status">{message}</p> : null}
-            <button type="submit" className="button button--primary button--block">{mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
+            <button type="submit" className="button button--primary button--block" disabled={busy}>{busy ? 'Đang xử lý…' : mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
           </form>
           {returnTo ? <p className="customer-auth-return">Sau khi đăng nhập, bạn sẽ quay lại trang vừa chọn.</p> : null}
           <p className="customer-auth-footnote">Tiếp tục đồng nghĩa với việc bạn đồng ý với điều khoản sử dụng của Như Ngọc Hồ.</p>

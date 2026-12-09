@@ -1,8 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, CreditCard, MapPin, Smartphone, Store, Wallet } from 'lucide-react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowLeft, ClipboardList, CreditCard, MapPin, Smartphone, Store, Wallet, X } from 'lucide-react'
 import { useCart } from '@/features/cart'
 import { lineUnitPrice } from '@/features/cartModel'
+import { newIdempotencyKey, placeOrder } from '@/data/checkout'
+import { getRpcErrorCode, friendlyErrorMessage } from '@/lib/errors'
 import { formatVnd } from '@/lib/money'
 
 type OrderType = 'pickup_now' | 'pickup_scheduled' | 'delivery'
@@ -38,6 +40,7 @@ export function C05Checkout() {
     setOrderType: setCartOrderType,
     setOrderNote: setCartOrderNote,
     checks,
+    clear,
   } = useCart()
   const hasUnavailable = lines.some((line) => checks[line.key]?.available === false)
   const hasUnconfirmedPrice = lines.some((line) => checks[line.key]?.changed === true)
@@ -45,31 +48,98 @@ export function C05Checkout() {
   const [paymentMethod, setPaymentMethod] = useState<'counter' | 'cash' | 'momo'>(cartOrderType === 'pickup_now' ? 'counter' : 'cash')
   const [fields, setFields] = useState(() => ({ ...INITIAL_FIELDS, orderNote: cartOrderNote }))
   const [attempted, setAttempted] = useState(false)
-  const [submitBlocked, setSubmitBlocked] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const navigate = useNavigate()
+  // Giữ cùng khoá qua các lần bấm để server chặn tạo trùng (FR-10).
+  const idempotencyRef = useRef<string | null>(null)
   const needsContact = orderType !== 'pickup_now'
   const isRequest = orderType !== 'pickup_now' || Boolean(fields.orderNote.trim()) || lines.some((item) => Boolean(item.note.trim()))
   const updateField = (key: keyof CheckoutFields, value: string) => {
     setFields((current) => ({ ...current, [key]: value }))
     if (key === 'orderNote') setCartOrderNote(value)
-    setSubmitBlocked(false)
   }
   const updateOrderType = (value: OrderType) => {
     setOrderType(value)
     setCartOrderType(value)
     setPaymentMethod(value === 'pickup_now' ? 'counter' : 'cash')
-    setSubmitBlocked(false)
+    if (value === 'pickup_scheduled') {
+      // Mặc định thời gian lấy = hiện tại + 60 phút, làm tròn lên 5 phút.
+      const base = new Date(Date.now() + 60 * 60 * 1000)
+      base.setMinutes(Math.ceil(base.getMinutes() / 5) * 5, 0, 0)
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const local = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}T${pad(base.getHours())}:${pad(base.getMinutes())}`
+      setFields((current) => ({ ...current, scheduledFor: local }))
+    }
   }
-  const submitCheckout = (event: FormEvent<HTMLFormElement>) => {
+  const submitCheckout = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setAttempted(true)
-    if (!hasErrors) setSubmitBlocked(true)
+    setSubmitError(null)
+    if (hasErrors) return
+
+    setSubmitting(true)
+    // Một khoá cho tất cả lần bấm trong cùng lần mua; bấm lặp không tạo đơn thứ hai.
+    idempotencyRef.current ??= newIdempotencyKey()
+
+    try {
+      // "Tại quầy" là tiền mặt; schema chỉ có cash | momo (BR-36).
+      const payment = paymentMethod === 'momo' ? 'momo' : 'cash'
+
+      const placed = await placeOrder({
+        type: orderType,
+        lines,
+        note: fields.orderNote,
+        scheduledFor: orderType === 'pickup_scheduled' ? fields.scheduledFor : null,
+        paymentMethod: payment,
+        contactName: needsContact ? fields.recipient : null,
+        contactPhone: needsContact ? fields.phone : null,
+        delivery:
+          orderType === 'delivery'
+            ? {
+                address: fields.address,
+                recipientName: fields.recipient,
+                recipientPhone: fields.phone,
+              }
+            : null,
+        expectedTotal: totalAmount,
+        idempotencyKey: idempotencyRef.current,
+      })
+
+      clear()
+      // `/o/:publicId` là route công khai cho khách theo dõi đơn (không lộ id số).
+      navigate(`/o/${placed.publicId}`, { replace: true })
+    } catch (err) {
+     // Mất phiên: chuyển sang đăng nhập thay vì chỉ hiện thông báo nhỏ.
+     if (/JWT|token|Unauthorized|401|LOGIN_REQUIRED/i.test(err instanceof Error ? err.message : String(err))) {
+       navigate('/login', { replace: true })
+       return
+     }
+     // BR-06: giá đổi thì quay lại giỏ để khách xác nhận lại.
+     if (getRpcErrorCode(err) === 'PRICE_CHANGED') {
+        setSubmitError('Giá món vừa thay đổi. Bạn quay lại giỏ để xem giá mới rồi đặt lại.')
+      } else if (getRpcErrorCode(err) === 'ITEM_UNAVAILABLE') {
+        setSubmitError('Có món vừa hết. Bạn quay lại giỏ để bỏ món đó.')
+      } else {
+        setSubmitError(friendlyErrorMessage(err))
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const errors = useMemo(() => ({
     recipient: needsContact && !fields.recipient.trim(),
     phone: needsContact && !isValidPhone(fields.phone),
     address: orderType === 'delivery' && !fields.address.trim(),
-    scheduledFor: orderType === 'pickup_scheduled' && !fields.scheduledFor,
+    scheduledFor:
+      orderType === 'pickup_scheduled' &&
+      (() => {
+        const raw = fields.scheduledFor?.trim() ?? ''
+        const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? `${raw}:00` : raw
+        const time = new Date(normalized).getTime()
+        return !raw || Number.isNaN(time) || time <= Date.now()
+      })(),
   }), [fields, needsContact, orderType])
   const hasErrors = Object.values(errors).some(Boolean)
 
@@ -121,12 +191,12 @@ export function C05Checkout() {
                 {orderType === 'pickup_now' ? (
                   <>
                     <label className="checkout-payment-option">
-                      <input type="radio" name="paymentMethod" value="counter" checked={paymentMethod === 'counter'} onChange={() => { setPaymentMethod('counter'); setSubmitBlocked(false) }} />
+                      <input type="radio" name="paymentMethod" value="counter" checked={paymentMethod === 'counter'} onChange={() => { setPaymentMethod('counter'); }} />
                       <Wallet aria-hidden="true" />
                       <span><strong>Tại quầy</strong><small>Thanh toán khi đến lấy món</small></span>
                     </label>
                     <label className="checkout-payment-option">
-                      <input type="radio" name="paymentMethod" value="momo" checked={paymentMethod === 'momo'} onChange={() => { setPaymentMethod('momo'); setSubmitBlocked(false) }} />
+                      <input type="radio" name="paymentMethod" value="momo" checked={paymentMethod === 'momo'} onChange={() => { setPaymentMethod('momo'); }} />
                       <Smartphone aria-hidden="true" />
                       <span><strong>MoMo</strong><small>Quán xác nhận thanh toán thủ công</small></span>
                     </label>
@@ -134,12 +204,12 @@ export function C05Checkout() {
                 ) : (
                   <>
                     <label className="checkout-payment-option">
-                      <input type="radio" name="paymentMethod" value="cash" checked={paymentMethod === 'cash'} onChange={() => { setPaymentMethod('cash'); setSubmitBlocked(false) }} />
+                      <input type="radio" name="paymentMethod" value="cash" checked={paymentMethod === 'cash'} onChange={() => { setPaymentMethod('cash'); }} />
                       <CreditCard aria-hidden="true" />
                       <span><strong>{orderType === 'delivery' ? 'Tiền mặt khi nhận hàng' : 'Tiền mặt khi lấy'}</strong><small>Thanh toán trực tiếp</small></span>
                     </label>
                     <label className="checkout-payment-option">
-                      <input type="radio" name="paymentMethod" value="momo" checked={paymentMethod === 'momo'} onChange={() => { setPaymentMethod('momo'); setSubmitBlocked(false) }} />
+                      <input type="radio" name="paymentMethod" value="momo" checked={paymentMethod === 'momo'} onChange={() => { setPaymentMethod('momo'); }} />
                       <Smartphone aria-hidden="true" />
                       <span><strong>MoMo</strong><small>QR chỉ hiện sau khi quán chấp nhận</small></span>
                     </label>
@@ -148,9 +218,8 @@ export function C05Checkout() {
               </div>
               {paymentMethod === 'momo' && (
                 <p className="checkout-inline-note" role="status">
-                  {orderType === 'pickup_now' && !isRequest
-                    ? 'Mã QR MoMo chỉ được hiển thị sau khi đơn được tạo. Quán sẽ xác nhận thanh toán thủ công.'
-                    : 'Đơn đang chờ quán chấp nhận; hiện chưa có mã QR thanh toán.'}
+                  Mã QR và lời nhắn chuyển khoản sẽ hiện ở trang theo dõi đơn ngay sau khi đặt.
+                  Quán xác nhận thanh toán thủ công.
                 </p>
               )}
             </fieldset>
@@ -216,11 +285,11 @@ export function C05Checkout() {
                 <span>{isRequest ? 'Đơn cần quán duyệt trước khi chuẩn bị.' : 'Đơn sẽ được đặt trực tiếp sau khi máy chủ xác nhận.'}</span>
               </div>
               {attempted && hasErrors && <p className="checkout-submit-error" role="alert">Vui lòng kiểm tra các trường bắt buộc ở trên.</p>}
-              {submitBlocked && !hasErrors && <p className="checkout-submit-error" role="alert">Chưa gửi được đơn: chức năng tạo đơn chưa được kết nối. Thông tin của bạn vẫn ở trên trang.</p>}
-              <button type="submit" className="button button--primary button--block" disabled={hasUnavailable || hasUnconfirmedPrice} aria-describedby="checkout-backend-note">
-                {isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}
+              {submitError && <p className="checkout-submit-error" role="alert">{submitError}</p>}
+              <button type="submit" className="button button--primary button--block" disabled={hasUnavailable || hasUnconfirmedPrice || submitting} aria-describedby="checkout-backend-note">
+                {submitting ? 'Đang gửi đơn…' : isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}
               </button>
-              <p id="checkout-backend-note" className="checkout-backend-note" role="note">Chế độ frontend: chưa kết nối chức năng tạo đơn, kiểm tra giá/tồn món, khung giờ, khoảng cách giao hoặc thông tin tài khoản. Không có đơn nào được tạo; dữ liệu nhập không bị gửi đi.</p>
+              <p id="checkout-backend-note" className="checkout-backend-note" role="note">Giá và tổng tiền do máy chủ tính lại khi nhận đơn. Đơn hẹn giờ và đơn giao đi luôn cần quán duyệt trước.</p>
             </div>
           </div>
 
@@ -245,6 +314,25 @@ export function C05Checkout() {
           </aside>
         </form>
       )}
+
+      {submitError ? (
+        <div className="admin-dialog-overlay" role="presentation" onClick={() => setSubmitError(null)}>
+          <div className="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="checkout-error-title" onClick={(event) => event.stopPropagation()}>
+            <div className="admin-dialog__head">
+              <h2 id="checkout-error-title" className="admin-dialog__title">Không đặt được đơn</h2>
+              <button type="button" className="icon-button" aria-label="Đóng" onClick={() => setSubmitError(null)}>
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <p className="admin-dialog__desc">{submitError}</p>
+            <div className="admin-dialog__actions">
+              <button type="button" className="button button--primary" onClick={() => setSubmitError(null)}>
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

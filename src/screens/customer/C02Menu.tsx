@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutGrid, List, Search, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { fetchMenuData } from '@/data/menu'
 import type {
   Category,
@@ -14,12 +15,10 @@ import { MenuItemSheet } from '@/features/MenuItemSheet'
 import { ProductCard } from '@/features/ProductCard'
 import { useCart } from '@/features/cart'
 import { useFavorites } from '@/features/favorites'
-import { CartAddConfirmation } from '@/features/CartAddConfirmation'
 
 export function C02Menu() {
-  const { addLine, open: openCart } = useCart()
+  const { addLine } = useCart()
   const { isFavorite, toggleFavorite } = useFavorites()
-  const [addedProductName, setAddedProductName] = useState('')
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
@@ -363,6 +362,14 @@ export function C02Menu() {
 
   const closeSheet = useCallback(() => setSheetProduct(null), [])
 
+  /** Trả lựa chọn của sheet về mặc định sau khi thêm, để lần mở sau không dính lựa chọn cũ. */
+  const resetSheet = useCallback(() => {
+    setSheetChoiceIds([])
+    setSheetToppingCounts({})
+    setSheetQty(1)
+    setSheetNote('')
+  }, [])
+
   /** Tăng/giảm số lượng một topping. Về 0 thì bỏ khỏi map (chưa chọn). */
   const changeToppingCount = useCallback((toppingId: number, delta: number) => {
     setSheetToppingCounts((prev) => {
@@ -642,20 +649,14 @@ export function C02Menu() {
                 sheetQty,
                 sheetNote,
               )
-              if (added) setAddedProductName(sheetProduct.name)
+              if (added) {
+                toast.success('Đã thêm vào giỏ hàng', { duration: 3000 })
+                resetSheet()
+              }
               closeSheet()
             }}
           />
         )}
-        <CartAddConfirmation
-          open={Boolean(addedProductName)}
-          productName={addedProductName}
-          onClose={() => setAddedProductName('')}
-          onViewCart={() => {
-            setAddedProductName('')
-            openCart()
-          }}
-        />
       </>
     </ScreenState>
   )

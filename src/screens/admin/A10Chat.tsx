@@ -3,6 +3,7 @@ import { friendlyDataError } from '@/lib/errors'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { supabase } from '@/lib/supabase'
+import { adminMarkConversationRead, adminReply } from '@/data/orders'
 import { formatDateTime } from '@/lib/datetime'
 import type { Database } from '@/types/database'
 
@@ -76,6 +77,10 @@ export function A10Chat() {
           setMessageError(friendlyDataError(err))
         }
       })
+    // BR-55: mở hội thoại là đã đọc. Không bắt người dùng bấm thêm một nút.
+    void adminMarkConversationRead(activeId).catch(() => {
+      // Đánh dấu đọc lỗi không được chặn việc xem tin.
+    })
     return () => {
       cancelled = true
     }
@@ -86,20 +91,10 @@ export function A10Chat() {
     setMessageError(null)
     setSending(true)
     try {
-      // R-23 admin_reply chưa có trong DB (workbook mục 5, việc 8).
-      // Trong lúc chờ, ghi thẳng bảng messages qua RLS admin_all.
-      const { error: insertError } = await supabase.from('messages').insert({
-        conversation_id: activeId,
-        sender: 'staff',
-        body: body.trim(),
-        is_good_example: isGoodExample,
-      })
-      if (insertError) throw new Error(insertError.message)
-      const { error: touchError } = await supabase
-        .from('conversations')
-        .update({ last_message_at: new Date().toISOString() })
-        .eq('id', activeId)
-      if (touchError) throw new Error(touchError.message)
+      // FR-33/BR-55: đi qua `admin_reply`, không ghi thẳng bảng `messages`.
+      // RPC này kiểm quyền admin, cập nhật `last_message_at` của hội thoại và giữ
+      // một transaction, nên danh sách hội thoại không lệch thời gian.
+      await adminReply(activeId, body.trim(), { isGoodExample })
       setBody('')
       setIsGoodExample(false)
       setReloadKey((key) => key + 1)

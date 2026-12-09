@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
 import { Link, useParams } from 'react-router-dom'
 import { ScreenState } from '@/components/ScreenState'
@@ -11,16 +11,29 @@ import {
   adminApproveRequest,
   adminCancelOrder,
   adminCompleteOrder,
+  adminConfirmPayment,
   adminMarkMessengerHandoff,
   adminMarkReady,
+  adminMarkRefunded,
   adminProposeAdjustment,
   adminRejectRequest,
+  adminResolveCancelRequest,
   fetchOrder,
   fetchOrderEvents,
 } from '@/data/orders'
 import type { OrderEvent, OrderWithItems } from '@/data/orders'
 import { formatDateTime, formatTime } from '@/lib/datetime'
 import { formatVnd, parseVndInput } from '@/lib/money'
+import { notifyError, notifySuccess } from '@/lib/notify'
+import { variantSummary } from '@/features/admin/OrderItemLines'
+
+/** Nhãn 4 trạng thái thanh toán theo BR-39. */
+const PAYMENT_LABELS: Record<string, string> = {
+  unpaid: 'Chưa thu',
+  claimed: 'Khách báo đã chuyển',
+  paid: 'Đã thu',
+  refunded: 'Đã hoàn',
+}
 
 /** A-03 — Chi tiết đơn (/admin/orders/:id), có khối A-04 duyệt request. */
 export function A03OrderDetail() {
@@ -70,9 +83,12 @@ export function A03OrderDetail() {
     try {
       await action()
       setMessage(successMessage)
+      notifySuccess(successMessage)
       setReloadKey((key) => key + 1)
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      const msg = friendlyDataError(err)
+      setActionError(msg)
+      notifyError(msg)
     } finally {
       setBusy(false)
     }
@@ -144,8 +160,39 @@ export function A03OrderDetail() {
                   <p className="admin-subheading">Thanh toán</p>
                   <p className="admin-field__hint">
                     {order.payment_method === 'momo' ? 'MoMo' : 'Tiền mặt'} ·{' '}
-                    {order.payment_status === 'paid' ? 'Đã thu' : 'Chưa thu'}
+                    {PAYMENT_LABELS[order.payment_status] ?? order.payment_status}
+                    {order.payment_claimed_at
+                      ? ` · khách báo lúc ${formatTime(order.payment_claimed_at)}`
+                      : ''}
+                    {order.payment_confirmed_at
+                      ? ` · xác nhận lúc ${formatTime(order.payment_confirmed_at)}`
+                      : ''}
                   </p>
+                  {order.payment_status !== 'paid' && order.payment_status !== 'refunded' ? (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(() => adminConfirmPayment(order.id), 'Đã xác nhận nhận tiền.')
+                      }
+                    >
+                      Xác nhận đã nhận tiền
+                    </button>
+                  ) : null}
+                  {order.payment_status === 'paid' ? (
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm('Đánh dấu đơn này đã hoàn tiền?')) return
+                        void run(() => adminMarkRefunded(order.id), 'Đã đánh dấu hoàn tiền.')
+                      }}
+                    >
+                      Đánh dấu đã hoàn tiền
+                    </button>
+                  ) : null}
                 </div>
                 {order.type === 'delivery' ? (
                   <div>
@@ -168,6 +215,7 @@ export function A03OrderDetail() {
                     <tr>
                       <th>Số lượng</th>
                       <th>Món</th>
+                      <th>Lựa chọn</th>
                       <th>Đơn giá</th>
                       <th>Thành tiền</th>
                       <th>Ghi chú</th>
@@ -175,13 +223,26 @@ export function A03OrderDetail() {
                   </thead>
                   <tbody>
                     {order.items.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.quantity}</td>
-                        <td>{item.product_name}</td>
-                        <td>{formatVnd(item.unit_price)}</td>
-                        <td>{formatVnd(item.line_total)}</td>
-                        <td>{item.note ?? '—'}</td>
-                      </tr>
+                      <Fragment key={item.id}>
+                        <tr className="admin-order-item">
+                          <td className="admin-order-item__qty">{item.quantity}</td>
+                          <td className="admin-order-item__name">{item.product_name}</td>
+                          <td>{variantSummary(item) || '—'}</td>
+                          <td>{formatVnd(item.unit_price)}</td>
+                          <td className="admin-order-item__total">{formatVnd(item.line_total)}</td>
+                          <td>{item.note ?? '—'}</td>
+                        </tr>
+                        {item.toppings.map((topping) => (
+                          <tr key={topping.id} className="admin-field__hint">
+                            <td>{topping.quantity}</td>
+                            <td>↳ {topping.product_name}</td>
+                            <td>topping</td>
+                            <td>{formatVnd(topping.unit_price)}</td>
+                            <td>{formatVnd(topping.line_total)}</td>
+                            <td>{topping.note ?? '—'}</td>
+                          </tr>
+                        ))}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -195,11 +256,42 @@ export function A03OrderDetail() {
               </div>
 
               {order.cancel_requested_at ? (
-                <p className="admin-error">
-                  Khách xin huỷ lúc {formatDateTime(order.cancel_requested_at)}
-                  {order.cancel_request_late ? ' (MUỘN)' : ''}
-                  {order.cancel_request_reason ? ` — ${order.cancel_request_reason}` : ''}
-                </p>
+                <div className="admin-panel">
+                  <p className="admin-error">
+                    Khách xin huỷ lúc {formatDateTime(order.cancel_requested_at)}
+                    {order.cancel_request_late ? ' (MUỘN)' : ''}
+                    {order.cancel_request_reason ? ` — ${order.cancel_request_reason}` : ''}
+                  </p>
+                  <div className="admin-actions">
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm('Chấp nhận huỷ đơn này?')) return
+                        void run(
+                          () => adminResolveCancelRequest(order.id, true),
+                          'Đã chấp nhận huỷ đơn.',
+                        )
+                      }}
+                    >
+                      Chấp nhận huỷ
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          () => adminResolveCancelRequest(order.id, false),
+                          'Đã từ chối yêu cầu huỷ.',
+                        )
+                      }
+                    >
+                      Từ chối huỷ
+                    </button>
+                  </div>
+                </div>
               ) : null}
 
               {order.note ? <p className="admin-field__hint">Ghi chú khách: {order.note}</p> : null}

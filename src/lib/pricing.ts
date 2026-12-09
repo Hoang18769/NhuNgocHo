@@ -66,6 +66,25 @@ export function calculateUnitPrice(
 }
 
 /**
+ * Giá cuối của một lựa chọn = giá gốc + phụ thu (BR-01).
+ * Dùng cho bảng giá cuối ở form món để đối chiếu menu giấy (FR-37).
+ */
+export function choiceFinalPrice(basePrice: number, priceDelta: number): number {
+  return Math.max(0, basePrice + (priceDelta || 0))
+}
+
+/**
+ * Đổi "giá cuối" quán nhập thành phụ thu để lưu (FR-37 "cho nhập theo giá cuối").
+ * Schema ràng buộc `price_delta >= 0`, nên giá cuối thấp hơn giá gốc là không hợp lệ.
+ */
+export function deltaFromFinalPrice(basePrice: number, finalPrice: number): number | null {
+  if (!Number.isInteger(finalPrice) || finalPrice < 0) return null
+  const delta = finalPrice - basePrice
+  if (delta < 0) return null
+  return delta
+}
+
+/**
  * Giá dòng = giá một đơn vị × số lượng.
  * (Đặc tả mục 2.1)
  */

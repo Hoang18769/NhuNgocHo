@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { deleteTemplate, fetchAdminMenu } from '@/data/menuAdmin'
@@ -84,7 +85,7 @@ export function A07Templates() {
       await deleteTemplate(template.id)
       setReloadKey((key) => key + 1)
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }
   }
 

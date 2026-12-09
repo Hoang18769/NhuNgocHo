@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
 import { useDebounced } from '@/lib/useDebounced'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
   duplicateProduct,
+  fetchAdminMenu,
   fetchCategories,
   fetchProducts,
   fetchSalesCounts,
   setProductAvailability,
 } from '@/data/menuAdmin'
 import type {
+  AdminMenuData,
   Category,
   Product,
   ProductSortKey,
+  TemplateOption,
   VariantChoice,
   VariantGroup,
 } from '@/data/menuAdmin'
-import { supabase } from '@/lib/supabase'
 import { ProductForm } from '@/features/admin/ProductForm'
 import { formatVnd } from '@/lib/money'
 
@@ -42,6 +45,7 @@ export function A06Products() {
   const [groups, setGroups] = useState<VariantGroup[]>([])
   const [choices, setChoices] = useState<VariantChoice[]>([])
   const [sales, setSales] = useState<Map<number, number>>(new Map())
+  const [templates, setTemplates] = useState<TemplateOption[]>([])
   const [toppingSuggestions, setToppingSuggestions] = useState<{ product_id: number; topping_id: number }[]>([])
 
   const [searchInput, setSearchInput] = useState('')
@@ -63,14 +67,15 @@ export function A06Products() {
   // Danh mục, lựa chọn, topping, lượt bán: tải một lần.
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchCategories(), fetchSalesCounts(), loadVariantData()])
-      .then(([categoryRows, salesMap, variant]) => {
+    Promise.all([fetchCategories(), fetchSalesCounts(), fetchAdminMenu()])
+      .then(([categoryRows, salesMap, menu]) => {
         if (cancelled) return
         setCategories(categoryRows)
         setSales(salesMap)
-        setGroups(variant.groups)
-        setChoices(variant.choices)
-        setToppingSuggestions(variant.toppingSuggestions)
+        setGroups(menu.variantGroups)
+        setChoices(menu.variantChoices)
+        setToppingSuggestions(menu.toppingSuggestions)
+        setTemplates(buildTemplates(menu))
       })
       .catch((err: unknown) => {
         if (!cancelled) setRefError(friendlyDataError(err))
@@ -150,13 +155,21 @@ export function A06Products() {
     return choices.filter((choice) => choice.group_id === groupId)
   }
 
+  /** Món cùng danh mục, đã loại chính nó — dùng cho cảnh báo trùng tên (FR-36). */
+  function siblingsFor(categoryId: number | undefined, ownId: number | undefined) {
+    if (categoryId === undefined) return []
+    return products
+      .filter((product) => product.category_id === categoryId && product.id !== ownId)
+      .map((product) => ({ id: product.id, name: product.name }))
+  }
+
   async function toggleSold(product: Product) {
     setActionError(null)
     try {
       await setProductAvailability(product.id, !product.is_available)
       refresh()
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }
   }
 
@@ -176,7 +189,7 @@ export function A06Products() {
       )
       refresh()
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }
   }
 
@@ -346,6 +359,11 @@ export function A06Products() {
                   .map((suggestion) => suggestion.topping_id)
               : []
           }
+          templates={templates}
+          siblings={siblingsFor(
+            editing.mode === 'edit' ? editing.product.category_id : undefined,
+            editing.mode === 'edit' ? editing.product.id : undefined,
+          )}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
@@ -357,22 +375,23 @@ export function A06Products() {
   )
 }
 
-async function loadVariantData(): Promise<{
-  groups: VariantGroup[]
-  choices: VariantChoice[]
-  toppingSuggestions: { product_id: number; topping_id: number }[]
-}> {
-  const [groupsResult, choicesResult, toppingResult] = await Promise.all([
-    supabase.from('variant_groups').select('*').order('sort_order').order('id'),
-    supabase.from('variant_choices').select('*').order('sort_order').order('id'),
-    supabase.from('product_topping_suggestions').select('product_id, topping_id'),
-  ])
-  if (groupsResult.error) throw new Error(groupsResult.error.message)
-  if (choicesResult.error) throw new Error(choicesResult.error.message)
-  if (toppingResult.error) throw new Error(toppingResult.error.message)
-  return {
-    groups: groupsResult.data ?? [],
-    choices: choicesResult.data ?? [],
-    toppingSuggestions: toppingResult.data ?? [],
-  }
+/** Gom mẫu và lựa chọn của mẫu thành dạng áp được vào form món (FR-38). */
+function buildTemplates(menu: AdminMenuData): TemplateOption[] {
+  return menu.templates.map((template) => ({
+    id: template.id,
+    name: template.name,
+    group_name: template.group_name,
+    min_select: template.min_select,
+    max_select: template.max_select,
+    choices: menu.templateChoices
+      .filter((choice) => choice.template_id === template.id)
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((choice) => ({
+        name: choice.name,
+        price_delta: choice.price_delta,
+        is_default: choice.is_default,
+        is_available: true,
+      })),
+  }))
 }
+

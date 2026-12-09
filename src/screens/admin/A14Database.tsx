@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
@@ -155,7 +156,7 @@ export function A14Database() {
       const all = await fetchAllRows(tableName)
       downloadCsv(tableName, all)
     } catch (err) {
-      setActionError(friendlyDataError(err))
+      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }
   }, [tableName])
 

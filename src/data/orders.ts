@@ -3,11 +3,52 @@ import type { Database } from '@/types/database'
 
 export type Order = Database['public']['Tables']['orders']['Row']
 export type OrderItem = Database['public']['Tables']['order_items']['Row']
+export type OrderItemVariant = Database['public']['Tables']['order_item_variants']['Row']
 export type OrderEvent = Database['public']['Tables']['order_events']['Row']
 export type OrderStatus = Database['public']['Enums']['order_status']
 export type OrderType = Database['public']['Enums']['order_type']
 
-export type OrderWithItems = Order & { items: OrderItem[] }
+/** Món kèm lựa chọn đã chọn, và topping là các dòng con (BR-01). */
+export type OrderItemWithVariants = OrderItem & {
+  variants: OrderItemVariant[]
+  toppings: OrderItem[]
+}
+
+export type OrderWithItems = Order & { items: OrderItemWithVariants[] }
+
+/**
+ * FR-23: mỗi dòng đơn phải có lựa chọn đã chụp và topping con. Topping là dòng
+ * riêng có `parent_item_id` (BR-01) nên lấy toàn bộ dòng rồi gắn con vào cha ở client;
+ * nhúng lồng nhiều tầng qua PostgREST khó đọc và dễ gãy khi schema đổi.
+ */
+const ORDER_SELECT =
+  '*, order_items(*, order_item_variants(*))'
+
+type RawOrderItem = OrderItem & { order_item_variants: OrderItemVariant[] | null }
+
+export function toOrderWithItems(row: Record<string, unknown>): OrderWithItems {
+  const { order_items: rawItems, ...order } = row
+  const items = (rawItems as RawOrderItem[] | null) ?? []
+
+  const parents: OrderItemWithVariants[] = []
+  const childrenByParent = new Map<number, OrderItem[]>()
+
+  for (const { order_item_variants: variants, ...item } of items) {
+    if (item.parent_item_id === null) {
+      parents.push({ ...item, variants: variants ?? [], toppings: [] })
+    } else {
+      const list = childrenByParent.get(item.parent_item_id) ?? []
+      list.push(item)
+      childrenByParent.set(item.parent_item_id, list)
+    }
+  }
+
+  for (const parent of parents) {
+    parent.toppings = childrenByParent.get(parent.id) ?? []
+  }
+
+  return { ...(order as Order), items: parents }
+}
 
 /**
  * Hàng đợi đơn cho A-02. Đọc trực tiếp bảng orders (admin có RLS admin_all);
@@ -16,16 +57,13 @@ export type OrderWithItems = Order & { items: OrderItem[] }
 export async function fetchOrderQueue(statuses: OrderStatus[]): Promise<OrderWithItems[]> {
   const { data, error } = await supabase
     .from('orders')
-    .select('*, order_items(*)')
+    .select(ORDER_SELECT)
     .in('status', statuses)
     .order('created_at', { ascending: true })
     .limit(200)
   if (error) throw new Error(error.message)
 
-  return (data ?? []).map((row) => {
-    const { order_items: items, ...order } = row
-    return { ...(order as Order), items: (items as OrderItem[]) ?? [] }
-  })
+  return (data ?? []).map((row) => toOrderWithItems(row as Record<string, unknown>))
 }
 
 /** Đơn gần đây (completed/cancelled trong 24 giờ). */
@@ -33,27 +71,23 @@ export async function fetchRecentOrders(): Promise<OrderWithItems[]> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   const { data, error } = await supabase
     .from('orders')
-    .select('*, order_items(*)')
+    .select(ORDER_SELECT)
     .in('status', ['completed', 'cancelled'])
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(50)
   if (error) throw new Error(error.message)
-  return (data ?? []).map((row) => {
-    const { order_items: items, ...order } = row
-    return { ...(order as Order), items: (items as OrderItem[]) ?? [] }
-  })
+  return (data ?? []).map((row) => toOrderWithItems(row as Record<string, unknown>))
 }
 
 export async function fetchOrder(id: number): Promise<OrderWithItems> {
   const { data, error } = await supabase
     .from('orders')
-    .select('*, order_items(*)')
+    .select(ORDER_SELECT)
     .eq('id', id)
     .single()
   if (error || !data) throw new Error(error?.message ?? 'Không tìm thấy đơn.')
-  const { order_items: items, ...order } = data
-  return { ...(order as Order), items: (items as OrderItem[]) ?? [] }
+  return toOrderWithItems(data as Record<string, unknown>)
 }
 
 export async function fetchOrderEvents(orderId: number): Promise<OrderEvent[]> {
@@ -126,6 +160,82 @@ export async function adminMarkMessengerHandoff(orderId: number): Promise<void> 
   if (error) throw new Error(error.message)
 }
 
+/** Quán chấp nhận hoặc từ chối yêu cầu huỷ của khách (FR-25, BR-23). */
+export async function adminResolveCancelRequest(
+  orderId: number,
+  accept: boolean,
+  note?: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('admin_resolve_cancel_request', {
+    p_order_id: orderId,
+    p_accept: accept,
+    p_note: note ?? undefined,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** Tạm ngưng nhận đơn (có hoặc không hạn) hoặc mở lại ngay (FR-28, BR-34). */
+export async function adminSetAcceptingOrders(
+  accepting: boolean,
+  until?: string | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_accepting_orders', {
+    p_accepting: accepting,
+    p_until: until ?? undefined,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** Quán xác nhận đã nhận tiền (FR-29, BR-39). Không tự hoàn tất đơn. */
+export async function adminConfirmPayment(orderId: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_confirm_payment', { p_order_id: orderId })
+  if (error) throw new Error(error.message)
+}
+
+/** Quán đánh dấu đã hoàn tiền ngoài hệ thống (FR-29, BR-39, BR-40). */
+export async function adminMarkRefunded(orderId: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_mark_refunded', { p_order_id: orderId })
+  if (error) throw new Error(error.message)
+}
+
+/** Quán đổi trạng thái xác minh của khách (FR-32, BR-47). */
+export async function adminSetCustomerStatus(
+  customerId: number,
+  status: 'unverified' | 'verified' | 'disputed',
+  note?: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_customer_status', {
+    p_customer_id: customerId,
+    p_status: status,
+    p_note: note ?? undefined,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** Quán trả lời chat, tuỳ chọn tham chiếu đơn/món (FR-33, BR-55). */
+export async function adminReply(
+  conversationId: number,
+  body: string,
+  options: { isGoodExample?: boolean; orderId?: number; productId?: number } = {},
+): Promise<void> {
+  const { error } = await supabase.rpc('admin_reply', {
+    p_conversation_id: conversationId,
+    p_body: body,
+    p_is_good_example: options.isGoodExample ?? false,
+    p_order_id: options.orderId ?? undefined,
+    p_product_id: options.productId ?? undefined,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/** Quán đánh dấu đã đọc hội thoại (BR-55). */
+export async function adminMarkConversationRead(conversationId: number): Promise<void> {
+  const { error } = await supabase.rpc('admin_mark_conversation_read', {
+    p_conversation_id: conversationId,
+  })
+  if (error) throw new Error(error.message)
+}
+
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   request: 'Chờ duyệt',
   new: 'Đã nhận',
@@ -141,11 +251,14 @@ export const TYPE_LABELS: Record<OrderType, string> = {
 }
 
 export const REQUEST_REASON_LABELS: Record<string, string> = {
-  set_note: 'Đổi món / ghi chú',
+  needs_review: 'Cần quán duyệt',
+  has_note: 'Có ghi chú',
   unverified_customer: 'Khách chưa xác minh',
   too_far: 'Xa quá bán kính miễn phí',
   below_min: 'Dưới giá trị miễn phí',
   hard_route: 'Đường khó',
   price_change: 'Đổi giá',
   other: 'Khác',
+  // Mã cũ còn trong đơn lịch sử (trước migration 20261207).
+  set_note: 'Đổi món / ghi chú',
 }

@@ -73,12 +73,15 @@ function extensionFor(type: string): string {
 }
 
 /**
- * Upload ảnh món lên Storage, trả URL công khai để ghi vào products.image_url.
- * Tên tệp ngẫu nhiên nên không ghi đè ảnh của món khác và trình duyệt cache được.
+ * Upload ảnh lên bucket `product-images`, trả URL công khai để ghi vào
+ * products.image_url hoặc shop_settings.payment_qr_image_url.
+ * `prefix` tách nhóm tệp (ví dụ `payment-qr`); tên ngẫu nhiên nên không ghi đè
+ * ảnh khác và trình duyệt cache được.
  */
-export async function uploadProductImage(file: File): Promise<string> {
+export async function uploadProductImage(file: File, prefix = ''): Promise<string> {
   const blob = await compressImage(file)
-  const path = `${crypto.randomUUID()}.${extensionFor(blob.type || file.type)}`
+  const folder = prefix ? `${prefix.replace(/^\/+|\/+$/g, '')}/` : ''
+  const path = `${folder}${crypto.randomUUID()}.${extensionFor(blob.type || file.type)}`
 
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
     contentType: blob.type || 'image/webp',

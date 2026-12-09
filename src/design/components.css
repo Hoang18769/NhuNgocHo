@@ -27,6 +27,13 @@
   cursor: not-allowed;
 }
 
+.button--sm {
+  min-height: 32px;
+  padding-inline: var(--space-3);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-md);
+}
+
 .button--primary {
   background: var(--color-primary);
   color: var(--color-primary-contrast);
@@ -654,76 +661,6 @@
   }
 }
 
-/* Shared success dialog shown after an item is safely added to the local cart. */
-.cart-add-dialog {
-  width: min(440px, calc(100% - var(--space-6)));
-  max-width: none;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: var(--shadow-lg);
-}
-
-.cart-add-dialog::backdrop {
-  background: var(--color-overlay);
-}
-
-.cart-add-dialog__content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-6);
-  text-align: center;
-}
-
-.cart-add-dialog__icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-pill);
-  background: var(--color-success-soft);
-  color: var(--color-success);
-}
-
-.cart-add-dialog__icon svg {
-  width: 24px;
-  height: 24px;
-}
-
-.cart-add-dialog h2,
-.cart-add-dialog p {
-  margin: 0;
-}
-
-.cart-add-dialog h2 {
-  font-size: var(--text-lg);
-  line-height: var(--leading-snug);
-}
-
-.cart-add-dialog p {
-  color: var(--color-text-muted);
-  line-height: var(--leading-normal);
-}
-
-.cart-add-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-@media (max-width: 420px) {
-  .cart-add-dialog__actions {
-    flex-direction: column;
-  }
-}
-
 /* ---------- C-17 Product Detail (ui-design §7.2) ---------- */
 .pdp {
   display: flex;
@@ -790,6 +727,20 @@
   color: var(--color-text);
   margin: 0;
   line-height: var(--leading-tight);
+}
+
+/* Tên món và nút tim cùng một hàng. Nút tim dùng lại kiểu của thẻ món nhưng bỏ
+   định vị tuyệt đối, vì ở đây nó nằm trong dòng chứ không đè lên ảnh. */
+.pdp__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pdp__heading .product-card__fav {
+  position: static;
+  flex: 0 0 auto;
 }
 
 .pdp__price {
@@ -2076,4 +2027,38 @@
   .checkout-fields .checkout-field:first-child:nth-last-child(3) {
     grid-column: 1 / -1;
   }
+}
+
+/* Toast ngắn gọn, canh giữa phía trên (ui-design §9.4). */
+[data-sonner-toaster] [data-sonner-toast].app-toast {
+  width: max-content !important;
+  min-width: 0;
+  max-width: min(320px, calc(100vw - var(--space-6)));
+  margin-inline: auto;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  gap: var(--space-2);
+  box-shadow: var(--shadow-md);
+}
+
+/* Sonner đặt mobile toaster lệch 16px và rộng 100% nên tâm bị lệch phải.
+   Kéo toaster về đúng hai mép màn hình để toast canh giữa thật.
+   CSS của sonner không nằm trong layer nên phải dùng !important để thắng. */
+@media (max-width: 600px) {
+  [data-sonner-toaster].app-toaster[data-x-position='center'] {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    transform: none !important;
+  }
+}
+
+[data-sonner-toaster] [data-sonner-toast].app-toast [data-title] {
+  line-height: var(--leading-snug);
+}
+
+[data-sonner-toaster] [data-sonner-toast].app-toast [data-icon] {
+  width: 18px;
+  height: 18px;
 }

@@ -1,39 +1,167 @@
-import { useState } from 'react'
-import { Bell, CheckCheck, ChevronRight, PackageCheck, Tag, Truck } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import { CustomerPage, CustomerPanel, PrototypeNotice } from './CustomerScreenUI'
+import { useCallback, useEffect, useState } from 'react'
+import { Bell, CheckCheck, ChevronRight, Loader2, PackageCheck, Tag, Truck } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { CustomerPage, CustomerPanel } from './CustomerScreenUI'
+import {
+  fetchNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '@/data/customerActivity'
+import type { Notification } from '@/data/customerActivity'
+import { getCurrentCustomer } from '@/data/customerAuth'
+import { friendlyDataError } from '@/lib/errors'
+import { notifyError } from '@/lib/notify'
+import { formatDateTime } from '@/lib/datetime'
 
-type Notice = { id: number; title: string; body: string; time: string; icon: 'order' | 'ready' | 'offer'; unread: boolean; orderId?: string }
-const initialNotices: Notice[] = [
-  { id: 1, title: 'Quán đã nhận đơn của bạn', body: 'Đơn 2811-012 đang được quán chuẩn bị.', time: 'Vừa xong', icon: 'order', unread: true, orderId: '2811-012' },
-  { id: 2, title: 'Đơn đã sẵn sàng', body: 'Đơn 2411-019 đã sẵn sàng để bạn đến lấy.', time: '24 thg 11', icon: 'ready', unread: true, orderId: '2411-019' },
-  { id: 3, title: 'Có món mới trong thực đơn', body: 'Ghé xem những món Hàn mới vừa lên kệ nhé.', time: '20 thg 11', icon: 'offer', unread: false },
-]
-const icons = { order: PackageCheck, ready: Truck, offer: Tag }
+const ICONS = { order: PackageCheck, ready: Truck, offer: Tag } as const
 
+function iconFor(type: string) {
+  if (type.includes('ready')) return ICONS.ready
+  if (type.includes('offer') || type.includes('promo')) return ICONS.offer
+  return ICONS.order
+}
+
+/**
+ * C-13 — Thông báo (FR-20, BR-56).
+ *
+ * Đọc bảng `notifications`. Chưa đăng nhập hoặc chưa có thông báo thì hiện
+ * hướng dẫn, không hiện thông báo mẫu.
+ */
 export function C13Notifications() {
-  const [notices, setNotices] = useState(initialNotices)
-  const [pushEnabled, setPushEnabled] = useState(false)
-  const unread = notices.filter((notice) => notice.unread).length
-  function markAllRead() { setNotices((items) => items.map((item) => ({ ...item, unread: false }))) }
-  function markRead(id: number) { setNotices((items) => items.map((item) => item.id === id ? { ...item, unread: false } : item)) }
+  const navigate = useNavigate()
+  const [notices, setNotices] = useState<Notification[]>([])
+  const [state, setState] = useState<'loading' | 'guest' | 'error' | 'ready'>('loading')
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setState('loading')
+    setError(null)
+    try {
+      const customer = await getCurrentCustomer()
+      if (!customer) {
+        setState('guest')
+        return
+      }
+      setNotices(await fetchNotifications())
+      setState('ready')
+    } catch (err) {
+      { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
+      setState('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function markAllRead() {
+    try {
+      await markAllNotificationsRead()
+      setNotices((rows) => rows.map((row) => ({ ...row, read_at: row.read_at ?? new Date().toISOString() })))
+    } catch (err) {
+      { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
+    }
+  }
+
+  async function markRead(id: number) {
+    try {
+      await markNotificationRead(id)
+      setNotices((rows) =>
+        rows.map((row) => (row.id === id ? { ...row, read_at: row.read_at ?? new Date().toISOString() } : row)),
+      )
+    } catch (err) {
+      { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
+    }
+  }
+
+  const unread = notices.filter((row) => row.read_at === null).length
+
+  if (state === 'guest') {
+    return (
+      <CustomerPage title="Thông báo" description="Cập nhật về đơn hàng và những điều mới từ Như Ngọc Hồ.">
+        <CustomerPanel title="Cần đăng nhập">
+          <div className="customer-empty-state">
+            <Bell aria-hidden="true" />
+            <strong>Đăng nhập để nhận thông báo</strong>
+            <p>Thông tin đơn hàng sẽ hiển thị tại đây.</p>
+            <Link to="/login?returnTo=/notifications" className="button button--primary">Đăng nhập</Link>
+          </div>
+        </CustomerPanel>
+      </CustomerPage>
+    )
+  }
 
   return (
     <CustomerPage title="Thông báo" description="Cập nhật về đơn hàng và những điều mới từ Như Ngọc Hồ.">
-      <PrototypeNotice>Thông báo và cài đặt bên dưới chỉ là minh họa; chưa nhận dữ liệu thật hoặc gửi push.</PrototypeNotice>
-      <CustomerPanel title={unread ? `${unread} thông báo chưa đọc` : 'Bạn đã xem hết thông báo'} action={unread ? <button type="button" className="customer-text-button" onClick={markAllRead}><CheckCheck aria-hidden="true" /> Đánh dấu đã đọc</button> : undefined}>
-        <div className="customer-notification-list">{notices.map((notice) => {
-          const Icon = icons[notice.icon]
-          return <article className={`customer-notification${notice.unread ? ' is-unread' : ''}`} key={notice.id}>
-            <span className="customer-notification__icon"><Icon aria-hidden="true" /></span><div className="customer-notification__body"><div className="customer-notification__heading"><strong>{notice.title}</strong>{notice.unread ? <span aria-label="Chưa đọc" /> : null}</div><p>{notice.body}</p><time>{notice.time}</time></div>
-            {notice.orderId ? <Link to={`/orders/${notice.orderId}`} onClick={() => markRead(notice.id)} className="customer-notification__link" aria-label={`Xem đơn ${notice.orderId}`}><ChevronRight aria-hidden="true" /></Link> : <button type="button" onClick={() => markRead(notice.id)} className="customer-notification__link" aria-label="Đánh dấu đã đọc"><ChevronRight aria-hidden="true" /></button>}
-          </article>
-        })}</div>
-        {notices.length === 0 ? <div className="customer-empty-state"><Bell aria-hidden="true" /><strong>Chưa có thông báo mới</strong><p>Thông tin đơn hàng sẽ hiển thị tại đây.</p></div> : null}
+      {error ? <p className="customer-form-message" role="alert">{error}</p> : null}
+
+      <CustomerPanel
+        title={unread ? `${unread} thông báo chưa đọc` : state === 'ready' ? 'Bạn đã xem hết thông báo' : 'Thông báo'}
+        action={
+          unread ? (
+            <button type="button" className="customer-text-button" onClick={() => void markAllRead()}>
+              <CheckCheck aria-hidden="true" /> Đánh dấu đã đọc
+            </button>
+          ) : undefined
+        }
+      >
+        {state === 'loading' ? (
+          <div className="customer-empty-state">
+            <Loader2 aria-hidden="true" className="spin" />
+            <strong>Đang tải…</strong>
+          </div>
+        ) : state === 'error' ? (
+          <div className="customer-empty-state">
+            <strong>Chưa tải được thông báo</strong>
+            <button type="button" className="button button--secondary" onClick={() => void load()}>Thử lại</button>
+          </div>
+        ) : notices.length === 0 ? (
+          <div className="customer-empty-state">
+            <Bell aria-hidden="true" />
+            <strong>Chưa có thông báo</strong>
+            <p>Khi quán cập nhật đơn hàng, thông báo sẽ hiện ở đây.</p>
+          </div>
+        ) : (
+          <div className="customer-notification-list">
+            {notices.map((notice) => {
+              const Icon = iconFor(notice.type)
+              const isUnread = notice.read_at === null
+              return (
+                <article className={`customer-notification${isUnread ? ' is-unread' : ''}`} key={notice.id}>
+                  <span className="customer-notification__icon"><Icon aria-hidden="true" /></span>
+                  <div className="customer-notification__body">
+                    <div className="customer-notification__heading">
+                      <strong>{notice.type}</strong>
+                      {isUnread ? <span aria-label="Chưa đọc" /> : null}
+                    </div>
+                    <p>{notice.body}</p>
+                    <time>{formatDateTime(notice.created_at)}</time>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void markRead(notice.id)
+                      if (notice.order_id) navigate(`/orders`)
+                    }}
+                    className="customer-notification__link"
+                    aria-label={isUnread ? 'Đánh dấu đã đọc' : 'Xem đơn'}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                </article>
+              )
+            })}
+          </div>
+        )}
       </CustomerPanel>
+
       <CustomerPanel title="Thông báo trên thiết bị" description="Bật quyền trong trình duyệt để nhận cập nhật khi không mở trang.">
-        <label className="customer-setting-row"><span className="customer-setting-row__icon"><Bell aria-hidden="true" /></span><span className="customer-setting-row__copy"><strong>Thông báo đẩy</strong><small>{pushEnabled ? 'Đang bật trên thiết bị này' : 'Đang tắt'}</small></span><input className="customer-switch" type="checkbox" role="switch" checked={pushEnabled} onChange={(event) => setPushEnabled(event.target.checked)} aria-label="Bật thông báo đẩy" /></label>
-        <div className="customer-ios-tip"><strong>Dùng iPhone hoặc iPad?</strong><p>Mở trang trong Safari, chạm nút Chia sẻ rồi chọn <b>Thêm vào Màn hình chính</b> để cài trang như một ứng dụng.</p></div>
+        <div className="customer-ios-tip">
+          <strong>Dùng iPhone hoặc iPad?</strong>
+          <p>
+            Mở trang trong Safari, chạm nút Chia sẻ rồi chọn <b>Thêm vào Màn hình chính</b> để cài trang như một ứng dụng.
+          </p>
+        </div>
       </CustomerPanel>
     </CustomerPage>
   )

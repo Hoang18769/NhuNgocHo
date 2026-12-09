@@ -5,11 +5,11 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  User,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScreenState } from '@/components/ScreenState'
+import { AdminAccountMenu } from '@/components/admin/AdminAccountMenu'
 import { AdminErrorBoundary } from '@/components/admin/AdminErrorBoundary'
 import { AdminChromeContext } from '@/components/admin/nav'
 import {
@@ -193,27 +193,15 @@ export function AdminLayout() {
             <div className="admin-page-topbar">
               <header className="admin-page-header">
                 <div className="admin-page-header__row">
-                  <button
-                    type="button"
-                    className="icon-button admin-nav-toggle"
-                    onClick={chrome.openNav}
-                    aria-label="Mở thanh điều hướng"
-                    aria-expanded={drawerVisible}
-                  >
-                    <PanelLeftOpen aria-hidden="true" />
-                  </button>
                   <h1 id="admin-page-title" className="admin-page-header__title">{title}</h1>
                   <span className="admin-toolbar__spacer" />
                   <NavLink to="/admin/chat" className="icon-button" aria-label="Thông báo chat">
                     <Bell />
                   </NavLink>
-                  <NavLink
-                    to="/admin/login"
-                    className="icon-button"
-                    aria-label="Tài khoản quản trị"
-                  >
-                    <User />
-                  </NavLink>
+                  <AdminAccountMenu
+                    displayName={admin?.displayName ?? null}
+                    onSignOut={onSignOut}
+                  />
                 </div>
               </header>
 

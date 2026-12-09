@@ -32,6 +32,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
   {
     title: 'Tạm ngưng',
     fields: [
+      { key: 'accepting_orders', label: 'Đang nhận đơn', kind: 'boolean' },
       { key: 'pause_default_min', label: 'Tạm ngưng mặc định', kind: 'number', unit: 'phút', min: 1 },
       { key: 'auto_reset_sold_out', label: 'Tự bật lại món hết hàng mỗi sáng', kind: 'boolean' },
     ],

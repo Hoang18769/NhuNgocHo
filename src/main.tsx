@@ -14,7 +14,16 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <CartProvider>
       <RouterProvider router={router} />
-      <Toaster position="top-center" richColors />
+      <Toaster
+        position="top-center"
+        richColors
+        className="app-toaster"
+        toastOptions={{ className: 'app-toast' }}
+        offset={{ top: 'calc(var(--layout-header-height) + var(--safe-top) + var(--space-3))' }}
+        mobileOffset={{
+          top: 'calc(var(--layout-header-height) + var(--safe-top) + var(--space-3))',
+        }}
+      />
     </CartProvider>
   </StrictMode>,
 )

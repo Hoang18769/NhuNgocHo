@@ -32,6 +32,8 @@ export type CartValidationItem = {
   note: string
   choice_ids: number[]
   toppings: { product_id: number; qty: number }[]
+  /** Giá khách đang thấy cho dòng này; server lệch thì trả `changed` (BR-06). */
+  expected_price?: number
 }
 
 type RpcClient = {
