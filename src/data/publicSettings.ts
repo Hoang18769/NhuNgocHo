@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { Json } from '@/types/database'
+import { readBoolSetting } from '@/features/admin/reminders'
 
 /** Cấu hình công khai quán cho khách (`v_public_settings`, spec C-01/C-04).
  *  Chỉ các khoá an toàn đã được view lọc sẵn; `shop_settings` vẫn riêng tư. */
@@ -48,7 +49,7 @@ export async function fetchPublicSettings(): Promise<PublicSettings> {
   const template = map.get('payment_message_template')
 
   return {
-    acceptingOrders: typeof accepting === 'boolean' ? accepting : DEFAULTS.acceptingOrders,
+    acceptingOrders: readBoolSetting(accepting, DEFAULTS.acceptingOrders),
     pausedUntil: typeof paused === 'string' ? paused : null,
     waitDefaultMin: wait ?? DEFAULTS.waitDefaultMin,
     // Chuỗi rỗng cũng coi như chưa đặt, để khách không thấy ô ảnh trống.

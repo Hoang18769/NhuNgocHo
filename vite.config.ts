@@ -8,6 +8,10 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // Chuyển sang injectManifest để SW tự quản lý push handler (FR-20).
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
@@ -39,16 +43,8 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // Chỉ precache tài nguyên tĩnh. Không cache dữ liệu đơn hàng / RPC.
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        navigateFallback: '/index.html',
-        cleanupOutdatedCaches: true,
-        // Bản mới phải thay bản cũ ngay. Thiếu hai dòng này, client giữ bundle
-        // cũ vô thời hạn (từng gây lỗi gửi sai khoá Supabase sau khi deploy).
-        skipWaiting: true,
-        clientsClaim: true,
-      },
+      // injectManifest mode: SW file src/sw.ts tự quản lý precaching + push.
+      // Không cần workbox config ở đây; globPatterns đặt trong sw.ts nếu cần.
       devOptions: { enabled: false },
     }),
   ],

@@ -15,6 +15,9 @@ export type RpcErrorCode =
   | 'NOT_FOUND'
   | 'EXPIRED'
   | 'ALREADY_RESPONDED'
+  | 'REASON_REQUIRED'
+  | 'INVALID_STATE'
+  | 'ACCOUNT_LOCKED'
 
 /**
  * Câu tiếng Việt cho từng mã lỗi RPC (mục 3: "Lỗi trả mã ổn định (chữ in hoa)
@@ -33,6 +36,9 @@ const MESSAGES: Record<RpcErrorCode, string> = {
   NOT_FOUND: 'Không tìm thấy đơn hàng.',
   EXPIRED: 'Đã hết hạn xác nhận cho đơn này.',
   ALREADY_RESPONDED: 'Bạn đã trả lời đề xuất này rồi.',
+  REASON_REQUIRED: 'Vui lòng nhập lý do xin huỷ đơn.',
+  INVALID_STATE: 'Đơn không ở trạng thái cho phép thao tác này.',
+  ACCOUNT_LOCKED: 'Tài khoản tạm khoá do nhập sai PIN quá nhiều. Vui lòng thử lại sau 15 phút.',
 }
 
 const DEFAULT_MESSAGE = 'Có lỗi xảy ra. Bạn thử lại giúp quán nhé.'

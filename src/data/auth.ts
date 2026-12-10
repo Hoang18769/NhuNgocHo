@@ -6,7 +6,7 @@ export type CurrentAdmin = {
 }
 
 /** Thông báo chung: không lộ lý do (sai mật khẩu hay không phải admin). */
-const GENERIC_ERROR = 'Email hoặc mật khẩu không đúng, hoặc tài khoản không có quyền quản trị.'
+const AUTH_ERROR = 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.'
 
 /**
  * Trả về admin đang đăng nhập, hoặc null nếu chưa đăng nhập / không có trong `admins`.
@@ -32,7 +32,7 @@ export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
 /** Đăng nhập bằng email + mật khẩu; từ chối nếu tài khoản không có trong `admins`. */
 export async function signInAdmin(email: string, password: string): Promise<CurrentAdmin> {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error || !data.user) throw new Error(GENERIC_ERROR)
+  if (error || !data.user) throw new Error(AUTH_ERROR)
 
   const { data: row, error: adminError } = await supabase
     .from('admins')
@@ -40,9 +40,10 @@ export async function signInAdmin(email: string, password: string): Promise<Curr
     .eq('auth_user_id', data.user.id)
     .maybeSingle()
 
-  if (adminError || !row) {
+  if (adminError) throw new Error('Lỗi kiểm tra quyền. Vui lòng thử lại.')
+  if (!row) {
     await supabase.auth.signOut()
-    throw new Error(GENERIC_ERROR)
+    throw new Error('Tài khoản này không có quyền quản trị.')
   }
 
   return { userId: row.auth_user_id, displayName: row.display_name }

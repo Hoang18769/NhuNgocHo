@@ -29,6 +29,7 @@ import type { OrderWithItems } from '@/data/orders'
 import { formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
 import { playNewOrderSound, useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
+import { isOverdue, nextReminderAt } from '@/features/admin/reminders'
 
 type View = 'queue' | 'prep' | 'recent'
 
@@ -71,6 +72,8 @@ export function A02Dashboard() {
 
   const knownIds = useRef<Set<number>>(new Set())
   const firstLoad = useRef(true)
+  const lastRemindedAt = useRef<number | null>(null)
+  const reminderTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { status: realtimeStatus } = useRealtime({
     onChange: () => setReloadKey((key) => key + 1),
   })
@@ -114,6 +117,33 @@ export function A02Dashboard() {
   }, [view, reloadKey, soundOn])
 
   // (FR-28 pause toggle moved to A-08 settings.)
+
+  // FR-30/FR-45: nhắc quán mỗi 10 phút khi còn request chưa duyệt.
+  useEffect(() => {
+    if (reminderTimer.current) {
+      clearTimeout(reminderTimer.current)
+      reminderTimer.current = null
+    }
+    const remindable = orders.map((o) => ({
+      status: o.status,
+      awaiting_customer: o.awaiting_customer,
+      request_expires_at: o.request_expires_at,
+    }))
+    const next = nextReminderAt(remindable, lastRemindedAt.current)
+    if (next === null) return
+    const delay = Math.max(0, next - Date.now())
+    reminderTimer.current = setTimeout(() => {
+      if (soundOn) playNewOrderSound()
+      lastRemindedAt.current = Date.now()
+      setReloadKey((key) => key + 1)
+    }, delay)
+    return () => {
+      if (reminderTimer.current) {
+        clearTimeout(reminderTimer.current)
+        reminderTimer.current = null
+      }
+    }
+  }, [orders, soundOn])
 
   const run = useCallback(async (orderId: number, action: () => Promise<void>) => {
     setActionError(null)
@@ -338,6 +368,7 @@ function OrderCard({
             <span className="admin-field__hint">{TYPE_LABELS[order.type]}</span>
             {claimed ? <span className="admin-badge admin-badge--editable">Đã báo chuyển</span> : null}
             {order.cancel_requested_at ? <span className="admin-badge admin-badge--readonly">Xin huỷ{order.cancel_request_late ? ' muộn' : ''}</span> : null}
+            {order.status === 'request' && isOverdue({ request_expires_at: order.request_expires_at }) ? <span className="admin-badge admin-badge--editable">Quá hạn</span> : null}
           </div>
 
           <div className="admin-row__meta">

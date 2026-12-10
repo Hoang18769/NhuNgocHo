@@ -140,7 +140,62 @@ export async function sendCustomerMessage(conversationId: number, body: string):
   if (error) throw new Error(error.message)
 }
 
-// ---------------- Góp ý (FR-20, BR-59) ----------------
+// ---------------- Chat vãng lai (FR-21, BR-53) ----------------
+
+const GUEST_TOKEN_KEY = 'nhungocho.guest_chat_token'
+
+/** Sinh hoặc lấy guest_token từ localStorage. */
+export function getGuestToken(): string {
+  try {
+    const existing = localStorage.getItem(GUEST_TOKEN_KEY)
+    if (existing && existing.trim()) return existing
+  } catch {
+    // localStorage không khả dụng (SSR/privacy mode): sinh token tạm.
+  }
+  const token = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  try {
+    localStorage.setItem(GUEST_TOKEN_KEY, token)
+  } catch {
+    // Bỏ qua; token chỉ sống trong phiên này.
+  }
+  return token
+}
+
+/** Hội thoại vãng lai: tạo/lấy theo guest_token. */
+export async function ensureGuestConversation(): Promise<Conversation> {
+  const token = getGuestToken()
+  const { data, error } = await supabase.rpc('guest_ensure_conversation', { p_guest_token: token })
+  if (error) throw new Error(error.message)
+  // RPC trả về bigint (id). Tạo object Conversation tối thiểu.
+  const id = Number(data)
+  return {
+    id,
+    customer_id: null,
+    guest_token: token,
+    channel: 'web',
+    status: 'open',
+    handled_by: 'human',
+    last_message_at: new Date().toISOString(),
+    created_at: new Date().toISOString(),
+    customer_last_read_at: null,
+    admin_last_read_at: null,
+  }
+}
+
+export async function fetchGuestMessages(guestToken: string): Promise<Message[]> {
+  const { data, error } = await supabase.rpc('guest_fetch_messages', { p_guest_token: guestToken })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Message[]
+}
+
+export async function sendGuestMessage(guestToken: string, body: string): Promise<void> {
+  const text = body.trim()
+  if (!text) throw new Error('EMPTY_MESSAGE')
+  const { error } = await supabase.rpc('guest_send_message', { p_guest_token: guestToken, p_body: text })
+  if (error) throw new Error(error.message)
+}
 
 export async function sendFeedback(input: {
   rating: number | null

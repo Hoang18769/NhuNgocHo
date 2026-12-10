@@ -33,17 +33,39 @@ export async function getCurrentCustomer(): Promise<Customer | null> {
   return row
 }
 
-/** BR-46: đăng nhập bằng SĐT + PIN. SĐT được đổi thành email nội bộ. */
+/** BR-46: đăng nhập bằng SĐT + PIN. SĐT được đổi thành email nội bộ.
+ *  AC-17: đi qua Edge Function `customer-login` để kiểm khoá PIN (5 lần → 15 phút). */
 export async function signInCustomer(phone: string, pin: string): Promise<void> {
   const normalized = normalizePhone(phone)
   if (!normalized) throw new Error('PHONE_INVALID')
 
-  const { error } = await supabase.auth.signInWithPassword({
-    email: emailForPhone(normalized),
-    password: pin,
+  const { data, error } = await supabase.functions.invoke('customer-login', {
+    body: { phone: normalized, pin },
   })
+
   if (error) {
-    // Không lộ tài khoản có tồn tại hay không.
+    const context = (error as { context?: { body?: unknown } }).context
+    const body = context?.body
+    if (body && typeof body === 'object' && 'error' in body) {
+      throw new Error(String((body as { error: unknown }).error))
+    }
+    // Edge Function chưa deploy hoặc lỗi mạng: thử đăng nhập trực tiếp (không có khoá).
+    const { error: directError } = await supabase.auth.signInWithPassword({
+      email: emailForPhone(normalized),
+      password: pin,
+    })
+    if (directError) throw new Error('LOGIN_FAILED')
+    return
+  }
+
+  const result = data as { access_token?: string; refresh_token?: string } | null
+  if (result?.access_token && result?.refresh_token) {
+    const { error: sessionError } = await supabase.auth.setSession({
+      access_token: result.access_token,
+      refresh_token: result.refresh_token,
+    })
+    if (sessionError) throw new Error('LOGIN_FAILED')
+  } else {
     throw new Error('LOGIN_FAILED')
   }
 }

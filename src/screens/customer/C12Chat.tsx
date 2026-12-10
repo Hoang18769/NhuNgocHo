@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Loader2, MessageSquareText, Send, Store } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CustomerPage } from './CustomerScreenUI'
-import { ensureConversation, fetchMessages, sendCustomerMessage } from '@/data/customerActivity'
+import { ensureConversation, fetchMessages, sendCustomerMessage, ensureGuestConversation, fetchGuestMessages, sendGuestMessage, getGuestToken } from '@/data/customerActivity'
 import type { Conversation, Message } from '@/data/customerActivity'
 import { getCurrentCustomer } from '@/data/customerAuth'
 import { friendlyDataError } from '@/lib/errors'
@@ -25,15 +25,27 @@ export function C12Chat() {
   const [sending, setSending] = useState(false)
   const endRef = useRef<HTMLDivElement | null>(null)
 
+  const [isGuest, setIsGuest] = useState(false)
+  const [guestToken, setGuestToken] = useState<string | null>(null)
+
   const load = useCallback(async () => {
     setState('loading')
     setError(null)
     try {
       const customer = await getCurrentCustomer()
       if (!customer) {
-        setState('guest')
+        // Vãng lai: dùng guest_token để chat tạm (tin nhắn tự xoá sau 24h).
+        const token = getGuestToken()
+        setGuestToken(token)
+        setIsGuest(true)
+        const conv = await ensureGuestConversation()
+        setConversation(conv)
+        setMessages(await fetchGuestMessages(token))
+        setState('ready')
         return
       }
+      setIsGuest(false)
+      setGuestToken(null)
       const conv = await ensureConversation()
       setConversation(conv)
       setMessages(await fetchMessages(conv.id))
@@ -48,9 +60,9 @@ export function C12Chat() {
     void load()
   }, [load])
 
-  // BR-57: cập nhật thời gian thực khi đang mở trang.
+  // BR-57: cập nhật thời gian thực khi đang mở trang (chỉ cho khách đăng nhập).
   useEffect(() => {
-    if (!conversation) return
+    if (!conversation || isGuest) return
     const channel = supabase
       .channel(`chat-${conversation.id}`)
       .on(
@@ -65,7 +77,7 @@ export function C12Chat() {
     return () => {
       void supabase.removeChannel(channel)
     }
-  }, [conversation])
+  }, [conversation, isGuest])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -79,10 +91,21 @@ export function C12Chat() {
     setSending(true)
     setError(null)
     try {
-      await sendCustomerMessage(conversation.id, text)
+      if (isGuest && guestToken) {
+        await sendGuestMessage(guestToken, text)
+        setMessages(await fetchGuestMessages(guestToken))
+      } else {
+        await sendCustomerMessage(conversation.id, text)
+        setDraft('')
+        setMessages(await fetchMessages(conversation.id))
+      }
       setDraft('')
       // Realtime sẽ đẩy tin về; tải lại phòng khi kênh chưa kịp nối.
-      setMessages(await fetchMessages(conversation.id))
+      if (isGuest && guestToken) {
+        setMessages(await fetchGuestMessages(guestToken))
+      } else {
+        setMessages(await fetchMessages(conversation.id))
+      }
     } catch (err) {
       { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
     } finally {
@@ -90,19 +113,9 @@ export function C12Chat() {
     }
   }
 
+  // (Guest mode now goes to 'ready' with a notice; no separate 'guest' state.)
   if (state === 'guest') {
-    return (
-      <CustomerPage title="Trò chuyện với quán" description="Nhắn cho Như Ngọc Hồ nếu bạn cần hỗ trợ về món ăn hoặc đơn hàng." eyebrow="Hỗ trợ khách hàng">
-        <section className="customer-chat">
-          <div className="customer-empty-state">
-            <MessageSquareText aria-hidden="true" />
-            <strong>Đăng nhập để nhắn cho quán</strong>
-            <p>Quán trả lời bạn ngay trong trang này.</p>
-            <Link to="/login?returnTo=/chat" className="button button--primary">Đăng nhập</Link>
-          </div>
-        </section>
-      </CustomerPage>
-    )
+    return null
   }
 
   return (
@@ -110,6 +123,12 @@ export function C12Chat() {
       {error ? <p className="customer-form-message" role="alert">{error}</p> : null}
 
       <section className="customer-chat" aria-label="Cuộc trò chuyện với quán">
+        {isGuest ? (
+          <p className="customer-inline-note" role="note">
+            Bạn đang chat với tư cách vãng lai. Tin nhắn tự xoá sau 24 giờ.{' '}
+            <Link to="/login?returnTo=/chat">Đăng nhập</Link> để giữ lịch sử.
+          </p>
+        ) : null}
         <header className="customer-chat__header">
           <Link to="/orders" className="customer-chat__back" aria-label="Quay lại đơn hàng">
             <ArrowLeft aria-hidden="true" />
@@ -141,11 +160,25 @@ export function C12Chat() {
           ) : (
             messages.map((message) => (
               <article
-                className={`customer-message customer-message--${message.sender === 'customer' ? 'guest' : 'shop'}`}
+                className={`customer-message customer-message--${message.sender === 'customer' ? 'guest' : 'shop'}${message.kind === 'proposal' ? ' customer-message--proposal' : ''}`}
                 key={message.id}
               >
                 {message.sender !== 'customer' ? <span className="customer-message__sender">Quán</span> : null}
-                <p>{message.body}</p>
+                {message.kind === 'proposal' ? (
+                  <>
+                    <p className="customer-message__proposal-title">Đề xuất từ quán</p>
+                    <p>{message.body}</p>
+                    {message.proposal_id ? (
+                      <div className="customer-message__proposal-actions">
+                        <Link to={`/o/${message.proposal_id}`} className="button button--primary button--sm">
+                          Xem và phản hồi
+                        </Link>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <p>{message.body}</p>
+                )}
                 <time>{formatTime(message.created_at)}</time>
               </article>
             ))

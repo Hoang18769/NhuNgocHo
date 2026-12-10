@@ -12,6 +12,7 @@ import { getCurrentCustomer } from '@/data/customerAuth'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { formatDateTime } from '@/lib/datetime'
+import { isPushSupported, isPushSubscribed, subscribePush, unsubscribePush } from '@/data/push'
 
 const ICONS = { order: PackageCheck, ready: Truck, offer: Tag } as const
 
@@ -32,6 +33,10 @@ export function C13Notifications() {
   const [notices, setNotices] = useState<Notification[]>([])
   const [state, setState] = useState<'loading' | 'guest' | 'error' | 'ready'>('loading')
   const [error, setError] = useState<string | null>(null)
+  const [pushSupported, setPushSupported] = useState(false)
+  const [pushSubscribed, setPushSubscribed] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushMessage, setPushMessage] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setState('loading')
@@ -43,6 +48,11 @@ export function C13Notifications() {
         return
       }
       setNotices(await fetchNotifications())
+      // Kiểm tra trạng thái push
+      setPushSupported(isPushSupported())
+      if (isPushSupported()) {
+        setPushSubscribed(await isPushSubscribed())
+      }
       setState('ready')
     } catch (err) {
       { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
@@ -75,6 +85,40 @@ export function C13Notifications() {
   }
 
   const unread = notices.filter((row) => row.read_at === null).length
+
+  async function togglePush() {
+    setPushBusy(true)
+    setPushMessage(null)
+    try {
+      if (pushSubscribed) {
+        const result = await unsubscribePush()
+        if (result.ok) {
+          setPushSubscribed(false)
+          setPushMessage('Đã tắt thông báo đẩy.')
+        } else {
+          setPushMessage(result.error ?? 'Không tắt được thông báo.')
+        }
+      } else {
+        const result = await subscribePush()
+        if (result.ok) {
+          setPushSubscribed(true)
+          setPushMessage('Đã bật thông báo đẩy.')
+        } else {
+          if (result.error === 'PERMISSION_DENIED') {
+            setPushMessage('Bạn đã từ chối quyền thông báo. Vui lòng bật lại trong cài đặt trình duyệt.')
+          } else if (result.error === 'NOT_SUPPORTED') {
+            setPushMessage('Thiết bị không hỗ trợ thông báo đẩy.')
+          } else {
+            setPushMessage(result.error ?? 'Không bật được thông báo.')
+          }
+        }
+      }
+    } catch (err) {
+      setPushMessage(err instanceof Error ? err.message : 'Lỗi không xác định.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   if (state === 'guest') {
     return (
@@ -156,10 +200,34 @@ export function C13Notifications() {
       </CustomerPanel>
 
       <CustomerPanel title="Thông báo trên thiết bị" description="Bật quyền trong trình duyệt để nhận cập nhật khi không mở trang.">
+        {pushSupported ? (
+          <div className="customer-push-toggle">
+            <button
+              type="button"
+              className={`button ${pushSubscribed ? 'button--secondary' : 'button--primary'}`}
+              onClick={() => void togglePush()}
+              disabled={pushBusy}
+            >
+              {pushBusy ? 'Đang xử lý…' : pushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
+            </button>
+            {pushMessage ? <p className="customer-form-message" role="status">{pushMessage}</p> : null}
+            <p className="customer-inline-note">
+              {pushSubscribed
+                ? 'Bạn sẽ nhận thông báo khi đơn hàng thay đổi trạng thái.'
+                : 'Bật để nhận thông báo ngay cả khi không mở trang.'}
+            </p>
+          </div>
+        ) : (
+          <div className="customer-ios-tip">
+            <strong>Thiết bị không hỗ trợ</strong>
+            <p>Trình duyệt này không hỗ trợ thông báo đẩy. Thử dùng Chrome hoặc Safari trên điện thoại.</p>
+          </div>
+        )}
         <div className="customer-ios-tip">
           <strong>Dùng iPhone hoặc iPad?</strong>
           <p>
             Mở trang trong Safari, chạm nút Chia sẻ rồi chọn <b>Thêm vào Màn hình chính</b> để cài trang như một ứng dụng.
+            Thông báo đẩy chỉ hoạt động sau khi cài.
           </p>
         </div>
       </CustomerPanel>

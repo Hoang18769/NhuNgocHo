@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, useEffect, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ClipboardList, CreditCard, MapPin, Smartphone, Store, Wallet, X } from 'lucide-react'
 import { useCart } from '@/features/cart'
@@ -6,6 +6,8 @@ import { lineUnitPrice } from '@/features/cartModel'
 import { newIdempotencyKey, placeOrder } from '@/data/checkout'
 import { getRpcErrorCode, friendlyErrorMessage } from '@/lib/errors'
 import { formatVnd } from '@/lib/money'
+import { getCurrentCustomer } from '@/data/customerAuth'
+import { fetchAddresses } from '@/data/customerProfile'
 
 type OrderType = 'pickup_now' | 'pickup_scheduled' | 'delivery'
 
@@ -51,6 +53,34 @@ export function C05Checkout() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const navigate = useNavigate()
+  // FR-11: điền sẵn thông tin nhận hàng mặc định cho khách đã đăng nhập.
+  useEffect(() => {
+    let cancelled = false
+    async function loadDefault() {
+      try {
+        const customer = await getCurrentCustomer()
+        if (!customer || cancelled) return
+        const addresses = await fetchAddresses()
+        if (cancelled || addresses.length === 0) return
+        const def = addresses.find((a) => a.is_default) ?? addresses[0]
+        if (!def) return
+        setFields((current) => {
+          // Chỉ điền khi khách chưa nhập gì, để không ghi đè dữ liệu khách đang gõ.
+          if (current.recipient.trim() || current.phone.trim() || current.address.trim()) return current
+          return {
+            ...current,
+            recipient: def.recipient_name ?? current.recipient,
+            phone: def.recipient_phone ?? current.phone,
+            address: def.address ?? current.address,
+          }
+        })
+      } catch {
+        // Khách vãng lai hoặc lỗi mạng: giữ nguyên form trống.
+      }
+    }
+    void loadDefault()
+    return () => { cancelled = true }
+  }, [])
   // Giữ cùng khoá qua các lần bấm để server chặn tạo trùng (FR-10).
   const idempotencyRef = useRef<string | null>(null)
   const needsContact = orderType !== 'pickup_now'

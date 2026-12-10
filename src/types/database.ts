@@ -1,4 +1,3 @@
-
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -271,14 +270,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "attachments": Json | null,"body": string,"bot_meta": Json | null,"conversation_id": number,"created_at": string,"expires_at": string | null,"id": number,"intent": string | null,"is_good_example": boolean,"reply_to_id": number | null,"sender": Database["public"]['Enums']["sender_type"]
+                    "attachments": Json | null,"body": string,"bot_meta": Json | null,"conversation_id": number,"created_at": string,"expires_at": string | null,"id": number,"intent": string | null,"is_good_example": boolean,"kind": string,"proposal_id": number | null,"reply_to_id": number | null,"sender": Database["public"]['Enums']["sender_type"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "attachments"?: Json | null,"body"?: string,"bot_meta"?: Json | null,"conversation_id": number,"created_at"?: string,"expires_at"?: string | null,"id"?: never,"intent"?: string | null,"is_good_example"?: boolean,"reply_to_id"?: number | null,"sender": Database["public"]['Enums']["sender_type"]
+                    "attachments"?: Json | null,"body"?: string,"bot_meta"?: Json | null,"conversation_id": number,"created_at"?: string,"expires_at"?: string | null,"id"?: never,"intent"?: string | null,"is_good_example"?: boolean,"kind"?: string,"proposal_id"?: number | null,"reply_to_id"?: number | null,"sender": Database["public"]['Enums']["sender_type"]
                   }
                   Update: {
-                    "attachments"?: Json | null,"body"?: string,"bot_meta"?: Json | null,"conversation_id"?: number,"created_at"?: string,"expires_at"?: string | null,"id"?: never,"intent"?: string | null,"is_good_example"?: boolean,"reply_to_id"?: number | null,"sender"?: Database["public"]['Enums']["sender_type"]
+                    "attachments"?: Json | null,"body"?: string,"bot_meta"?: Json | null,"conversation_id"?: number,"created_at"?: string,"expires_at"?: string | null,"id"?: never,"intent"?: string | null,"is_good_example"?: boolean,"kind"?: string,"proposal_id"?: number | null,"reply_to_id"?: number | null,"sender"?: Database["public"]['Enums']["sender_type"]
                   }
                   Relationships: [
                     {
@@ -287,6 +286,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "conversations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_proposal_id_fkey"
+      columns: ["proposal_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_proposal_id_fkey"
+      columns: ["proposal_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
     },{
       foreignKeyName: "messages_reply_to_id_fkey"
       columns: ["reply_to_id"]
@@ -877,8 +888,39 @@ isOneToOne: false
 "customer_respond_proposal":
 { Args: { "p_accept": boolean,"p_note"?: string,"p_order_id": number }; Returns: undefined
                            },
+"delete_push_subscription":
+{ Args: { "p_endpoint": string }; Returns: undefined
+                           },
 "get_order_by_public_id":
 { Args: { "p_public_id": string }; Returns: Json
+                           },
+"guest_ensure_conversation":
+{ Args: { "p_guest_token": string }; Returns: number
+                           },
+"guest_fetch_messages":
+{ Args: { "p_guest_token": string }; Returns: {
+              "attachments": Json | null,
+"body": string,
+"bot_meta": Json | null,
+"conversation_id": number,
+"created_at": string,
+"expires_at": string | null,
+"id": number,
+"intent": string | null,
+"is_good_example": boolean,
+"kind": string,
+"proposal_id": number | null,
+"reply_to_id": number | null,
+"sender": Database["public"]['Enums']["sender_type"]
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "messages"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"guest_send_message":
+{ Args: { "p_body": string,"p_guest_token": string }; Returns: undefined
                            },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
@@ -920,6 +962,9 @@ isOneToOne: false
                            },
 "slot_load":
 { Args: { "p_from": string,"p_to": string }; Returns: number
+                           },
+"upsert_push_subscription":
+{ Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string,"p_user_agent"?: string }; Returns: undefined
                            },
 "validate_cart":
 { Args: { "p_items": Json }; Returns: {

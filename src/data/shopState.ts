@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
+import { readBoolSetting } from '@/features/admin/reminders'
 
 export type ClosedDate = Database['public']['Tables']['closed_dates']['Row']
 
@@ -22,7 +23,7 @@ export async function fetchAcceptingState(): Promise<AcceptingState> {
   const paused = byKey.get('paused_until')
 
   return {
-    accepting: accepting === true || accepting === 'true',
+    accepting: readBoolSetting(accepting, true),
     pausedUntil: typeof paused === 'string' ? paused : null,
   }
 }
