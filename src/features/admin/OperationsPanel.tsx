@@ -161,6 +161,7 @@ export function OperationsPanel({ onChanged }: { onChanged?: () => void }) {
                   disabled={busy}
                   onClick={() => {
                     const minutes = pauseMinutes === 'manual' ? null : Number(pauseMinutes)
+                    if (!window.confirm(`Tạm ngưng nhận đơn${minutes ? ` ${minutes} phút` : ' đến khi mở lại'}?`)) return
                     const until =
                       minutes === null ? null : new Date(Date.now() + minutes * 60_000).toISOString()
                     void applyAccepting(false, until)
@@ -230,7 +231,10 @@ export function OperationsPanel({ onChanged }: { onChanged?: () => void }) {
                   type="button"
                   className="button button--ghost"
                   disabled={busy}
-                  onClick={() => void handleRemoveDay(row.day)}
+                   onClick={() => {
+                     if (!window.confirm(`Bỏ ngày nghỉ ${row.day}?`)) return
+                     void handleRemoveDay(row.day)
+                   }}
                 >
                   Bỏ
                 </button>

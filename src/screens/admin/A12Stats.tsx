@@ -86,7 +86,28 @@ function computeStats(orders: RowRecord[], items: RowRecord[]): Stats {
   }
 }
 
-/** A-12 — Thống kê (/admin/stats). Chỉ đọc. */
+function exportCsv(orders: RowRecord[]) {
+  const header = ['Mã đơn', 'Khách', 'SĐT', 'Loại', 'Trạng thái', 'Tổng tiền', 'Thời gian tạo']
+  const rows = orders.map((o) => [
+    String(o.code ?? ''),
+    String(o.contact_name ?? ''),
+    String(o.contact_phone ?? ''),
+    String(o.type ?? ''),
+    String(o.status ?? ''),
+    String(o.total ?? 0),
+    o.created_at ? new Date(String(o.created_at)).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '',
+  ])
+  const csv = [header, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    .join('\n')
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `don-hang-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
 export function A12Stats() {
   const [from, setFrom] = useState(daysAgoIso(30))
   const [to, setTo] = useState(todayIso())
@@ -139,14 +160,24 @@ export function A12Stats() {
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Tải lại"
-            onClick={() => setReloadKey((key) => key + 1)}
-          >
-            <RefreshCw aria-hidden="true" />
-          </button>
+          <>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => exportCsv(inRange)}
+              disabled={inRange.length === 0}
+            >
+              Xuất CSV
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Tải lại"
+              onClick={() => setReloadKey((key) => key + 1)}
+            >
+              <RefreshCw aria-hidden="true" />
+            </button>
+          </>
         }
       >
         <label className="admin-field__label" htmlFor="from">

@@ -15,6 +15,8 @@ import {
   adminMarkMessengerHandoff,
   adminMarkReady,
   adminMarkRefunded,
+  adminSetInternalNote,
+  adminSetNeedsAttention,
   adminProposeAdjustment,
   adminRejectRequest,
   adminResolveCancelRequest,
@@ -52,6 +54,9 @@ export function A03OrderDetail() {
   const [feeInput, setFeeInput] = useState('0')
   const [adjustInput, setAdjustInput] = useState('0')
   const [note, setNote] = useState('')
+  const [internalNote, setInternalNote] = useState('')
+  const [attentionReason, setAttentionReason] = useState('')
+  const [copiedBill, setCopiedBill] = useState(false)
 
   useEffect(() => {
     if (!Number.isInteger(orderId)) return
@@ -64,6 +69,8 @@ export function A03OrderDetail() {
         setFeeInput(String(detail.delivery_fee))
         setAdjustInput(String(detail.adjustment_amount))
         setNote(detail.adjustment_note ?? '')
+        setInternalNote(detail.internal_note ?? '')
+        setAttentionReason(detail.attention_reason ?? '')
         setState('success')
       })
       .catch((err: unknown) => {
@@ -127,6 +134,11 @@ export function A03OrderDetail() {
                 <span className="admin-badge admin-badge--readonly">
                   {STATUS_LABELS[order.status]}
                 </span>
+                {order.needs_attention ? (
+                  <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>
+                    Cần chú ý{order.attention_reason ? `: ${order.attention_reason}` : ''}
+                  </span>
+                ) : null}
                 <span className="admin-field__hint">{TYPE_LABELS[order.type]}</span>
               </div>
 
@@ -255,6 +267,34 @@ export function A03OrderDetail() {
                 <strong>Tổng {formatVnd(order.total)}</strong>
               </div>
 
+              <div className="admin-actions" style={{ marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => {
+                    const lines = [
+                      `Đơn ${order.code}`,
+                      `Khách: ${order.contact_name ?? '—'} · ${order.contact_phone ?? '—'}`,
+                      `Loại: ${TYPE_LABELS[order.type]}`,
+                      ...order.items.map(
+                        (item) =>
+                          `${item.quantity}x ${item.product_name}${variantSummary(item) ? ` (${variantSummary(item)})` : ''} — ${formatVnd(item.line_total)}`,
+                      ),
+                      `Tạm tính: ${formatVnd(order.subtotal)}`,
+                      `Phí ship: ${formatVnd(order.delivery_fee)}`,
+                      `Điều chỉnh: ${formatVnd(order.adjustment_amount)}`,
+                      `Tổng: ${formatVnd(order.total)}`,
+                    ]
+                    void navigator.clipboard.writeText(lines.join('\n')).then(() => {
+                      setCopiedBill(true)
+                      window.setTimeout(() => setCopiedBill(false), 2000)
+                    })
+                  }}
+                >
+                  {copiedBill ? 'Đã chép' : 'Chép nội dung đơn'}
+                </button>
+              </div>
+
               {order.cancel_requested_at ? (
                 <div className="admin-panel">
                   <p className="admin-error">
@@ -295,6 +335,84 @@ export function A03OrderDetail() {
               ) : null}
 
               {order.note ? <p className="admin-field__hint">Ghi chú khách: {order.note}</p> : null}
+
+              <div className="admin-panel">
+                <p className="admin-panel__title">Ghi chú nội bộ</p>
+                <textarea
+                  className="admin-input"
+                  rows={3}
+                  value={internalNote}
+                  onChange={(event) => setInternalNote(event.target.value)}
+                  placeholder="Ghi chú chỉ quán thấy..."
+                />
+                <div className="admin-actions" style={{ marginTop: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="button button--secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        () => adminSetInternalNote(order.id, internalNote),
+                        'Đã lưu ghi chú nội bộ.',
+                      )
+                    }
+                  >
+                    Lưu ghi chú
+                  </button>
+                </div>
+              </div>
+
+              <div className="admin-panel">
+                <p className="admin-panel__title">Cờ cần chú ý</p>
+                {order.needs_attention ? (
+                  <p className="admin-error">
+                    Đang bật: {order.attention_reason ?? 'không có lý do'}
+                  </p>
+                ) : null}
+                <div className="admin-field">
+                  <label className="admin-field__label" htmlFor="attention-reason">
+                    Lý do (tuỳ chọn)
+                  </label>
+                  <input
+                    id="attention-reason"
+                    className="admin-input"
+                    value={attentionReason}
+                    onChange={(event) => setAttentionReason(event.target.value)}
+                    placeholder="Ví dụ: khách khó tính, cần theo dõi..."
+                  />
+                </div>
+                <div className="admin-actions" style={{ marginTop: '0.5rem' }}>
+                  {order.needs_attention ? (
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          () => adminSetNeedsAttention(order.id, false, null),
+                          'Đã tắt cờ cần chú ý.',
+                        )
+                      }
+                    >
+                      Tắt cờ
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          () => adminSetNeedsAttention(order.id, true, attentionReason),
+                          'Đã bật cờ cần chú ý.',
+                        )
+                      }
+                    >
+                      Bật cờ cần chú ý
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             {message ? <p className="admin-success">{message}</p> : null}

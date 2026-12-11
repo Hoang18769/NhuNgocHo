@@ -369,6 +369,7 @@ function OrderCard({
             {claimed ? <span className="admin-badge admin-badge--editable">Đã báo chuyển</span> : null}
             {order.cancel_requested_at ? <span className="admin-badge admin-badge--readonly">Xin huỷ{order.cancel_request_late ? ' muộn' : ''}</span> : null}
             {order.status === 'request' && isOverdue({ request_expires_at: order.request_expires_at }) ? <span className="admin-badge admin-badge--editable">Quá hạn</span> : null}
+            {order.needs_attention ? <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>⚠ Cần chú ý</span> : null}
           </div>
 
           <div className="admin-row__meta">
@@ -388,6 +389,7 @@ function OrderCard({
           </div>
 
           {order.note ? <div className="admin-row__meta">Ghi chú: {order.note}</div> : null}
+          {order.internal_note ? <div className="admin-row__meta" style={{ color: '#dc2626' }}>Nội bộ: {order.internal_note}</div> : null}
 
           <div className="admin-order-card__totals">
             <span className="admin-field__hint">

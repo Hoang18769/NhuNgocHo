@@ -17,6 +17,8 @@ export type SettingField = {
   step?: number
   /** Cho phép để trống = null (chưa đặt). */
   nullable?: boolean
+  /** Thay đổi rủi ro cần xác nhận trước khi lưu. */
+  risky?: boolean
 }
 
 export type SettingGroup = {
@@ -32,7 +34,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
   {
     title: 'Tạm ngưng',
     fields: [
-      { key: 'accepting_orders', label: 'Đang nhận đơn', kind: 'boolean' },
+      { key: 'accepting_orders', label: 'Đang nhận đơn', kind: 'boolean', risky: true },
       { key: 'pause_default_min', label: 'Tạm ngưng mặc định', kind: 'number', unit: 'phút', min: 1 },
       { key: 'auto_reset_sold_out', label: 'Tự bật lại món hết hàng mỗi sáng', kind: 'boolean' },
     ],
@@ -89,7 +91,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
   {
     title: 'Thanh toán',
     fields: [
-      { key: 'payment_qr_image_url', label: 'Ảnh QR MoMo', kind: 'text', nullable: true },
+      { key: 'payment_qr_image_url', label: 'Ảnh QR MoMo', kind: 'text', nullable: true, risky: true },
       { key: 'payment_message_template', label: 'Lời nhắn sẵn khi chuyển khoản', kind: 'longtext', nullable: true },
     ],
   },

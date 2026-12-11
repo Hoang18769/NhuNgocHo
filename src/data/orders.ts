@@ -236,6 +236,38 @@ export async function adminMarkConversationRead(conversationId: number): Promise
   if (error) throw new Error(error.message)
 }
 
+export async function adminSetInternalNote(orderId: number, note: string): Promise<void> {
+  const { error } = await supabase
+    .from('orders')
+    .update({ internal_note: note.trim() || null })
+    .eq('id', orderId)
+  if (error) throw error
+  // Ghi sự kiện
+  await supabase.from('order_events').insert({
+    order_id: orderId,
+    event: 'internal_note_updated',
+    actor: 'admin',
+    data: { note: note.trim() || null },
+  })
+}
+
+export async function adminSetNeedsAttention(
+  orderId: number,
+  needs: boolean,
+  reason: string | null,
+): Promise<void> {
+  const { error } = await supabase
+    .from('orders')
+    .update({ needs_attention: needs, attention_reason: needs ? (reason?.trim() || null) : null })
+    .eq('id', orderId)
+  if (error) throw error
+  await supabase.from('order_events').insert({
+    order_id: orderId,
+    event: needs ? 'attention_flagged' : 'attention_cleared',
+    actor: 'admin',
+    data: { reason: needs ? (reason?.trim() || null) : null },
+  })
+}
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   request: 'Chờ duyệt',
   new: 'Đã nhận',

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { friendlyDataError } from '@/lib/errors'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
@@ -9,6 +9,7 @@ import type { Database } from '@/types/database'
 
 type Conversation = Database['public']['Tables']['conversations']['Row']
 type Message = Database['public']['Tables']['messages']['Row']
+type MessageRef = Database['public']['Tables']['message_refs']['Row']
 
 async function fetchConversations(): Promise<Conversation[]> {
   const { data, error } = await supabase
@@ -31,19 +32,49 @@ async function fetchMessages(conversationId: number): Promise<Message[]> {
   return data ?? []
 }
 
-/** A-10 — Chat (/admin/chat). Trả lời qua R-23 (admin_reply). */
+async function fetchMessageRefs(conversationId: number): Promise<MessageRef[]> {
+  const { data: msgs } = await supabase
+    .from('messages')
+    .select('id')
+    .eq('conversation_id', conversationId)
+  const ids = (msgs ?? []).map((m) => m.id)
+  if (ids.length === 0) return []
+  const { data, error } = await supabase
+    .from('message_refs')
+    .select('*')
+    .in('message_id', ids)
+  if (error) throw new Error(error.message)
+  return data ?? []
+}
+
+function isUnread(conv: Conversation): boolean {
+  if (!conv.admin_last_read_at) return true
+  return new Date(conv.last_message_at) > new Date(conv.admin_last_read_at)
+}
+
+/** A-10 — Chat (/admin/chat). Messenger-style: danh sách hội thoại + hội thoại đang chọn. */
 export function A10Chat() {
   const [state, setState] = useState<'loading' | 'error' | 'empty' | 'success'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
+  const [messageRefs, setMessageRefs] = useState<MessageRef[]>([])
   const [messageError, setMessageError] = useState<string | null>(null)
   const [body, setBody] = useState('')
   const [isGoodExample, setIsGoodExample] = useState(false)
   const [sending, setSending] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
 
+  // Xin quyền thông báo khi mở trang chat
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      void Notification.requestPermission()
+    }
+  }, [])
+
+  // Tải danh sách hội thoại
   useEffect(() => {
     let cancelled = false
     fetchConversations()
@@ -58,46 +89,85 @@ export function A10Chat() {
         setState('error')
         setError(friendlyDataError(err))
       })
-    return () => {
-      cancelled = true
-    }
-    // activeId cố ý không phụ thuộc: chỉ chọn hội thoại đầu khi danh sách đổi.
+    return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey])
 
+  // Tải tin nhắn + refs khi đổi hội thoại
   useEffect(() => {
     if (activeId === null) return
     let cancelled = false
-    fetchMessages(activeId)
-      .then((data) => {
-        if (!cancelled) setMessages(data)
+    Promise.all([fetchMessages(activeId), fetchMessageRefs(activeId)])
+      .then(([msgs, refs]) => {
+        if (cancelled) return
+        setMessages(msgs)
+        setMessageRefs(refs)
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setMessageError(friendlyDataError(err))
-        }
+        if (!cancelled) setMessageError(friendlyDataError(err))
       })
-    // BR-55: mở hội thoại là đã đọc. Không bắt người dùng bấm thêm một nút.
-    void adminMarkConversationRead(activeId).catch(() => {
-      // Đánh dấu đọc lỗi không được chặn việc xem tin.
-    })
-    return () => {
-      cancelled = true
-    }
+    void adminMarkConversationRead(activeId).catch(() => {})
+    return () => { cancelled = true }
   }, [activeId, reloadKey])
+
+  // Realtime: lắng nghe tin nhắn mới trong hội thoại đang xem
+  useEffect(() => {
+    if (activeId === null) return
+    const channel = supabase
+      .channel(`admin-chat-${activeId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${activeId}` },
+        (payload) => {
+          const newMsg = payload.new as Message
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === newMsg.id)) return prev
+            return [...prev, newMsg]
+          })
+          // Hiện thông báo nếu tab không focus
+          if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+            new Notification('Tin nhắn mới', {
+              body: newMsg.body.slice(0, 100),
+              icon: '/icons/icon.svg',
+              tag: `chat-${activeId}`,
+            })
+          }
+        },
+      )
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [activeId])
+
+  // Realtime: lắng nghe thay đổi conversations (tin mới, thứ tự, chưa đọc)
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-conversations')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'conversations' },
+        () => {
+          // Reload danh sách hội thoại khi có thay đổi
+          void fetchConversations().then((data) => setConversations(data)).catch(() => {})
+        },
+      )
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [])
+
+  // Auto-scroll xuống cuối khi có tin mới
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
 
   async function send() {
     if (!body.trim() || activeId === null) return
     setMessageError(null)
     setSending(true)
     try {
-      // FR-33/BR-55: đi qua `admin_reply`, không ghi thẳng bảng `messages`.
-      // RPC này kiểm quyền admin, cập nhật `last_message_at` của hội thoại và giữ
-      // một transaction, nên danh sách hội thoại không lệch thời gian.
       await adminReply(activeId, body.trim(), { isGoodExample })
       setBody('')
       setIsGoodExample(false)
-      setReloadKey((key) => key + 1)
+      // Realtime sẽ tự thêm tin mới; không cần reload
     } catch (err) {
       setMessageError(friendlyDataError(err))
     } finally {
@@ -105,94 +175,150 @@ export function A10Chat() {
     }
   }
 
+  const activeConv = conversations.find((c) => c.id === activeId)
+
   return (
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader />
 
-      <div className="admin-panel">
-        <ScreenState
-          state={state}
-          errorMessage={error ?? 'Không tải được hội thoại.'}
-          onRetry={() => setReloadKey((key) => key + 1)}
-          emptyTitle="Chưa có hội thoại"
-          emptyDescription="Tin nhắn của khách sẽ hiện ở đây."
-        >
-          <div className="admin-form-grid">
-            <div className="admin-list">
-              {conversations.map((conversation) => (
-                <button
-                  key={conversation.id}
-                  type="button"
-                  className={
-                    conversation.id === activeId ? 'admin-row admin-tab active' : 'admin-row admin-tab'
-                  }
-                  onClick={() => setActiveId(conversation.id)}
-                  style={{ justifyContent: 'flex-start', textAlign: 'left' }}
-                >
-                  <span className="admin-row__main">
-                    <span className="admin-row__title">
-                      {conversation.customer_id ? `Khách #${conversation.customer_id}` : 'Vãng lai'}
-                      {conversation.guest_token ? ' (tạm 24 giờ)' : ''}
-                    </span>
-                    <span className="admin-row__meta">
-                      {formatDateTime(conversation.last_message_at)}
-                    </span>
+      <div className="admin-panel" style={{ display: 'flex', gap: '0', padding: 0, overflow: 'hidden', minHeight: '60vh' }}>
+        {/* Danh sách hội thoại (trái) */}
+        <div style={{ width: '280px', minWidth: '280px', borderRight: '1px solid var(--color-border, #e5e7eb)', overflowY: 'auto', maxHeight: '70vh' }}>
+          <ScreenState
+            state={state}
+            errorMessage={error ?? 'Không tải được hội thoại.'}
+            onRetry={() => setReloadKey((key) => key + 1)}
+            emptyTitle="Chưa có hội thoại"
+            emptyDescription="Tin nhắn của khách sẽ hiện ở đây."
+          >
+            {conversations.map((conversation) => (
+              <button
+                key={conversation.id}
+                type="button"
+                className={conversation.id === activeId ? 'admin-row admin-tab active' : 'admin-row admin-tab'}
+                onClick={() => setActiveId(conversation.id)}
+                style={{ justifyContent: 'flex-start', textAlign: 'left', width: '100%', border: 'none', borderBottom: '1px solid var(--color-border, #e5e7eb)', borderRadius: 0 }}
+              >
+                <span className="admin-row__main">
+                  <span className="admin-row__title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {conversation.customer_id ? `Khách #${conversation.customer_id}` : 'Vãng lai'}
+                    {conversation.guest_token ? ' (tạm 24 giờ)' : ''}
+                    {isUnread(conversation) ? (
+                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} />
+                    ) : null}
                   </span>
-                </button>
-              ))}
-            </div>
+                  <span className="admin-row__meta">
+                    {formatDateTime(conversation.last_message_at)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </ScreenState>
+        </div>
 
-            <div className="admin-panel">
-              <p className="admin-subheading">Tin nhắn</p>
-              {messageError ? <p className="admin-error">{messageError}</p> : null}
-              <div className="admin-list" style={{ maxHeight: '360px', overflowY: 'auto' }}>
+        {/* Hội thoại đang chọn (phải) */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          {activeConv ? (
+            <>
+              {/* Header */}
+              <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--color-border, #e5e7eb)', fontWeight: 600 }}>
+                {activeConv.customer_id ? `Khách #${activeConv.customer_id}` : 'Vãng lai'}
+                {activeConv.guest_token ? ' (tạm 24 giờ)' : ''}
+              </div>
+
+              {/* Tin nhắn */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', maxHeight: '50vh' }}>
+                {messageError ? <p className="admin-error">{messageError}</p> : null}
                 {messages.length === 0 ? (
                   <p className="admin-field__hint">Chưa có tin nhắn.</p>
                 ) : (
-                  messages.map((message) => (
-                    <div className="admin-row" key={message.id}>
-                      <div className="admin-row__main">
-                        <span className="admin-row__meta">
-                          {message.sender === 'staff' ? 'Quán' : 'Khách'} ·{' '}
-                          {formatDateTime(message.created_at)}
-                          {message.is_good_example ? ' ★' : ''}
-                        </span>
-                        <span className="admin-row__title" style={{ fontWeight: 400 }}>
-                          {message.body}
-                        </span>
+                  messages.map((message) => {
+                    const refs = messageRefs.filter((r) => r.message_id === message.id)
+                    return (
+                      <div
+                        key={message.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: message.sender === 'staff' ? 'flex-end' : 'flex-start',
+                          marginBottom: '0.75rem',
+                        }}
+                      >
+                        <div
+                          style={{
+                            maxWidth: '75%',
+                            padding: '0.5rem 0.75rem',
+                            borderRadius: '12px',
+                            background: message.sender === 'staff' ? '#2563eb' : '#f3f4f6',
+                            color: message.sender === 'staff' ? '#fff' : '#111',
+                          }}
+                        >
+                          <div style={{ fontSize: '0.75rem', opacity: 0.7, marginBottom: '0.25rem' }}>
+                            {message.sender === 'staff' ? 'Quán' : 'Khách'} · {formatDateTime(message.created_at)}
+                            {message.is_good_example ? ' ★' : ''}
+                          </div>
+                          <div>{message.body}</div>
+                          {refs.length > 0 ? (
+                            <div style={{ marginTop: '0.25rem', fontSize: '0.75rem', opacity: 0.8 }}>
+                              {refs.map((ref) => (
+                                <span key={ref.id} style={{ marginRight: '0.25rem' }}>
+                                  {ref.order_id ? `Đơn #${ref.order_id}` : ''}
+                                  {ref.product_id ? `Món #${ref.product_id}` : ''}
+                                  {ref.note ? ` — ${ref.note}` : ''}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    )
+                  })
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
-              <textarea
-                className="admin-input admin-textarea--short"
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                maxLength={1000}
-                placeholder="Trả lời khách…"
-                aria-label="Nội dung trả lời"
-              />
-              <label className="admin-checkbox">
-                <input
-                  type="checkbox"
-                  checked={isGoodExample}
-                  onChange={(event) => setIsGoodExample(event.target.checked)}
+              {/* Input */}
+              <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid var(--color-border, #e5e7eb)' }}>
+                <textarea
+                  className="admin-input admin-textarea--short"
+                  value={body}
+                  onChange={(event) => setBody(event.target.value)}
+                  maxLength={1000}
+                  placeholder="Trả lời khách…"
+                  aria-label="Nội dung trả lời"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      void send()
+                    }
+                  }}
                 />
-                Đánh dấu là câu trả lời mẫu
-              </label>
-              <button
-                type="button"
-                className="button button--primary"
-                disabled={sending || !body.trim()}
-                onClick={() => void send()}
-              >
-                {sending ? 'Đang gửi…' : 'Gửi'}
-              </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+                  <label className="admin-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={isGoodExample}
+                      onChange={(event) => setIsGoodExample(event.target.checked)}
+                    />
+                    Câu trả lời mẫu
+                  </label>
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    disabled={sending || !body.trim()}
+                    onClick={() => void send()}
+                    style={{ marginLeft: 'auto' }}
+                  >
+                    {sending ? 'Đang gửi…' : 'Gửi'}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
+              Chọn một hội thoại để xem tin nhắn
             </div>
-          </div>
-        </ScreenState>
+          )}
+        </div>
       </div>
     </section>
   )

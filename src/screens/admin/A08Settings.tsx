@@ -93,6 +93,7 @@ export function A08Settings() {
   }, [reloadKey])
 
   async function saveField(field: SettingField) {
+    if (field.risky && !window.confirm(`Bạn chắc chắn muốn thay đổi “${field.label}”?`)) return
     setError(null)
     setMessage(null)
     setSavingKey(field.key)

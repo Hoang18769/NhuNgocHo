@@ -57,10 +57,28 @@ export function C12Chat() {
   }, [])
 
   useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      void Notification.requestPermission()
+    }
+  }, [])
+
+  useEffect(() => {
     void load()
   }, [load])
 
-  // BR-57: cập nhật thời gian thực khi đang mở trang (chỉ cho khách đăng nhập).
+  // Polling cho vãng lai (Realtime không hoạt động vì RLS chặn anon).
+  useEffect(() => {
+    if (!isGuest || !guestToken) return
+    const interval = setInterval(async () => {
+      try {
+        const msgs = await fetchGuestMessages(guestToken)
+        setMessages(msgs)
+      } catch {
+        // Bỏ qua lỗi polling
+      }
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [isGuest, guestToken])
   useEffect(() => {
     if (!conversation || isGuest) return
     const channel = supabase
@@ -71,6 +89,14 @@ export function C12Chat() {
         (payload) => {
           const row = payload.new as Message
           setMessages((rows) => (rows.some((item) => item.id === row.id) ? rows : [...rows, row]))
+          // Hiện thông báo nếu tab không focus và tin từ quán
+          if (row.sender === 'staff' && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+            new Notification('Quán trả lời', {
+              body: row.body.slice(0, 100),
+              icon: '/icons/icon.svg',
+              tag: `chat-${conversation.id}`,
+            })
+          }
         },
       )
       .subscribe()
