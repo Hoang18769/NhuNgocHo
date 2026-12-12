@@ -21,7 +21,13 @@ import {
   adminApproveRequest,
   adminCancelOrder,
   adminCompleteOrder,
+  adminConfirmPayment,
+  adminMarkMessengerHandoff,
   adminMarkReady,
+  adminProposeAdjustment,
+  adminRejectRequest,
+  adminResolveCancelRequest,
+  adminSetNeedsAttention,
   fetchOrderQueue,
   fetchRecentOrders,
 } from '@/data/orders'
@@ -68,7 +74,10 @@ export function A02Dashboard() {
   const [reloadKey, setReloadKey] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
-  const [soundOn, setSoundOn] = useState(true)
+  const soundOn = true
+  const [prepOpen, setPrepOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+
 
   const knownIds = useRef<Set<number>>(new Set())
   const firstLoad = useRef(true)
@@ -171,89 +180,130 @@ export function A02Dashboard() {
   return (
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader>
-        <input
-          className="admin-input"
-          type="search"
-          placeholder="Tìm mã đơn, tên khách, SĐT"
-          aria-label="Tìm đơn"
-          value={filter.search}
-          onChange={(event) => setFilter((prev) => ({ ...prev, search: event.target.value }))}
-        />
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Bật/tắt âm báo"
-          aria-pressed={soundOn}
-          onClick={() => setSoundOn((value) => !value)}
-        >
-          {soundOn ? '🔔' : '🔕'}
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Tải lại"
-          onClick={() => setReloadKey((key) => key + 1)}
-        >
-          <RefreshCw aria-hidden="true" />
-        </button>
-        <span
-          title={
-            realtimeStatus === 'live'
-              ? 'Đang kết nối trực tiếp' + (wakeLock.active ? ' · Màn hình luôn sáng' : '')
-              : realtimeStatus === 'lost'
-                ? 'Mất kết nối — làm mới mỗi 15 giây' + (wakeLock.active ? ' · Màn hình luôn sáng' : '')
-                : 'Đang kết nối…' + (wakeLock.active ? ' · Màn hình luôn sáng' : '')
-          }
-          style={{
-            fontSize: '14px',
-            color: realtimeStatus === 'live' ? 'var(--color-success)' : realtimeStatus === 'lost' ? 'var(--color-danger)' : 'var(--color-text-muted)',
-            cursor: 'default',
-          }}
-        >
-          {realtimeStatus === 'live' ? '●' : realtimeStatus === 'lost' ? '⚠' : '○'}
-        </span>
-        <select
-          className="admin-select"
-          aria-label="Lọc trạng thái"
-          value={filter.status}
-          onChange={(event) =>
-            setFilter((prev) => ({ ...prev, status: event.target.value as QueueFilter['status'] }))
-          }
-        >
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="admin-select"
-          aria-label="Lọc loại đơn"
-          value={filter.type}
-          onChange={(event) =>
-            setFilter((prev) => ({ ...prev, type: event.target.value as QueueFilter['type'] }))
-          }
-        >
-          {TYPE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="admin-select"
-          aria-label="Sắp xếp"
-          value={sort}
-          onChange={(event) => setSort(event.target.value as QueueSort)}
-        >
-          {SORT_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              Sắp: {option.label}
-            </option>
-          ))}
-        </select>
+        <div className="admin-toolbar-rows">
+          <div className="admin-toolbar-row admin-toolbar-row--1">
+            <input
+              className="admin-input admin-search"
+              type="search"
+              placeholder="Tìm mã đơn, tên khách, SĐT"
+              aria-label="Tìm đơn"
+              value={filter.search}
+              onChange={(event) => setFilter((prev) => ({ ...prev, search: event.target.value }))}
+            />
+            <span
+              className="admin-realtime-dot"
+              title={
+                realtimeStatus === 'live'
+                  ? 'Đang kết nối trực tiếp' + (wakeLock.active ? ' · Màn hình luôn sáng' : '')
+                  : realtimeStatus === 'lost'
+                    ? 'Mất kết nối — làm mới mỗi 15 giây' + (wakeLock.active ? ' · Màn hình luôn sáng' : '')
+                    : 'Đang kết nối…' + (wakeLock.active ? ' · Màn hình luôn sáng' : '')
+              }
+              style={{
+                color: realtimeStatus === 'live' ? 'var(--color-success)' : realtimeStatus === 'lost' ? 'var(--color-danger)' : 'var(--color-text-muted)',
+              }}
+            >
+              {realtimeStatus === 'live' ? '●' : realtimeStatus === 'lost' ? '⚠' : '○'}
+            </span>
+            {realtimeStatus !== 'live' ? (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Tải lại"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
+                <RefreshCw aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Bộ lọc"
+              onClick={() => setFilterOpen((v) => !v)}
+            >
+              ▾
+            </button>
+            <button
+              type="button"
+              className="button button--secondary button--sm"
+              onClick={() => setPrepOpen(true)}
+            >
+              Món tiếp theo
+            </button>
+          </div>
+        </div>
         {/* Thông tin "đã báo chuyển khoản" đã có trong thẻ đơn (badge). */}
       </AdminPageHeader>
+
+      {filterOpen ? (
+        <div
+          className="admin-prep-modal__backdrop"
+          role="presentation"
+          onClick={() => setFilterOpen(false)}
+        >
+          <div
+            className="admin-prep-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bộ lọc"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="admin-prep-modal__head">
+              <p className="admin-subheading" style={{ margin: 0 }}>Bộ lọc</p>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Đóng"
+                onClick={() => setFilterOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              <select
+                className="admin-select"
+                aria-label="Lọc trạng thái"
+                value={filter.status}
+                onChange={(event) =>
+                  setFilter((prev) => ({ ...prev, status: event.target.value as QueueFilter['status'] }))
+                }
+              >
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="admin-select"
+                aria-label="Lọc loại đơn"
+                value={filter.type}
+                onChange={(event) =>
+                  setFilter((prev) => ({ ...prev, type: event.target.value as QueueFilter['type'] }))
+                }
+              >
+                {TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="admin-select"
+                aria-label="Sắp xếp"
+                value={sort}
+                onChange={(event) => setSort(event.target.value as QueueSort)}
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    Sắp: {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {!wakeLock.active && wakeLock.error ? (
         <p className="admin-field__hint" style={{ margin: 0 }}>
@@ -276,22 +326,47 @@ export function A02Dashboard() {
             busyId={busyId}
             run={run}
           />
-          <aside className="admin-prep-side" aria-label="Món tiếp theo">
-            <p className="admin-subheading">Món tiếp theo</p>
-            {prep.length > 0 ? (
-              <ul className="admin-prep-side__list">
-                {prep.slice(0, 12).map((row) => (
-                  <li key={row.order_item_id} className="admin-prep-side__item">
-                    <span className="admin-prep-side__code">#{row.order_code}</span>
-                    <span>{row.quantity} × {row.product_name}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="admin-prep-side__empty">Chưa có món nào chờ làm</div>
-            )}
-          </aside>
         </div>
+
+        {prepOpen ? (
+          <div
+            className="admin-prep-modal__backdrop"
+            role="presentation"
+            onClick={() => setPrepOpen(false)}
+          >
+            <div
+              className="admin-prep-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Món tiếp theo"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="admin-prep-modal__head">
+                <p className="admin-subheading" style={{ margin: 0 }}>Món tiếp theo</p>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Đóng"
+                  onClick={() => setPrepOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              {prep.length > 0 ? (
+                <ul className="admin-prep-side__list">
+                  {prep.slice(0, 20).map((row) => (
+                    <li key={row.order_item_id} className="admin-prep-side__item">
+                      <span className="admin-prep-side__code">#{row.order_code}</span>
+                      <span>{row.quantity} × {row.product_name}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="admin-prep-side__empty">Chưa có món nào chờ làm</div>
+              )}
+            </div>
+          </div>
+        ) : null}
       </ScreenState>
     </section>
   )
@@ -350,14 +425,29 @@ function OrderCard({
 }) {
   const busy = busyId === order.id
   const claimed = order.payment_status === 'claimed'
+  const [proposeOpen, setProposeOpen] = useState(false)
+  const [feeInput, setFeeInput] = useState(String(order.delivery_fee ?? 0))
+  const [adjustInput, setAdjustInput] = useState(String(order.adjustment_amount ?? 0))
+  const [proposeNote, setProposeNote] = useState(order.adjustment_note ?? '')
+  // Đồng bộ khi đơn reload (reloadKey) thay đổi.
+  useEffect(() => {
+    setFeeInput(String(order.delivery_fee ?? 0))
+    setAdjustInput(String(order.adjustment_amount ?? 0))
+    setProposeNote(order.adjustment_note ?? '')
+  }, [order.id, order.updated_at])
+
+  const hasCancelRequest = Boolean(order.cancel_requested_at)
 
   return (
     <div
-      className={`admin-panel admin-order-card${order.cancel_requested_at ? ' admin-panel--cancel-request' : ''}`}
-      onClick={() => {
-        // Bấm vào đơn để xem chi tiết; bỏ qua khi bấm nút.
-      }}
+      className={`admin-panel admin-order-card${hasCancelRequest ? ' admin-panel--cancel-request' : ''}`}
     >
+      {hasCancelRequest ? (
+        <div className="admin-cancel-banner" role="alert">
+          ⚠ Khách xin huỷ{order.cancel_request_late ? ' (MUỘN)' : ''} · {order.cancel_request_reason ?? 'không rõ lý do'}
+        </div>
+      ) : null}
+
       <div className="admin-order-card__row">
         <div className="admin-order-card__info">
           <div className="admin-toolbar" style={{ gap: '6px' }}>
@@ -367,9 +457,9 @@ function OrderCard({
             <span className="admin-badge admin-badge--readonly">{STATUS_LABELS[order.status]}</span>
             <span className="admin-field__hint">{TYPE_LABELS[order.type]}</span>
             {claimed ? <span className="admin-badge admin-badge--editable">Đã báo chuyển</span> : null}
-            {order.cancel_requested_at ? <span className="admin-badge admin-badge--readonly">Xin huỷ{order.cancel_request_late ? ' muộn' : ''}</span> : null}
+            {hasCancelRequest ? <span className="admin-badge admin-badge--readonly">Xin huỷ{order.cancel_request_late ? ' muộn' : ''}</span> : null}
             {order.status === 'request' && isOverdue({ request_expires_at: order.request_expires_at }) ? <span className="admin-badge admin-badge--editable">Quá hạn</span> : null}
-            {order.needs_attention ? <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>⚠ Cần chú ý</span> : null}
+            {order.needs_attention ? <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>Đơn cần chú ý</span> : null}
           </div>
 
           <div className="admin-row__meta">
@@ -389,7 +479,12 @@ function OrderCard({
           </div>
 
           {order.note ? <div className="admin-row__meta">Ghi chú: {order.note}</div> : null}
-          {order.internal_note ? <div className="admin-row__meta" style={{ color: '#dc2626' }}>Nội bộ: {order.internal_note}</div> : null}
+
+          {order.needs_attention ? (
+            <div className="admin-row__meta" style={{ color: '#dc2626' }}>
+              Đơn cần chú ý{order.attention_reason ? `: ${order.attention_reason}` : ''}
+            </div>
+          ) : null}
 
           <div className="admin-order-card__totals">
             <span className="admin-field__hint">
@@ -400,6 +495,31 @@ function OrderCard({
         </div>
 
         <div className="admin-order-card__actions">
+          {/* Yêu cầu huỷ từ khách: xử lý ngay trên dashboard. */}
+          {hasCancelRequest ? (
+            <>
+              <button
+                type="button"
+                className="button button--primary button--sm"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm('Chấp nhận huỷ đơn này?')) return
+                  void run(order.id, () => adminResolveCancelRequest(order.id, true))
+                }}
+              >
+                Chấp nhận huỷ
+              </button>
+              <button
+                type="button"
+                className="button button--secondary button--sm"
+                disabled={busy}
+                onClick={() => void run(order.id, () => adminResolveCancelRequest(order.id, false))}
+              >
+                Từ chối huỷ
+              </button>
+            </>
+          ) : null}
+
           {order.status === 'request' ? (
             <>
               <button
@@ -410,10 +530,98 @@ function OrderCard({
               >
                 Chấp nhận
               </button>
-              <Link className="button button--secondary button--sm" to={`/admin/orders/${order.id}`}>
-                Báo phí/Từ chối
-              </Link>
+              <button
+                type="button"
+                className="button button--secondary button--sm"
+                disabled={busy}
+                onClick={() => setProposeOpen((v) => !v)}
+              >
+                Báo phí
+              </button>
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                disabled={busy}
+                onClick={() => {
+                  const reason = window.prompt('Lý do từ chối:')
+                  if (reason?.trim()) {
+                    void run(order.id, () => adminRejectRequest(order.id, reason.trim()))
+                  }
+                }}
+              >
+                Từ chối
+              </button>
+              {!hasCancelRequest ? (
+                <button
+                  type="button"
+                  className="button button--danger button--sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const reason = window.prompt('Lý do huỷ đơn:')
+                    if (reason?.trim()) {
+                      void run(order.id, () => adminCancelOrder(order.id, reason.trim()))
+                    }
+                  }}
+                >
+                  Huỷ
+                </button>
+              ) : null}
             </>
+          ) : null}
+
+          {proposeOpen && order.status === 'request' ? (
+            <div className="admin-sticky-note admin-sticky-note--form" style={{ width: '100%' }}>
+              <div className="admin-field">
+                <label className="admin-field__label">Phí ship (đ)</label>
+                <input
+                  className="admin-input"
+                  inputMode="numeric"
+                  value={feeInput}
+                  onChange={(event) => setFeeInput(event.target.value)}
+                />
+              </div>
+              <div className="admin-field">
+                <label className="admin-field__label">Điều chỉnh (đ)</label>
+                <input
+                  className="admin-input"
+                  inputMode="numeric"
+                  value={adjustInput}
+                  onChange={(event) => setAdjustInput(event.target.value)}
+                />
+              </div>
+              <div className="admin-field">
+                <label className="admin-field__label">Ghi chú gửi khách</label>
+                <input
+                  className="admin-input"
+                  value={proposeNote}
+                  onChange={(event) => setProposeNote(event.target.value)}
+                />
+              </div>
+              <div className="admin-actions" style={{ marginTop: '0.25rem' }}>
+                <button
+                  type="button"
+                  className="button button--primary button--sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const fee = Number(feeInput) || 0
+                    const adjustment = adjustInput.trim().startsWith('-')
+                      ? -Math.abs(Number(adjustInput.replace('-', '')) || 0)
+                      : Number(adjustInput) || 0
+                    void run(order.id, () => adminProposeAdjustment(order.id, fee, adjustment, proposeNote))
+                    setProposeOpen(false)
+                  }}
+                >
+                  Gửi báo phí
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  onClick={() => setProposeOpen(false)}
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
           ) : null}
 
           {order.status === 'new' ? (
@@ -421,42 +629,109 @@ function OrderCard({
               <button
                 type="button"
                 className="button button--secondary button--sm"
+                style={{ padding: '0.2rem 0.4rem', fontSize: '0.7rem' }}
                 disabled={busy}
                 onClick={() => void run(order.id, () => adminAddEta(order.id, 30))}
               >
-                +30 phút
+                +30
               </button>
+              {order.type !== 'dine_in' ? (
+                <button
+                  type="button"
+                  className="button button--secondary button--sm"
+                  disabled={busy || Boolean(order.ready_at)}
+                  onClick={() => void run(order.id, () => adminMarkReady(order.id))}
+                >
+                  {order.ready_at ? 'Đã xong' : 'Xong món'}
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="button button--secondary button--sm"
-                disabled={busy || Boolean(order.ready_at)}
-                onClick={() => void run(order.id, () => adminMarkReady(order.id))}
-              >
-                {order.ready_at ? 'Đã xong' : 'Xong món'}
-              </button>
-              <button
-                type="button"
-                className="button button--primary button--sm"
+                className="button button--success button--sm"
                 disabled={busy}
                 onClick={() => void run(order.id, () => adminCompleteOrder(order.id, true))}
               >
                 Hoàn tất
               </button>
-              <button
-                type="button"
-                className="button button--ghost button--sm"
-                disabled={busy}
-                onClick={() => {
-                  const reason = window.prompt('Lý do huỷ đơn:')
-                  if (reason?.trim()) {
-                    void run(order.id, () => adminCancelOrder(order.id, reason.trim()))
-                  }
-                }}
-              >
-                Huỷ
-              </button>
+              {claimed ? (
+                <button
+                  type="button"
+                  className="button button--secondary button--sm"
+                  disabled={busy}
+                  onClick={() => void run(order.id, () => adminConfirmPayment(order.id))}
+                >
+                  Xác nhận tiền
+                </button>
+              ) : null}
+              {order.type === 'delivery' ? (
+                <button
+                  type="button"
+                  className="button button--secondary button--sm"
+                  disabled={busy}
+                  onClick={() => void run(order.id, () => adminMarkMessengerHandoff(order.id))}
+                >
+                  Chuyển Messenger
+                </button>
+              ) : null}
+              {!hasCancelRequest ? (
+                <button
+                  type="button"
+                  className="button button--danger button--sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const reason = window.prompt('Lý do huỷ đơn:')
+                    if (reason?.trim()) {
+                      void run(order.id, () => adminCancelOrder(order.id, reason.trim()))
+                    }
+                  }}
+                >
+                  Huỷ
+                </button>
+              ) : null}
+              {hasCancelRequest ? (
+                <>
+                  <button
+                    type="button"
+                    className="button button--primary button--sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!window.confirm('Chấp nhận huỷ đơn này?')) return
+                      void run(order.id, () => adminResolveCancelRequest(order.id, true))
+                    }}
+                  >
+                    Chấp nhận huỷ
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--secondary button--sm"
+                    disabled={busy}
+                    onClick={() => void run(order.id, () => adminResolveCancelRequest(order.id, false))}
+                  >
+                    Từ chối huỷ
+                  </button>
+                </>
+              ) : null}
             </>
           ) : null}
+
+          {/* Cờ cần chú ý: bật/tắt ngay trên dashboard. */}
+          <button
+            type="button"
+            className="button button--ghost button--sm"
+            aria-label={order.needs_attention ? 'Bỏ đánh dấu đơn cần chú ý' : 'Đánh dấu đơn cần chú ý'}
+            disabled={busy}
+            onClick={() => {
+              if (order.needs_attention) {
+                void run(order.id, () => adminSetNeedsAttention(order.id, false, null))
+              } else {
+                const reason = window.prompt('Lý do cần chú ý (tuỳ chọn):') ?? ''
+                void run(order.id, () => adminSetNeedsAttention(order.id, true, reason))
+              }
+            }}
+          style={{ padding: '0.2rem 0.4rem', fontSize: '0.7rem', color: order.needs_attention ? 'var(--color-danger)' : undefined }}
+          >
+            ⚠
+          </button>
         </div>
       </div>
     </div>

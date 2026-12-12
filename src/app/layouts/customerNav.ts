@@ -27,12 +27,12 @@ export const CUSTOMER_PRIMARY_NAV: NavItem[] = [
   { to: '/menu', label: 'Menu', icon: UtensilsCrossed, end: false },
   { to: '/favorites', label: 'Yêu thích', icon: Heart, requiresAuth: true },
   { to: '/orders', label: 'Đơn hàng', icon: ReceiptText, requiresAuth: true },
-  { to: '/account', label: 'Tài khoản', icon: CircleUser, requiresAuth: true },
+  { to: '/chat', label: 'Chat', icon: MessageSquareText },
 ]
 
 /** Trang phụ mở từ "Thêm" trên mobile; desktop hiện thẳng trong sidebar. */
 export const CUSTOMER_MORE_NAV: NavItem[] = [
-  { to: '/chat', label: 'Chat', icon: MessageSquareText },
+  { to: '/account', label: 'Tài khoản', icon: CircleUser, requiresAuth: true },
   { to: '/notifications', label: 'Thông báo', icon: ReceiptText },
   { to: '/feedback', label: 'Góp ý', icon: MessageSquareText },
   { to: '/settings', label: 'Cài đặt', icon: Settings },

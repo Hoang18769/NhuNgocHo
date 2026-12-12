@@ -4,21 +4,24 @@ import { Info } from 'lucide-react'
 export function CustomerPage({
   title,
   description,
-  eyebrow = 'Tài khoản khách hàng',
+  eyebrow,
   children,
 }: {
-  title: string
-  description: string
+  title?: string
+  description?: string
   eyebrow?: string
   children: ReactNode
 }) {
+  const hasHeader = Boolean(title || description || eyebrow)
   return (
-    <section className="customer-feature-page" aria-labelledby="customer-page-title">
-      <header className="customer-feature-page__header">
-        <p className="customer-feature-page__eyebrow">{eyebrow}</p>
-        <h1 id="customer-page-title">{title}</h1>
-        <p>{description}</p>
-      </header>
+    <section className="customer-feature-page" aria-labelledby={title ? 'customer-page-title' : undefined}>
+      {hasHeader ? (
+        <header className="customer-feature-page__header">
+          {eyebrow ? <p className="customer-feature-page__eyebrow">{eyebrow}</p> : null}
+          {title ? <h1 id="customer-page-title">{title}</h1> : null}
+          {description ? <p>{description}</p> : null}
+        </header>
+      ) : null}
       {children}
     </section>
   )

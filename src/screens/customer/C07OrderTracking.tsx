@@ -549,11 +549,7 @@ export function C07OrderTracking() {  const { publicId } = useParams<{ publicId:
   }, [publicId])
 
   return (
-    <CustomerPage
-      title="Theo dõi đơn hàng"
-      description="Mọi cập nhật của quán sẽ xuất hiện trong hành trình đơn hàng của bạn."
-      eyebrow="Đơn hàng"
-    >
+    <CustomerPage>
       <Link to="/orders" className="customer-back-link">
         <ArrowLeft aria-hidden="true" /> Quay lại đơn hàng
       </Link>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Bell,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -195,9 +194,6 @@ export function AdminLayout() {
                 <div className="admin-page-header__row">
                   <h1 id="admin-page-title" className="admin-page-header__title">{title}</h1>
                   <span className="admin-toolbar__spacer" />
-                  <NavLink to="/admin/chat" className="icon-button" aria-label="Thông báo chat">
-                    <Bell />
-                  </NavLink>
                   <AdminAccountMenu
                     displayName={admin?.displayName ?? null}
                     onSignOut={onSignOut}
