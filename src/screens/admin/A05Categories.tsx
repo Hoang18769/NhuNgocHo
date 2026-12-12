@@ -132,7 +132,7 @@ export function A05Categories() {
           <div className="admin-list">
             {rows.map((row, index) => (
               <div
-                className={row.is_active ? 'admin-row' : 'admin-row admin-row--muted'}
+                className={row.is_active ? 'admin-row admin-category-row' : 'admin-row admin-row--muted admin-category-row'}
                 key={row.id}
               >
                 <div className="admin-row__actions">

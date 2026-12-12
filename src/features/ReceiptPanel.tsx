@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Trash2, X } from 'lucide-react'
 import { formatVnd } from '@/lib/money'
@@ -54,6 +54,7 @@ export function ReceiptPanel({
     revalidate,
   } = useCart()
   const isDelivery = orderType === 'delivery'
+  const receiptRef = useRef<HTMLElement>(null)
 
   // Mở lại giỏ là kiểm lại với server (spec C-04: R-27).
   useEffect(() => {
@@ -86,11 +87,46 @@ export function ReceiptPanel({
 
   useEffect(() => {
     if (!open) return
+    const dialog = receiptRef.current
+    if (!dialog) return
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
+    const firstFrame = requestAnimationFrame(() => dialog.querySelector<HTMLElement>('.receipt__close')?.focus())
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const elements = focusable()
+      if (elements.length === 0) {
+        event.preventDefault()
+        return
+      }
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first?.focus()
+      } else if (!dialog.contains(document.activeElement)) {
+        event.preventDefault()
+        first?.focus()
+      }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      cancelAnimationFrame(firstFrame)
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
   }, [open, onClose])
 
   return (
@@ -101,12 +137,12 @@ export function ReceiptPanel({
     >
       <div className="receipt-overlay" role="presentation" onClick={onClose} />
 
-      <aside className="receipt" role="dialog" aria-modal="true" aria-label="Hóa đơn">
+      <aside ref={receiptRef} className="receipt" role="dialog" aria-modal="true" aria-label="Hóa đơn">
         <div className="receipt__paper">
           <div className="receipt__scroll">
-            {/* Tiêu đề gọn một hàng: tên quán + ngày. */}
             <header className="receipt__head">
               <h2 className="receipt__shop">NHƯ NGỌC HỒ</h2>
+              <p className="receipt__title">HÓA ĐƠN TẠM TÍNH</p>
               <p className="receipt__date">{formatReceiptDate()}</p>
               <button
                 type="button"
@@ -121,11 +157,7 @@ export function ReceiptPanel({
             <div className="receipt__rule" />
 
             {lines.length === 0 ? (
-              <p className="receipt__empty">
-                Giỏ đang trống.
-                <br />
-                Chọn món trong Menu nhé.
-              </p>
+              <p className="receipt__empty">Chưa có món nào trong giỏ hàng.</p>
             ) : (
               <>
                 {/* Ba cột dùng chung một khai báo grid để thẳng hàng với từng dòng. */}
@@ -184,11 +216,15 @@ export function ReceiptPanel({
                       {line.choices.length > 0 || line.note ? (
                         <p className="receipt__item-meta">
                           {line.choices
-                            .map((choice) =>
-                              choice.quantity && choice.quantity > 1
-                                ? `${choice.name} ×${choice.quantity}`
-                                : choice.name,
-                            )
+                            .map((choice) => {
+                              const quantity = choice.quantity && choice.quantity > 1
+                                ? ` ×${choice.quantity}`
+                                : ''
+                              const price = choice.priceDelta > 0
+                                ? ` +${formatVnd(choice.priceDelta)}`
+                                : ''
+                              return `${choice.name}${quantity}${price}`
+                            })
                             .join(' · ')}
                           {line.choices.length > 0 && line.note ? ' · ' : ''}
                           {line.note}
@@ -255,8 +291,7 @@ export function ReceiptPanel({
           </div>
 
           {/* Footer cố định (ngoài vùng cuộn): tạm tính, ghi chú giá tham khảo, CTA. */}
-          {lines.length > 0 ? (
-            <footer className="receipt__footer">
+          <footer className="receipt__footer">
               <div className="receipt__sum receipt__sum--total">
                 <span>TẠM TÍNH</span>
                 <span className="receipt__sum-value">{formatVnd(totalAmount)}</span>
@@ -275,22 +310,31 @@ export function ReceiptPanel({
                   Có món cần xử lý ở trên trước khi đặt hàng.
                 </p>
               ) : null}
-              <NavLink
-                to="/checkout"
-                className="button button--primary button--block receipt__cta"
-                aria-disabled={hasBlockingIssue}
-                onClick={(event) => {
-                  if (hasBlockingIssue) {
-                    event.preventDefault()
-                    return
-                  }
-                  onClose()
-                }}
-              >
-                Đặt hàng
-              </NavLink>
-            </footer>
-          ) : null}
+              {lines.length === 0 ? (
+                <button
+                  type="button"
+                  className="button button--primary button--block receipt__cta"
+                  disabled
+                >
+                  Đặt hàng
+                </button>
+              ) : (
+                <NavLink
+                  to="/checkout"
+                  className={`button button--primary button--block receipt__cta${hasBlockingIssue ? ' is-disabled' : ''}`}
+                  aria-disabled={hasBlockingIssue}
+                  onClick={(event) => {
+                    if (hasBlockingIssue) {
+                      event.preventDefault()
+                      return
+                    }
+                    onClose()
+                  }}
+                >
+                  Đặt hàng
+                </NavLink>
+              )}
+          </footer>
         </div>
 
         {/* Mép răng cưa: `border-image ... round` tự khớp trọn số răng vào bề

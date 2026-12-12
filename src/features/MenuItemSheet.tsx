@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef } from 'react'
 import { formatVnd } from '@/lib/money'
 import type { Product, VariantChoice } from '@/data/menu'
 import { Button } from '@/components/ui/button'
@@ -58,21 +59,48 @@ export function MenuItemSheet({
   onClose,
   onAdd,
 }: MenuItemSheetProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const previousOverflow = document.body.style.overflow
+    const scrollHost = dialog.closest<HTMLElement>('.app-shell__main')
+    const previousScrollOverflow = scrollHost?.style.overflowY
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    document.body.style.overflow = 'hidden'
+    if (scrollHost) scrollHost.style.overflowY = 'hidden'
+    if (!dialog.open) dialog.showModal()
+    return () => {
+      document.body.style.overflow = previousOverflow
+      if (scrollHost) scrollHost.style.overflowY = previousScrollOverflow ?? ''
+      if (dialog.open) dialog.close()
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [])
+
   return (
-    <div className="sheet-overlay" onClick={onClose} aria-hidden="true">
-      <div
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={product.name}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sheet__header">
-          <h2 className="sheet__title">{product.name}</h2>
-          <button type="button" className="sheet__close" onClick={onClose} aria-label="Đóng">
-            ×
-          </button>
-        </div>
+    <dialog
+      ref={dialogRef}
+      className="sheet sheet--menu-item"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="sheet__header">
+        <h2 className="sheet__title" id={titleId}>{product.name}</h2>
+        <button type="button" className="sheet__close" onClick={onClose} aria-label="Đóng">
+          ×
+        </button>
+      </div>
 
         {/* Chỉ phần này cuộn; header và footer luôn nằm trong khung màn hình. */}
         <div className="sheet__body">
@@ -83,7 +111,7 @@ export function MenuItemSheet({
               <div className="sheet__placeholder">Ảnh</div>
             )}
           </div>
-          <p className="sheet__desc">
+          <p className="sheet__desc" id={descriptionId}>
             {product.description || 'Món ngon tại quán Như Ngọc Hồ.'}
           </p>
 
@@ -119,7 +147,9 @@ export function MenuItemSheet({
                 })}
               </div>
               <p className="variant-group__note">
-                Chọn từ {group.min_select} đến {group.max_select} lựa chọn.
+                {group.min_select === 1 && group.max_select === 1
+                  ? 'Chọn 1 lựa chọn.'
+                  : `Chọn từ ${group.min_select} đến ${group.max_select} lựa chọn.`}
               </p>
             </section>
           ))}
@@ -227,7 +257,6 @@ export function MenuItemSheet({
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+    </dialog>
   )
 }

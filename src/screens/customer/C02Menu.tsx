@@ -11,10 +11,46 @@ import type {
   ToppingSuggestion,
 } from '@/data/menu'
 import { ScreenState } from '@/components/ScreenState'
+import { MenuLoadingSkeleton } from '@/features/MenuLoadingSkeleton'
 import { MenuItemSheet } from '@/features/MenuItemSheet'
 import { ProductCard } from '@/features/ProductCard'
 import { useCart } from '@/features/cart'
 import { useFavorites } from '@/features/favorites'
+
+const MENU_RETURN_STATE_KEY = 'nhungocho.menuReturnState'
+
+type MenuReturnContext = {
+  scrollTop: number | null
+  activeCategory: number | null
+}
+
+function readMenuReturnContext(): MenuReturnContext {
+  try {
+    const stored = sessionStorage.getItem(MENU_RETURN_STATE_KEY)
+    if (!stored) return { scrollTop: null, activeCategory: null }
+    const parsed = JSON.parse(stored) as { scrollTop?: unknown; activeCategory?: unknown }
+    return {
+      scrollTop:
+        typeof parsed.scrollTop === 'number' && Number.isFinite(parsed.scrollTop)
+          ? Math.max(0, parsed.scrollTop)
+          : null,
+      activeCategory:
+        typeof parsed.activeCategory === 'number' && Number.isInteger(parsed.activeCategory)
+          ? parsed.activeCategory
+          : null,
+    }
+  } catch {
+    return { scrollTop: null, activeCategory: null }
+  }
+}
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLocaleLowerCase('vi')
+}
 
 export function C02Menu() {
   const { addLine } = useCart()
@@ -26,7 +62,8 @@ export function C02Menu() {
   const [variantGroups, setVariantGroups] = useState<VariantGroup[]>([])
   const [variantChoices, setVariantChoices] = useState<VariantChoice[]>([])
   const [toppingSuggestions, setToppingSuggestions] = useState<ToppingSuggestion[]>([])
-  const [activeCategory, setActiveCategory] = useState<number | null>(null)
+  const [returnContext] = useState(readMenuReturnContext)
+  const [activeCategory, setActiveCategory] = useState<number | null>(returnContext.activeCategory)
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null)
   const [sheetNote, setSheetNote] = useState('')
   // Topping → số lượng (spec C-03). Không có khoá nghĩa là chưa chọn.
@@ -148,6 +185,32 @@ export function C02Menu() {
     () => [...categories].sort((a, b) => a.sort_order - b.sort_order),
     [categories],
   )
+
+  const saveMenuReturnContext = useCallback(() => {
+    try {
+      sessionStorage.setItem(
+        MENU_RETURN_STATE_KEY,
+        JSON.stringify({
+          scrollTop: scrollHostRef.current?.scrollTop ?? 0,
+          activeCategory,
+        }),
+      )
+    } catch {
+      // Keep navigation usable when session storage is unavailable.
+    }
+  }, [activeCategory])
+
+  useEffect(() => {
+    if (state !== 'success' || returnContext.scrollTop === null) return
+    try {
+      sessionStorage.removeItem(MENU_RETURN_STATE_KEY)
+    } catch {
+      // Ignore unavailable session storage.
+    }
+    requestAnimationFrame(() => {
+      if (scrollHostRef.current) scrollHostRef.current.scrollTop = returnContext.scrollTop ?? 0
+    })
+  }, [state, returnContext.scrollTop])
 
   // Scroll spy tính theo vị trí cuộn của container nội dung: danh mục đang ở sát
   // mép trên (dưới thanh chip dính) là danh mục active.
@@ -358,7 +421,7 @@ export function C02Menu() {
     setSheetToppingCounts({})
     setSheetQty(1)
     setSheetNote('')
-  }, [productVariants])
+  }, [productVariants, setSheetChoiceIds, setSheetToppingCounts, setSheetQty, setSheetNote])
 
   const closeSheet = useCallback(() => setSheetProduct(null), [])
 
@@ -368,7 +431,7 @@ export function C02Menu() {
     setSheetToppingCounts({})
     setSheetQty(1)
     setSheetNote('')
-  }, [])
+  }, [setSheetChoiceIds, setSheetToppingCounts, setSheetQty, setSheetNote])
 
   /** Tăng/giảm số lượng một topping. Về 0 thì bỏ khỏi map (chưa chọn). */
   const changeToppingCount = useCallback((toppingId: number, delta: number) => {
@@ -466,23 +529,53 @@ export function C02Menu() {
   )
   const sheetUnitPriceWithToppings = sheetUnitPrice + sheetToppingTotal
 
-  // Lọc theo ô tìm kiếm rồi nhóm theo danh mục; danh mục rỗng thì ẩn.
-  const visibleSections = useMemo(() => {
-    const keyword = search.trim().toLowerCase()
-    const matched = keyword
-      ? products.filter((product) => product.name.toLowerCase().includes(keyword))
-      : products
-    return orderedCategories
-      .map((category) => ({
-        category,
-        items: matched.filter((product) => product.category_id === category.id),
-      }))
-      .filter((section) => section.items.length > 0)
-  }, [products, orderedCategories, search])
+  const normalizedSearch = normalizeSearchText(search.trim())
+  const searchResults = useMemo(
+    () =>
+      normalizedSearch
+        ? products.filter((product) => normalizeSearchText(product.name).includes(normalizedSearch))
+        : products,
+    [products, normalizedSearch],
+  )
+
+  // Danh mục rỗng được ẩn; truy vấn tìm kiếm được trình bày thành một danh sách riêng.
+  const visibleSections = useMemo(
+    () =>
+      orderedCategories
+        .map((category) => ({
+          category,
+          items: searchResults.filter((product) => product.category_id === category.id),
+        }))
+        .filter((section) => section.items.length > 0),
+    [orderedCategories, searchResults],
+  )
+
+  const renderProductCard = useCallback(
+    (product: Product) => {
+      const info = priceInfo(product)
+      return (
+        <ProductCard
+          key={product.id}
+          product={product}
+          view={viewMode}
+          onAdd={openSheet}
+          fromPrice={info.from}
+          hasMultiplePrices={info.multiple}
+          isFavorite={isFavorite(product.id)}
+          onToggleFavorite={toggleFavorite}
+          onProductNavigate={saveMenuReturnContext}
+        />
+      )
+    },
+    [priceInfo, viewMode, openSheet, isFavorite, toggleFavorite, saveMenuReturnContext],
+  )
 
   if (state === 'loading') {
     return (
-      <ScreenState state="loading" loadingLabel="Đang tải menu…" />
+      <div className="menu-loading-state" role="status" aria-live="polite">
+        <span className="sr-only">Đang tải thực đơn…</span>
+        <MenuLoadingSkeleton />
+      </div>
     )
   }
 
@@ -535,27 +628,33 @@ export function C02Menu() {
           {/* Danh mục và chế độ xem luôn dính cùng nhau khi cuộn menu. */}
           <div className="menu-toolbar" ref={toolbarRef}>
             <div className="menu-toolbar__category-row">
-              <nav
-                className="menu-categories"
-                aria-label="Danh mục"
-                ref={chipsRowRef}
-              >
-                {orderedCategories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    ref={setChipRef(cat.id)}
-                    className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
-                    aria-current={activeCategory === cat.id ? 'true' : undefined}
-                    onClick={() => {
-                      setActiveCategory(cat.id)
-                      scrollToCategory(cat.id)
-                    }}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
-              </nav>
+              {search.trim() ? (
+                <p className="menu-search-results-count" aria-live="polite">
+                  {searchResults.length} kết quả
+                </p>
+              ) : (
+                <nav
+                  className="menu-categories"
+                  aria-label="Danh mục"
+                  ref={chipsRowRef}
+                >
+                  {orderedCategories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      ref={setChipRef(cat.id)}
+                      className={`category-chip ${activeCategory === cat.id ? 'active' : ''}`}
+                      aria-current={activeCategory === cat.id ? 'true' : undefined}
+                      onClick={() => {
+                        setActiveCategory(cat.id)
+                        scrollToCategory(cat.id)
+                      }}
+                    >
+                      {cat.name}
+                    </button>
+                  ))}
+                </nav>
+              )}
               <div className="menu-view-control" role="group" aria-label="Kiểu hiển thị món">
                 <button
                   type="button"
@@ -593,33 +692,28 @@ export function C02Menu() {
                 ) : null}
               </div>
             ) : (
-              visibleSections.map(({ category, items }) => (
-                <section
-                  key={category.id}
-                  ref={setCategoryRef(category.id)}
-                  id={`category-${category.id}`}
-                  className="menu-section"
-                >
-                  <h2 className="category-heading">{category.name}</h2>
+              search.trim() ? (
+                <section className="menu-section" aria-label="Kết quả tìm kiếm">
+                  <h2 className="category-heading">Kết quả tìm kiếm</h2>
                   <div className={`menu-grid${viewMode === 'list' ? ' menu-grid--list' : ''}`}>
-                    {items.map((product) => {
-                      const info = priceInfo(product)
-                      return (
-                        <ProductCard
-                          key={product.id}
-                          product={product}
-                          view={viewMode}
-                          onAdd={openSheet}
-                          fromPrice={info.from}
-                          hasMultiplePrices={info.multiple}
-                          isFavorite={isFavorite(product.id)}
-                          onToggleFavorite={toggleFavorite}
-                        />
-                      )
-                    })}
+                    {searchResults.map(renderProductCard)}
                   </div>
                 </section>
-              ))
+              ) : (
+                visibleSections.map(({ category, items }) => (
+                  <section
+                    key={category.id}
+                    ref={setCategoryRef(category.id)}
+                    id={`category-${category.id}`}
+                    className="menu-section"
+                  >
+                    <h2 className="category-heading">{category.name}</h2>
+                    <div className={`menu-grid${viewMode === 'list' ? ' menu-grid--list' : ''}`}>
+                      {items.map(renderProductCard)}
+                    </div>
+                  </section>
+                ))
+              )
             )}
           </div>
         </section>

@@ -76,9 +76,9 @@ function order(overrides: Partial<CustomerOrder> = {}): CustomerOrder {
   }
 }
 
-function renderScreen() {
+function renderScreen(publicId = PUBLIC_ID) {
   return render(
-    <MemoryRouter initialEntries={[`/o/${PUBLIC_ID}`]}>
+    <MemoryRouter initialEntries={[`/o/${publicId}`]}>
       <Routes>
         <Route path="/o/:publicId" element={<C07OrderTracking />} />
       </Routes>
@@ -87,6 +87,13 @@ function renderScreen() {
 }
 
 describe('C07OrderTracking — FR-14 xin huỷ đơn', () => {
+  it('báo không tìm thấy đơn cho mã sai định dạng mà không gọi RPC', async () => {
+    renderScreen('1212-005')
+
+    expect(await screen.findByText('Không tìm thấy đơn')).toBeTruthy()
+    expect(fetchOrderByPublicId).not.toHaveBeenCalled()
+  })
+
   it('bắt buộc có lý do và gửi đúng public_id + lý do đã nhập', async () => {
     fetchOrderByPublicId.mockResolvedValue(order())
     requestCancelByPublicId.mockResolvedValue(undefined)

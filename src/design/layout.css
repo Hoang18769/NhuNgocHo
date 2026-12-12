@@ -92,6 +92,12 @@ body,
     grid-template-columns: var(--layout-sidebar-rail) minmax(0, 1fr);
   }
 
+  .app-shell--customer .app-shell__main {
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+  }
+
   /* Cùng độ đặc hiệu với rule ẩn ở trên (0,2,0) để hiện lại được trên desktop. */
   .app-shell .app-shell__sidebar {
     display: block;

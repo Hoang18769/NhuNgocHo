@@ -29,6 +29,8 @@ const TYPE_LABELS: Record<string, string> = {
   delivery: 'Giao đi',
 }
 
+const PUBLIC_ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const PAYMENT_LABELS: Record<string, string> = {
   unpaid: 'Chưa thanh toán',
   claimed: 'Đã báo chuyển khoản',
@@ -478,8 +480,11 @@ function CancelRequestPanel({ order, onSent }: { order: CustomerOrder; onSent: (
   )
 }
 
-export function C07OrderTracking() {  const { publicId } = useParams<{ publicId: string }>()
+export function C07OrderTracking() {
+  const { publicId } = useParams<{ publicId: string }>()
+  const publicIdIsValid = Boolean(publicId && PUBLIC_ORDER_ID_PATTERN.test(publicId))
   const [state, setState] = useState<'loading' | 'error' | 'empty' | 'success'>('loading')
+  const [loadedPublicId, setLoadedPublicId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [order, setOrder] = useState<CustomerOrder | null>(null)
   const [notice, setNotice] = useState('')
@@ -507,15 +512,14 @@ export function C07OrderTracking() {  const { publicId } = useParams<{ publicId:
   const prevEta = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!publicId) {
-      setState('empty')
-      return
-    }
+    if (!publicId || !publicIdIsValid) return
     let cancelled = false
     fetchOrderByPublicId(publicId)
       .then((data) => {
         if (cancelled) return
+        setLoadedPublicId(publicId)
         if (!data) {
+          setOrder(null)
           setState('empty')
           return
         }
@@ -528,25 +532,33 @@ export function C07OrderTracking() {  const { publicId } = useParams<{ publicId:
         }
         prevStatus.current = data.status
         prevEta.current = data.estimatedReadyAt
+        setError(null)
         setOrder(data)
         setState('success')
       })
       .catch((err: unknown) => {
         if (cancelled) return
+        setLoadedPublicId(publicId)
         setState('error')
         { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
       })
     return () => {
       cancelled = true
     }
-  }, [publicId, reloadKey])
+  }, [publicId, publicIdIsValid, reloadKey])
 
   // Làm mới định kỳ để khách thấy +30 phút / trạng thái mới mà không cần bấm.
   useEffect(() => {
-    if (!publicId) return
+    if (!publicId || !publicIdIsValid) return
     const id = window.setInterval(() => setReloadKey((k) => k + 1), 10000)
     return () => window.clearInterval(id)
-  }, [publicId])
+  }, [publicId, publicIdIsValid])
+
+  const visibleState = !publicIdIsValid
+    ? 'empty'
+    : loadedPublicId === publicId
+      ? state
+      : 'loading'
 
   return (
     <CustomerPage>
@@ -560,7 +572,7 @@ export function C07OrderTracking() {  const { publicId } = useParams<{ publicId:
       ) : null}
 
       <ScreenState
-        state={state}
+        state={visibleState}
         errorMessage={error ?? 'Không tải được đơn.'}
         onRetry={reload}
         emptyTitle="Không tìm thấy đơn"

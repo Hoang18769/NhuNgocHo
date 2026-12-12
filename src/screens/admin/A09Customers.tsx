@@ -169,7 +169,7 @@ export function A09Customers() {
           emptyTitle="Chưa có khách đăng ký"
           emptyDescription="Khách đăng ký bằng số điện thoại sẽ hiện ở đây."
         >
-          <div className="admin-table-wrap">
+          <div className="admin-table-wrap admin-customers-table">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -220,6 +220,50 @@ export function A09Customers() {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="admin-mobile-records admin-customer-records">
+            {filtered.map((row) => {
+              const name = row.display_name ?? row.facebook_name ?? `Khách #${row.customer_id}`
+              return (
+                <article className="admin-mobile-record" key={row.customer_id}>
+                  <div className="admin-mobile-record__header">
+                    <div className="admin-mobile-record__identity">
+                      <h3 className="admin-mobile-record__title">{name}</h3>
+                      <span>{row.phone ?? 'Chưa có số điện thoại'}</span>
+                    </div>
+                    <span className="admin-badge admin-badge--readonly">{STATUS_LABELS[row.account_status]}</span>
+                  </div>
+                  <dl className="admin-mobile-record__details">
+                    <div><dt>Đơn hoàn tất</dt><dd>{row.completed_orders ?? 0}</dd></div>
+                    <div><dt>Tổng chi</dt><dd>{formatVnd(row.total_spent ?? 0)}</dd></div>
+                    <div><dt>Đơn gần nhất</dt><dd>{row.last_order_at ? formatDateTime(row.last_order_at) : '—'}</dd></div>
+                  </dl>
+                  <div className="admin-mobile-record__actions">
+                    <label className="admin-field">
+                      <span className="admin-field__label">Trạng thái tài khoản</span>
+                      <select
+                        className="admin-select"
+                        value={row.account_status}
+                        onChange={(event) => void onChangeStatus(row, event.target.value as AccountStatus)}
+                        aria-label={`Trạng thái của ${name}`}
+                      >
+                        <option value="unverified">Chờ xác minh</option>
+                        <option value="verified">Đã xác minh</option>
+                        <option value="disputed">Tranh chấp</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={resettingId === row.customer_id}
+                      onClick={() => void onResetPin(row)}
+                    >
+                      Đặt lại PIN
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
           </div>
         </ScreenState>
     </section>

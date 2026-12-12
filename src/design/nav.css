@@ -50,7 +50,7 @@
 .side-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .admin-brand {
@@ -355,13 +355,13 @@
   }
 
   .customer-header .icon-button {
-    width: 36px;
-    height: 36px;
+    width: var(--touch-target);
+    height: var(--touch-target);
   }
 
   .customer-header .customer-cart-trigger {
-    width: 36px;
-    min-width: 36px;
+    width: var(--touch-target);
+    min-width: var(--touch-target);
     padding-inline: 0;
   }
 }
@@ -400,6 +400,20 @@
 @media (min-width: 768px) {
   .chat-fab {
     bottom: calc(var(--safe-bottom) + var(--space-5));
+  }
+}
+
+/* Chat đã có mục điều hướng cố định trên mọi thiết bị; ẩn FAB ở dải phổ biến
+   nơi nó chồng lên CTA/thẻ. Chỉ giữ FAB trên màn siêu rộng, nơi nằm ngoài cột nội dung. */
+@media (max-width: 1599px) {
+  .app-shell--customer .chat-fab {
+    display: none;
+  }
+}
+
+@media (min-width: 1600px) {
+  .app-shell--customer .chat-fab {
+    display: inline-flex;
   }
 }
 
@@ -551,25 +565,37 @@
   }
 }
 
-/* Tiêu đề gọn một hàng: tên quán bên trái, ngày bên cạnh, nút đóng bên phải. */
+/* Tên quán, tiêu đề hóa đơn và ngày rõ ràng trên cả màn hẹp. */
 .receipt__head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
+  row-gap: 2px;
   flex: 1 1 auto;
 }
 
-.receipt__head .receipt__shop {
-  flex: 0 1 auto;
+.receipt__head .receipt__shop,
+.receipt__head .receipt__title {
+  grid-column: 1;
   min-width: 0;
+  margin: 0;
 }
 
 .receipt__head .receipt__date {
-  flex: 1 1 auto;
+  grid-column: 2;
+  grid-row: 1 / span 2;
   margin: 0;
   text-align: right;
   font-size: var(--text-xs);
   color: var(--neutral-600);
+}
+
+.receipt__title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  color: var(--neutral-700);
 }
 
 .receipt__shop {
@@ -583,6 +609,8 @@
 }
 
 .receipt__close {
+  grid-column: 3;
+  grid-row: 1 / span 2;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -712,10 +740,10 @@
 }
 
 .receipt__step {
-  min-width: 26px;
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
+  min-width: var(--touch-target);
+  width: var(--touch-target);
+  height: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border-radius: var(--radius-sm);
   border: 1px solid var(--neutral-300);
@@ -876,6 +904,12 @@
 
 .receipt__cta {
   margin-top: var(--space-2);
+}
+
+.receipt__cta[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: saturate(0.45);
 }
 
 /* ---------- Modal thông báo mở tại chỗ từ biểu tượng chuông ---------- */

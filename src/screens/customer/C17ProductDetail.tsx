@@ -342,7 +342,9 @@ export function C17ProductDetail() {
                 })}
               </div>
               <p className="variant-group__note">
-                Chọn từ {group.min_select} đến {group.max_select} lựa chọn.
+                {group.min_select === 1 && group.max_select === 1
+                  ? 'Chọn 1 lựa chọn.'
+                  : `Chọn từ ${group.min_select} đến ${group.max_select} lựa chọn.`}
               </p>
             </section>
           ))}
@@ -410,11 +412,9 @@ export function C17ProductDetail() {
           {missingGroups.length > 0 ? (
             <p className="pdp__flag">Chọn đủ: {missingGroups.join(', ')}</p>
           ) : null}
-        </div>
-      </div>
 
-      {/* Sticky CTA: mobile nằm trên Bottom Navigation; desktop vẫn dùng được. */}
-      <div className="pdp__cta">
+          {/* Mobile cố định dưới màn hình; desktop nằm trong cột thông tin món. */}
+          <div className="pdp__cta">
         <div className="sheet__qty">
           <button
             type="button"
@@ -437,6 +437,8 @@ export function C17ProductDetail() {
         <Button type="button" disabled={!canAdd} onClick={onAdd} className="pdp__add">
           Thêm — {formatVnd(unitPrice * quantity)}
         </Button>
+          </div>
+        </div>
       </div>
     </div>
   )

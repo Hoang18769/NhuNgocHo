@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { CalendarClock, ShoppingBag, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,16 +13,13 @@ import { useCart } from '@/features/cart'
  * đóng cửa/tạm ngưng, và chuyển sang đăng nhập với hai nhánh cần tài khoản.
  */
 export function C01Entry() {
-  const [bannerOk, setBannerOk] = useState(true)
   // Chọn cách nhận hàng ở đây thì C-04 biết hiện dòng phí ship / thời gian giao.
   const { setOrderType } = useCart()
 
   return (
     <div className="landing">
       <section
-        className={
-          bannerOk ? 'landing__hero' : 'landing__hero landing__hero--no-banner'
-        }
+        className="landing__hero landing__hero--no-banner"
         aria-labelledby="landing-title"
       >
         <div className="landing__hero-copy">
@@ -42,18 +38,6 @@ export function C01Entry() {
           </div>
         </div>
 
-        {/* Banner: ảnh món thật. Ảnh lỗi/không có thì bỏ hẳn khối, không để ô trống. */}
-        {bannerOk ? (
-          <div className="landing__banner">
-            <img
-              src="/images/landing-banner.webp"
-              alt="Món Hàn tại quán Như Ngọc Hồ"
-              loading="eager"
-              onError={() => setBannerOk(false)}
-            />
-            <span className="landing__banner-caption">Món mới mỗi ngày</span>
-          </div>
-        ) : null}
       </section>
 
       <section className="landing__choices" aria-labelledby="choices-title">
