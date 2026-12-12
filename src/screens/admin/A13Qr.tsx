@@ -50,6 +50,7 @@ export function A13Qr() {
   const [reloadKey, setReloadKey] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [qrImageState, setQrImageState] = useState<'loading' | 'loaded' | 'error'>('loading')
 
   useEffect(() => {
     let cancelled = false
@@ -72,6 +73,7 @@ export function A13Qr() {
 
   async function createToken() {
     setActionError(null)
+    setQrImageState('loading')
     setBusy(true)
     try {
       // Server tắt mã cũ và tạo mã mới trong MỘT transaction.
@@ -130,7 +132,21 @@ export function A13Qr() {
         {activeToken && shopUrl && qrImage ? (
           <div className="admin-panel">
             <p className="admin-subheading">Mã đang dùng</p>
-            <img src={qrImage} alt="Mã QR của quán" width={240} height={240} />
+            <div className="admin-qr-preview" aria-live="polite">
+              {qrImageState === 'loading' ? <p role="status">Đang tải mã QR…</p> : null}
+              {qrImageState === 'error' ? (
+                <p className="admin-error" role="alert">Không tải được ảnh QR. Bạn vẫn có thể mở liên kết để thử lại.</p>
+              ) : null}
+              <img
+                src={qrImage}
+                alt="Mã QR của quán"
+                width={240}
+                height={240}
+                hidden={qrImageState === 'error'}
+                onLoad={() => setQrImageState('loaded')}
+                onError={() => setQrImageState('error')}
+              />
+            </div>
             <p className="admin-field__hint" style={{ wordBreak: 'break-all' }}>
               {shopUrl}
             </p>

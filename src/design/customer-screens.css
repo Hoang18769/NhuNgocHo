@@ -172,6 +172,7 @@
 .customer-undo-note button { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); border: 0; background: transparent; color: var(--color-primary); font: inherit; font-weight: var(--weight-bold); cursor: pointer; }
 .customer-undo-note button svg { width: 16px; height: 16px; }
 .customer-chat { display: flex; flex-direction: column; min-height: min(62dvh, 680px); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); }
+.customer-chat .customer-inline-note { flex: none; margin: 0; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-surface-muted); color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-normal); overflow-wrap: anywhere; }
 .customer-chat__header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
 .customer-chat__back { display: grid; place-items: center; flex: none; width: var(--touch-target); height: var(--touch-target); border-radius: var(--radius-md); color: var(--color-text-muted); }
 .customer-chat__back svg { width: 20px; height: 20px; }
@@ -280,6 +281,23 @@
   .customer-tracking-grid { grid-template-columns: minmax(0, 1.5fr) minmax(280px, .75fr); }
   .customer-order-hero { padding: var(--space-5); }
   .customer-chat { min-height: min(68dvh, 760px); }
+}
+
+@media (max-width: 767px) {
+  .app-shell--customer input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  .app-shell--customer textarea,
+  .app-shell--customer select {
+    font-size: var(--text-md);
+  }
+
+  .customer-auth-tabs button,
+  .customer-filter-tabs button {
+    min-height: var(--touch-target);
+  }
+
+  .customer-chat__composer textarea {
+    font-size: var(--text-md);
+  }
 }
 
 @media (max-width: 479px) {

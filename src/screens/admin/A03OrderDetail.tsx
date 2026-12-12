@@ -57,6 +57,7 @@ export function A03OrderDetail() {
   const [internalNote, setInternalNote] = useState('')
   const [attentionReason, setAttentionReason] = useState('')
   const [copiedBill, setCopiedBill] = useState(false)
+  const [copiedTrackingLink, setCopiedTrackingLink] = useState(false)
 
   useEffect(() => {
     if (!Number.isInteger(orderId)) return
@@ -221,7 +222,7 @@ export function A03OrderDetail() {
               </div>
 
               <p className="admin-subheading">Món</p>
-              <div className="admin-table-wrap">
+              <div className="admin-table-wrap admin-order-items-table">
                 <table className="admin-table">
                   <thead>
                     <tr>
@@ -259,6 +260,29 @@ export function A03OrderDetail() {
                   </tbody>
                 </table>
               </div>
+              <div className="admin-mobile-records admin-order-item-records">
+                {order.items.map((item) => (
+                  <article className="admin-mobile-record" key={item.id}>
+                    <div className="admin-mobile-record__header">
+                      <div className="admin-mobile-record__identity">
+                        <h3 className="admin-mobile-record__title">{item.product_name}</h3>
+                        <span>{item.quantity} phần · {variantSummary(item) || 'Không có lựa chọn'}</span>
+                      </div>
+                      <strong>{formatVnd(item.line_total)}</strong>
+                    </div>
+                    <dl className="admin-mobile-record__details">
+                      <div><dt>Đơn giá</dt><dd>{formatVnd(item.unit_price)}</dd></div>
+                      <div><dt>Ghi chú</dt><dd>{item.note ?? '—'}</dd></div>
+                    </dl>
+                    {item.toppings.map((topping) => (
+                      <div className="admin-order-topping" key={topping.id}>
+                        <span>{topping.quantity} × {topping.product_name}</span>
+                        <strong>{formatVnd(topping.line_total)}</strong>
+                      </div>
+                    ))}
+                  </article>
+                ))}
+              </div>
 
               <div className="admin-field__hint">
                 Tạm tính {formatVnd(order.subtotal)} · Phí ship {formatVnd(order.delivery_fee)} ·
@@ -292,6 +316,19 @@ export function A03OrderDetail() {
                   }}
                 >
                   {copiedBill ? 'Đã chép' : 'Chép nội dung đơn'}
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => {
+                    const trackingUrl = `${window.location.origin}/o/${order.public_id}`
+                    void navigator.clipboard.writeText(trackingUrl).then(() => {
+                      setCopiedTrackingLink(true)
+                      window.setTimeout(() => setCopiedTrackingLink(false), 2000)
+                    }).catch(() => notifyError('Không thể chép link theo dõi đơn.'))
+                  }}
+                >
+                  {copiedTrackingLink ? 'Đã chép link' : 'Chép link theo dõi'}
                 </button>
               </div>
 

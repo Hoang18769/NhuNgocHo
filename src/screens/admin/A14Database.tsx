@@ -178,6 +178,7 @@ export function A14Database() {
           </>
         }
       >
+        <div className="admin-database-toolbar">
         <select
           className="admin-select"
           value={tableName}
@@ -198,7 +199,7 @@ export function A14Database() {
           {definition?.label ?? tableName} · {total} dòng
         </span>
         <form
-          className="admin-page-header__filters"
+          className="admin-database-search"
           onSubmit={(event) => {
             event.preventDefault()
             setQuery({ q: searchDraft, offset: '' })
@@ -227,6 +228,7 @@ export function A14Database() {
             </button>
           ) : null}
         </form>
+        </div>
       </AdminPageHeader>
 
       <div className="admin-panel">
@@ -253,7 +255,7 @@ export function A14Database() {
               emptyTitle="Bảng đang trống"
               emptyDescription="Chưa có dòng nào khớp bộ lọc."
             >
-            <div className="admin-table-wrap">
+            <div className="admin-table-wrap admin-database-table">
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -286,6 +288,29 @@ export function A14Database() {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="admin-mobile-records admin-database-records">
+              {rows.map((row, index) => (
+                <article className="admin-mobile-record" key={index}>
+                  {editable ? (
+                    <button
+                      type="button"
+                      className="button button--secondary admin-mobile-record__edit"
+                      onClick={() => setEditing(row)}
+                    >
+                      Sửa dòng
+                    </button>
+                  ) : null}
+                  <dl className="admin-mobile-record__details admin-database-record__details">
+                    {columns.map((column) => (
+                      <div key={column}>
+                        <dt>{column}</dt>
+                        <dd>{renderCell(column, row[column])}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </article>
+              ))}
             </div>
 
             {pageCount > 1 ? (

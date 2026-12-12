@@ -1,4 +1,4 @@
-import { Heart } from 'lucide-react'
+import { Heart, Image as ImageIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatVnd } from '@/lib/money'
 import type { Product } from '@/data/menu'
@@ -15,6 +15,7 @@ type ProductCardProps = {
   hasMultiplePrices?: boolean
   isFavorite?: boolean
   onToggleFavorite?: (productId: number) => void
+  onProductNavigate?: () => void
 }
 
 /** Thẻ món trong lưới menu của C-02. */
@@ -25,6 +26,7 @@ export function ProductCard({
   hasMultiplePrices,
   isFavorite,
   onToggleFavorite,
+  onProductNavigate,
   view = 'grid',
 }: ProductCardProps) {
   const price = fromPrice ?? product.base_price
@@ -34,11 +36,18 @@ export function ProductCard({
       className={`product-card${view === 'list' ? ' product-card--list' : ''}${!product.is_available ? ' product-card--unavailable' : ''}`}
     >
       <div className="product-card__media">
-        <Link to={`/menu/${product.id}`} className="product-card__media-link">
+        <Link
+          to={`/menu/${product.id}`}
+          className="product-card__media-link"
+          onClick={onProductNavigate}
+        >
           {product.image_url ? (
             <img src={product.image_url} alt={product.name} loading="lazy" />
           ) : (
-            <div className="product-card__placeholder">Ảnh</div>
+            <div className="product-card__placeholder">
+              <ImageIcon aria-hidden="true" />
+              <span>Chưa có ảnh</span>
+            </div>
           )}
         </Link>
         {product.is_featured && <span className="product-card__badge">Best Seller</span>}
@@ -62,16 +71,20 @@ export function ProductCard({
       </div>
       <div className="product-card__body">
         {/* Tên/ảnh mở Product Detail; "Thêm vào giỏ" vẫn mở sheet tại chỗ. */}
-        <h3 className="product-card__name">
-          <Link to={`/menu/${product.id}`}>{product.name}</Link>
-        </h3>
-        <p className="product-card__desc">{product.description ?? ''}</p>
-        <div className="product-card__price-row">
-          <span className="product-card__price">
-            {hasMultiplePrices ? `từ ${formatVnd(price)}` : formatVnd(price)}
-          </span>
-          <span className="product-card__unit">{product.unit}</span>
-        </div>
+        <Link
+          to={`/menu/${product.id}`}
+          className="product-card__details"
+          onClick={onProductNavigate}
+        >
+          <h3 className="product-card__name">{product.name}</h3>
+          <p className="product-card__desc">{product.description ?? ''}</p>
+          <div className="product-card__price-row">
+            <span className="product-card__price">
+              {hasMultiplePrices ? `từ ${formatVnd(price)}` : formatVnd(price)}
+            </span>
+            <span className="product-card__unit">{product.unit}</span>
+          </div>
+        </Link>
         <Button
           type="button"
           variant={!product.is_available ? 'secondary' : 'default'}

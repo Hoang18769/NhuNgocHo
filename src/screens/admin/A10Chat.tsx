@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { ChevronLeft } from 'lucide-react'
 import { friendlyDataError } from '@/lib/errors'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
@@ -58,6 +59,7 @@ export function A10Chat() {
   const [error, setError] = useState<string | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
+  const [mobileView, setMobileView] = useState<'list' | 'conversation'>('list')
   const [messages, setMessages] = useState<Message[]>([])
   const [messageRefs, setMessageRefs] = useState<MessageRef[]>([])
   const [messageError, setMessageError] = useState<string | null>(null)
@@ -181,9 +183,9 @@ export function A10Chat() {
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader />
 
-      <div className="admin-panel" style={{ display: 'flex', gap: '0', padding: 0, overflow: 'hidden', minHeight: '60vh' }}>
+      <div className="admin-panel admin-chat-panel" data-mobile-view={mobileView}>
         {/* Danh sách hội thoại (trái) */}
-        <div style={{ width: '280px', minWidth: '280px', borderRight: '1px solid var(--color-border, #e5e7eb)', overflowY: 'auto', maxHeight: '70vh' }}>
+        <div className="admin-chat-list">
           <ScreenState
             state={state}
             errorMessage={error ?? 'Không tải được hội thoại.'}
@@ -196,7 +198,10 @@ export function A10Chat() {
                 key={conversation.id}
                 type="button"
                 className={conversation.id === activeId ? 'admin-row admin-tab active' : 'admin-row admin-tab'}
-                onClick={() => setActiveId(conversation.id)}
+                onClick={() => {
+                  setActiveId(conversation.id)
+                  setMobileView('conversation')
+                }}
                 style={{ justifyContent: 'flex-start', textAlign: 'left', width: '100%', border: 'none', borderBottom: '1px solid var(--color-border, #e5e7eb)', borderRadius: 0 }}
               >
                 <span className="admin-row__main">
@@ -217,17 +222,27 @@ export function A10Chat() {
         </div>
 
         {/* Hội thoại đang chọn (phải) */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <div className="admin-chat-thread">
           {activeConv ? (
             <>
-              {/* Header */}
-              <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--color-border, #e5e7eb)', fontWeight: 600 }}>
-                {activeConv.customer_id ? `Khách #${activeConv.customer_id}` : 'Vãng lai'}
-                {activeConv.guest_token ? ' (tạm 24 giờ)' : ''}
+              <div className="admin-chat-thread__header">
+                <button
+                  type="button"
+                  className="button button--ghost admin-chat-back"
+                  onClick={() => setMobileView('list')}
+                  aria-label="Quay lại danh sách hội thoại"
+                >
+                  <ChevronLeft aria-hidden="true" />
+                  Danh sách
+                </button>
+                <span>
+                  {activeConv.customer_id ? `Khách #${activeConv.customer_id}` : 'Vãng lai'}
+                  {activeConv.guest_token ? ' (tạm 24 giờ)' : ''}
+                </span>
               </div>
 
               {/* Tin nhắn */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', maxHeight: '50vh' }}>
+              <div className="admin-chat-thread__messages">
                 {messageError ? <p className="admin-error">{messageError}</p> : null}
                 {messages.length === 0 ? (
                   <p className="admin-field__hint">Chưa có tin nhắn.</p>
@@ -277,7 +292,7 @@ export function A10Chat() {
               </div>
 
               {/* Input */}
-              <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid var(--color-border, #e5e7eb)' }}>
+              <div className="admin-chat-thread__composer">
                 <textarea
                   className="admin-input admin-textarea--short"
                   value={body}
@@ -286,7 +301,12 @@ export function A10Chat() {
                   placeholder="Trả lời khách…"
                   aria-label="Nội dung trả lời"
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing &&
+                      e.keyCode !== 229
+                    ) {
                       e.preventDefault()
                       void send()
                     }

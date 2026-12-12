@@ -180,47 +180,45 @@ export function A12Stats() {
           </>
         }
       >
-        <label className="admin-field__label" htmlFor="from">
-          Từ
-        </label>
-        <input
-          id="from"
-          type="date"
-          className="admin-input"
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-        />
-        <label className="admin-field__label" htmlFor="to">
-          Đến
-        </label>
-        <input
-          id="to"
-          type="date"
-          className="admin-input"
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-        />
-        <select
-          className="admin-select"
-          aria-label="Lọc loại đơn"
-          value={typeFilter}
-          onChange={(event) => setTypeFilter(event.target.value as OrderType | 'all')}
-        >
-          <option value="all">Tất cả loại</option>
-          {Object.keys(TYPE_LABELS).map((key) => (
-            <option key={key} value={key}>
-              {TYPE_LABELS[key as OrderType]}
-            </option>
-          ))}
-        </select>
-        <input
-          className="admin-input"
-          type="search"
-          placeholder="Tìm mã đơn, tên, SĐT"
-          aria-label="Tìm đơn"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <div className="admin-stats-filters">
+          <label className="admin-field__label" htmlFor="from">Từ</label>
+          <input
+            id="from"
+            type="date"
+            className="admin-input"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+          <label className="admin-field__label" htmlFor="to">Đến</label>
+          <input
+            id="to"
+            type="date"
+            className="admin-input"
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
+          <select
+            className="admin-select"
+            aria-label="Lọc loại đơn"
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value as OrderType | 'all')}
+          >
+            <option value="all">Tất cả loại</option>
+            {Object.keys(TYPE_LABELS).map((key) => (
+              <option key={key} value={key}>
+                {TYPE_LABELS[key as OrderType]}
+              </option>
+            ))}
+          </select>
+          <input
+            className="admin-input"
+            type="search"
+            placeholder="Tìm mã đơn, tên, SĐT"
+            aria-label="Tìm đơn"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
       </AdminPageHeader>
 
       <div className="admin-panel">

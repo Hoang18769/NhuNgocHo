@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifySuccess } from '@/lib/notify'
 import { Link } from 'react-router-dom'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
@@ -730,7 +730,7 @@ function OrderCard({
             }}
           style={{ padding: '0.2rem 0.4rem', fontSize: '0.7rem', color: order.needs_attention ? 'var(--color-danger)' : undefined }}
           >
-            ⚠
+            <TriangleAlert aria-hidden="true" />
           </button>
         </div>
       </div>

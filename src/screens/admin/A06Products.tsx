@@ -257,7 +257,7 @@ export function A06Products() {
           </button>
         }
       >
-        <div className="admin-table-wrap">
+        <div className="admin-table-wrap admin-products-table">
           <table className="admin-table">
             <thead>
               <tr>
@@ -339,6 +339,58 @@ export function A06Products() {
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="admin-mobile-records admin-product-records">
+          {rows.map((product) => (
+            <article className="admin-mobile-record" key={product.id}>
+              <div className="admin-mobile-record__header">
+                {product.image_url ? (
+                  <img className="admin-thumb" src={product.image_url} alt={product.name} loading="lazy" />
+                ) : (
+                  <span className="admin-thumb admin-thumb--empty" aria-label="Chưa có ảnh">?</span>
+                )}
+                <div className="admin-mobile-record__identity">
+                  <h3 className="admin-mobile-record__title">
+                    {product.name}{product.is_featured ? ' ★' : ''}{product.is_active ? '' : ' (ẩn)'}
+                  </h3>
+                  <strong>{formatVnd(product.base_price)} / {showValue(product.unit)}</strong>
+                  <span>{categoryById.get(product.category_id)?.name ?? '— (không rõ)'}</span>
+                </div>
+              </div>
+              <p className="admin-mobile-record__description">{showValue(product.description)}</p>
+              <dl className="admin-mobile-record__details">
+                <div>
+                  <dt>Topping</dt>
+                  <dd>
+                    {groupsFor(product.id).length === 0
+                      ? 'Chưa có'
+                      : groupsFor(product.id)
+                          .map((group) => `${group.name} (${choicesFor(group.id).length})`)
+                          .join(', ')}
+                  </dd>
+                </div>
+                <div><dt>Đã bán</dt><dd>{sales.get(product.id) ?? 0}</dd></div>
+              </dl>
+              <div className="admin-mobile-record__actions">
+                <label className="admin-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={product.is_available}
+                    onChange={() => void toggleSold(product)}
+                  />
+                  {product.is_available ? 'Còn bán' : 'Hết món'}
+                </label>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => setEditing({ mode: 'edit', product })}
+                >
+                  Sửa món
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       </ScreenState>
 
