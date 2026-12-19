@@ -9,15 +9,18 @@ import { useAdminChrome } from './nav'
  */
 export function AdminPageHeader({
   actions,
+  title,
   children,
 }: {
   actions?: ReactNode
+  title?: ReactNode
   children?: ReactNode
 }) {
-  const { actionsSlot, filtersSlot } = useAdminChrome()
+  const { actionsSlot, filtersSlot, titleSlot } = useAdminChrome()
 
   return (
     <>
+      {title && titleSlot ? createPortal(title, titleSlot) : null}
       {actions && actionsSlot ? createPortal(actions, actionsSlot) : null}
       {children && filtersSlot ? createPortal(children, filtersSlot) : null}
     </>

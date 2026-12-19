@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { getCurrentCustomer } from './customerAuth'
 import type { Customer } from './customerAuth'
+import { bumpTable } from './cache'
 
 export type CustomerAddress = Database['public']['Tables']['customer_addresses']['Row']
 
@@ -22,6 +23,7 @@ export async function updateDisplayName(customerId: number, name: string): Promi
     .update({ display_name: trimmed })
     .eq('id', customerId)
   if (error) throw new Error(error.message)
+  bumpTable('customers')
 }
 
 export async function fetchAddresses(): Promise<CustomerAddress[]> {

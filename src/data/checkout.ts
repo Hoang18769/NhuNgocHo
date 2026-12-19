@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import type { CartLine } from '@/features/cartModel'
 import type { OrderStatus } from '@/data/orders'
+import { bumpTable } from './cache'
 
 /**
  * FR-09/FR-10: khách đặt đơn qua `place_order`. Server tính lại toàn bộ giá
@@ -127,6 +128,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
     | null
 
   if (!row) throw new Error('Không nhận được đơn từ máy chủ.')
+
+  // Danh sách đơn của khách đang cache: đơn vừa tạo phải hiện ngay, không chờ realtime.
+  bumpTable('orders')
 
   return {
     orderId: row.order_id,

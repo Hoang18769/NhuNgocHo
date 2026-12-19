@@ -2,9 +2,6 @@ import type { ReactNode } from 'react'
 import { Info } from 'lucide-react'
 
 export function CustomerPage({
-  title,
-  description,
-  eyebrow,
   children,
 }: {
   title?: string
@@ -12,16 +9,8 @@ export function CustomerPage({
   eyebrow?: string
   children: ReactNode
 }) {
-  const hasHeader = Boolean(title || description || eyebrow)
   return (
-    <section className="customer-feature-page" aria-labelledby={title ? 'customer-page-title' : undefined}>
-      {hasHeader ? (
-        <header className="customer-feature-page__header">
-          {eyebrow ? <p className="customer-feature-page__eyebrow">{eyebrow}</p> : null}
-          {title ? <h1 id="customer-page-title">{title}</h1> : null}
-          {description ? <p>{description}</p> : null}
-        </header>
-      ) : null}
+    <section className="customer-feature-page">
       {children}
     </section>
   )

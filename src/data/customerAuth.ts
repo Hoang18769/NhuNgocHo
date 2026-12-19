@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
+import { bumpTable, cachedFetch, clearPersonalCache } from './cache'
 
 export type Customer = Database['public']['Tables']['customers']['Row']
 
@@ -24,13 +25,24 @@ export async function getCurrentCustomer(): Promise<Customer | null> {
   const user = data.session?.user
   if (!user) return null
 
-  const { data: row, error: rowError } = await supabase
-    .from('customers')
-    .select('*')
-    .eq('auth_user_id', user.id)
-    .maybeSingle()
-  if (rowError) throw new Error(rowError.message)
-  return row
+  // Hồ sơ ít đổi: nhiều màn (C-09/C-10/C-11/C-12) cùng đọc, chỉ một lần gọi.
+  return cachedFetch(
+    `customer:${user.id}`,
+    async () => {
+      const { data: row, error: rowError } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('auth_user_id', user.id)
+        .maybeSingle()
+      if (rowError) throw new Error(rowError.message)
+      return row
+    },
+    {
+      tables: ['customers'],
+      ttlMs: 5 * 60_000,
+      shouldCache: (row) => row !== null,
+    },
+  )
 }
 
 /** BR-46: đăng nhập bằng SĐT + PIN. SĐT được đổi thành email nội bộ.
@@ -114,9 +126,11 @@ export async function changeCustomerPin(currentPin: string, newPin: string): Pro
   if ((data as { changed?: boolean } | null)?.changed !== true) {
     throw new Error('PIN_CHANGE_FAILED')
   }
+  bumpTable('customers')
 }
 
 export async function signOutCustomer(): Promise<void> {
   const { error } = await supabase.auth.signOut()
   if (error) throw new Error(error.message)
+  clearPersonalCache()
 }

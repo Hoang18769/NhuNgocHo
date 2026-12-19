@@ -10,6 +10,7 @@ export type AdminChromeValue = {
   title: string
   actionsSlot: HTMLElement | null
   filtersSlot: HTMLElement | null
+  titleSlot: HTMLElement | null
 }
 
 export const AdminChromeContext = createContext<AdminChromeValue | null>(null)
@@ -21,6 +22,7 @@ export function useAdminChrome(): AdminChromeValue {
       title: '',
       actionsSlot: null,
       filtersSlot: null,
+      titleSlot: null,
     }
   )
 }

@@ -64,6 +64,7 @@ export const ADMIN_MORE_NAV: AdminNavItem[] = ADMIN_NAV_ITEMS.filter(
 const TITLE_RULES: { test: RegExp; title: string }[] = [
   { test: /^\/admin\/database(\/|$)/, title: 'Cơ sở dữ liệu' },
   { test: /^\/admin\/orders\/[^/]+$/, title: 'Chi tiết đơn' },
+  { test: /^\/admin\/customers\/[^/]+$/, title: 'Chi tiết khách' },
   { test: /^\/admin\/products\/?$/, title: 'Quản lý món' },
   { test: /^\/admin\/categories\/?$/, title: 'Danh mục' },
   { test: /^\/admin\/templates\/?$/, title: 'Mẫu lựa chọn' },

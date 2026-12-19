@@ -181,7 +181,7 @@ export function C05Checkout() {
         <h1 id="checkout-title">Thanh toán</h1>
         <p>Kiểm tra đơn hàng và chọn cách nhận món. Phí giao hàng sẽ do quán thông báo.</p>
       </header>
-      {lines.length > 0 && <p className="checkout-inline-note" role="status">Đây là bản xem trước frontend: chưa kiểm tra tồn món hoặc giá mới nhất. Chưa thể gửi đơn trong phiên này.</p>}
+      {lines.length > 0 && <p className="checkout-inline-note" role="status">Quán kiểm tra lại tồn món và giá khi nhận đơn; nếu có gì khác, quán sẽ báo lại trong đơn.</p>}
       {hasUnavailable && <p className="checkout-validation-error" role="alert">Có món đã được đánh dấu không còn bán. Hãy quay lại giỏ để bỏ món trước khi tiếp tục.</p>}
       {hasUnconfirmedPrice && <p className="checkout-validation-error" role="alert">Giá một hoặc nhiều món đã thay đổi. Hãy xác nhận giá mới trong giỏ hàng trước khi tiếp tục.</p>}
 
@@ -276,7 +276,7 @@ export function C05Checkout() {
                   </label>
                 </div>
               )}
-              {orderType === 'pickup_now' && <p className="checkout-inline-note">Lấy tại quán không yêu cầu đăng nhập theo đặc tả. Luồng đặt thực tế cần phiên QR hợp lệ.</p>}
+              {orderType === 'pickup_now' && <p className="checkout-inline-note">Lấy tại quán không cần đăng nhập. Đơn không ghi chú vào thẳng hàng đợi của quán; đơn có ghi chú thì quán duyệt trước.</p>}
               {orderType === 'pickup_scheduled' && (
                 <label className="checkout-field checkout-field--spaced">
                   <span>Thời gian muốn lấy <b aria-hidden="true">*</b></span>

@@ -7,6 +7,7 @@ import { fetchRows } from '@/data/adminTables'
 import type { RowRecord } from '@/data/adminTables'
 import { TYPE_LABELS, STATUS_LABELS } from '@/data/orders'
 import type { OrderType } from '@/data/orders'
+import { computeStats } from '@/data/stats'
 import { formatVnd } from '@/lib/money'
 import { RefreshCw } from 'lucide-react'
 
@@ -18,72 +19,9 @@ function daysAgoIso(days: number): string {
   return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
 }
 
-type Stats = {
-  completedCount: number
-  revenue: number
-  cancelledCount: number
-  requestCount: number
-  totalCount: number
-  byType: Record<string, number>
-  topItems: { name: string; quantity: number }[]
-  byHour: { hour: number; count: number }[]
-  byDay: { day: string; count: number; revenue: number }[]
-}
-
-function computeStats(orders: RowRecord[], items: RowRecord[]): Stats {
-  const completed = orders.filter((order) => order.status === 'completed')
-  const revenue = completed.reduce((sum, order) => sum + Number(order.total ?? 0), 0)
-  const byType: Record<string, number> = {}
-  const byHourMap = new Map<number, number>()
-  const byDayMap = new Map<string, { count: number; revenue: number }>()
-
-  for (const order of orders) {
-    const type = String(order.type)
-    byType[type] = (byType[type] ?? 0) + 1
-    const created = order.created_at ? new Date(String(order.created_at)) : null
-    if (created && !Number.isNaN(created.getTime())) {
-      const hour = Number(
-        new Intl.DateTimeFormat('en-GB', {
-          timeZone: 'Asia/Ho_Chi_Minh',
-          hour: '2-digit',
-          hour12: false,
-        }).format(created),
-      )
-      byHourMap.set(hour, (byHourMap.get(hour) ?? 0) + 1)
-      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(created)
-      const entry = byDayMap.get(day) ?? { count: 0, revenue: 0 }
-      entry.count += 1
-      if (order.status === 'completed') entry.revenue += Number(order.total ?? 0)
-      byDayMap.set(day, entry)
-    }
-  }
-
-  const orderIds = new Set(orders.map((order) => order.id))
-  const itemTotals = new Map<string, number>()
-  for (const item of items) {
-    if (!orderIds.has(item.order_id)) continue
-    const name = String(item.product_name)
-    itemTotals.set(name, (itemTotals.get(name) ?? 0) + Number(item.quantity ?? 0))
-  }
-
-  return {
-    completedCount: completed.length,
-    revenue,
-    cancelledCount: orders.filter((order) => order.status === 'cancelled').length,
-    requestCount: orders.filter((order) => order.status === 'request').length,
-    totalCount: orders.length,
-    byType,
-    topItems: [...itemTotals.entries()]
-      .map(([name, quantity]) => ({ name, quantity }))
-      .sort((a, b) => b.quantity - a.quantity)
-      .slice(0, 10),
-    byHour: [...byHourMap.entries()]
-      .map(([hour, count]) => ({ hour, count }))
-      .sort((a, b) => a.hour - b.hour),
-    byDay: [...byDayMap.entries()]
-      .map(([day, v]) => ({ day, count: v.count, revenue: v.revenue }))
-      .sort((a, b) => b.day.localeCompare(a.day)),
-  }
+function formatRate(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0%'
+  return `${Math.round(value * 100)}%`
 }
 
 function exportCsv(orders: RowRecord[]) {
@@ -249,13 +187,17 @@ export function A12Stats() {
             <div className="admin-row">
               <div className="admin-row__main">
                 <span className="admin-row__meta">Đơn huỷ</span>
-                <span className="admin-row__title">{stats.cancelledCount}</span>
+                <span className="admin-row__title">
+                  {stats.cancelledCount} · {formatRate(stats.cancelRate)}
+                </span>
               </div>
             </div>
             <div className="admin-row">
               <div className="admin-row__main">
                 <span className="admin-row__meta">Đơn vào duyệt (request)</span>
-                <span className="admin-row__title">{stats.requestCount}</span>
+                <span className="admin-row__title">
+                  {stats.requestCount} · {formatRate(stats.requestRate)}
+                </span>
               </div>
             </div>
           </div>
@@ -284,6 +226,26 @@ export function A12Stats() {
                     <span className="admin-row__title">{item.name}</span>
                   </div>
                   <span className="admin-field__hint">{item.quantity} phần</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <p className="admin-subheading">Khách quen</p>
+          {stats.topCustomers.length === 0 ? (
+            <p className="admin-field__hint">Chưa có đơn hoàn tất trong khoảng này.</p>
+          ) : (
+            <div className="admin-list">
+              {stats.topCustomers.map((customer, index) => (
+                <div className="admin-row" key={`${customer.phone}-${customer.name}-${index}`}>
+                  <div className="admin-row__main">
+                    <span className="admin-row__title">{customer.name}</span>
+                    <span className="admin-row__meta">{customer.phone || 'Không có SĐT'}</span>
+                  </div>
+                  <div className="admin-row__aside">
+                    <strong>{customer.orders} đơn</strong>
+                    <span className="admin-field__hint">{formatVnd(customer.spent)}</span>
+                  </div>
                 </div>
               ))}
             </div>

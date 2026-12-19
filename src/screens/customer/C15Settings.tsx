@@ -16,9 +16,8 @@ const PIN_MESSAGES: Record<string, string> = {
 /**
  * C-15 — Cài đặt (FR-18, FR-20).
  *
- * Đăng xuất và đổi PIN chạy thật. Chưa làm: quyền thông báo đẩy và lưu tuỳ chọn
- * thông báo (cần đăng ký push, thuộc phần sau) — ghi rõ cho khách biết thay vì
- * hiện công tắc giả.
+ * Đăng xuất và đổi PIN chạy thật. Quyền thông báo đẩy (Web Push) do C-13 quản lý;
+ * màn này chỉ trỏ sang đó, không dựng công tắc thứ hai.
  */
 export function C15Settings() {
   const navigate = useNavigate()
@@ -131,7 +130,8 @@ export function C15Settings() {
             <span className="customer-status customer-status--success">Đang bật</span>
           </label>
           <p className="customer-field__hint">
-            Thông báo đẩy ra ngoài trình duyệt chưa mở. Bạn sẽ thấy cập nhật khi mở trang.
+            Muốn nhận tin khi đóng ứng dụng, bật thông báo đẩy ở{' '}
+            <Link to="/notifications">trang Thông báo</Link>.
           </p>
         </CustomerPanel>
 

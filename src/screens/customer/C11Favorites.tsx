@@ -137,9 +137,18 @@ export function C11Favorites() {
             <div className="customer-favorite-list">
               {items.map((item) => (
                 <article className="customer-favorite-card" key={item.id}>
-                  <div className="customer-favorite-card__visual" aria-hidden="true">
-                    <UtensilsCrossed />
-                  </div>
+                  {item.imageUrl ? (
+                    <Link
+                      to={`/menu/${item.id}`}
+                      className="customer-favorite-card__visual customer-favorite-card__visual--image"
+                    >
+                      <img src={item.imageUrl} alt={item.name} loading="lazy" />
+                    </Link>
+                  ) : (
+                    <div className="customer-favorite-card__visual" aria-hidden="true">
+                      <UtensilsCrossed />
+                    </div>
+                  )}
                   <div className="customer-favorite-card__content">
                     {item.categoryName ? (
                       <span className="customer-category-label">{item.categoryName}</span>

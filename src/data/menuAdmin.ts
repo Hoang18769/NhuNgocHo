@@ -1,5 +1,8 @@
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
+import { bumpTable, cachedFetch } from './cache'
+import { MENU_TABLES } from './menu'
+import { matchesProductSearch } from './productSearch'
 
 export type Category = Database['public']['Tables']['categories']['Row']
 export type CategoryKind = Database['public']['Enums']['category_kind']
@@ -23,7 +26,25 @@ export type AdminMenuData = {
 }
 
 /** Toàn bộ dữ liệu menu cho màn quản trị (thấy cả mục đã ẩn / ngừng bán). */
-export async function fetchAdminMenu(): Promise<AdminMenuData> {
+export const ADMIN_MENU_TABLES = [
+  ...MENU_TABLES,
+  'variant_templates',
+  'variant_template_choices',
+] as const
+
+/** Menu admin ít đổi và chỉ một người sửa; realtime vẫn đánh dấu khi đổi. */
+const ADMIN_MENU_TTL_MS = 2 * 60_000
+
+/** Đánh dấu cache menu cũ sau khi ghi thành công (kể cả khi realtime chưa nối). */
+function touchMenu(): void {
+  bumpTable(...MENU_TABLES)
+}
+
+function touchTemplates(): void {
+  bumpTable('variant_templates', 'variant_template_choices')
+}
+
+async function loadAdminMenu(): Promise<AdminMenuData> {
   const [cats, prods, groups, choices, suggestions, templates, templateChoices] =
     await Promise.all([
       supabase.from('categories').select('*').order('sort_order').order('id'),
@@ -48,6 +69,17 @@ export async function fetchAdminMenu(): Promise<AdminMenuData> {
     templates: templates.data ?? [],
     templateChoices: templateChoices.data ?? [],
   }
+}
+
+/**
+ * Dùng cache: A-06 và A-07 mở qua lại không phải tải lại 7 bảng mỗi lần.
+ * Sau mỗi lần lưu, hàm ghi bên dưới tự đánh dấu cache cũ.
+ */
+export async function fetchAdminMenu(): Promise<AdminMenuData> {
+  return cachedFetch('menu:admin', loadAdminMenu, {
+    tables: ADMIN_MENU_TABLES,
+    ttlMs: ADMIN_MENU_TTL_MS,
+  })
 }
 
 /** Danh mục kèm số món, dùng cho A-05 (không cho xoá khi còn món). */
@@ -81,6 +113,7 @@ export type CategoryInput = {
 export async function createCategory(input: CategoryInput): Promise<void> {
   const { error } = await supabase.from('categories').insert(input)
   if (error) throw new Error(error.message)
+  bumpTable('categories')
 }
 
 export async function updateCategory(
@@ -89,11 +122,13 @@ export async function updateCategory(
 ): Promise<void> {
   const { error } = await supabase.from('categories').update(patch).eq('id', id)
   if (error) throw new Error(error.message)
+  bumpTable('categories')
 }
 
 export async function deleteCategory(id: number): Promise<void> {
   const { error } = await supabase.from('categories').delete().eq('id', id)
   if (error) throw new Error(error.message)
+  bumpTable('categories')
 }
 
 /** Ghi lại thứ tự sau khi đổi chỗ (mỗi danh mục một dòng). */
@@ -107,6 +142,7 @@ export async function saveCategoryOrder(
       .eq('id', item.id)
     if (error) throw new Error(error.message)
   }
+  bumpTable('categories')
 }
 
 export type ChoiceDraft = {
@@ -272,6 +308,7 @@ export async function saveProduct(draft: ProductDraft): Promise<number> {
     if (toppingError) throw new Error(toppingError.message)
   }
 
+  touchMenu()
   return productId
 }
 
@@ -325,6 +362,7 @@ export async function setProductAvailability(
     .update({ is_available: isAvailable })
     .eq('id', id)
   if (error) throw new Error(error.message)
+  bumpTable('products')
 }
 
 export async function setProductActive(id: number, isActive: boolean): Promise<void> {
@@ -333,6 +371,7 @@ export async function setProductActive(id: number, isActive: boolean): Promise<v
     .update({ is_active: isActive })
     .eq('id', id)
   if (error) throw new Error(error.message)
+  bumpTable('products')
 }
 
 /** Nhân bản món: chép nhóm lựa chọn và topping gợi ý, đặt tên "(bản sao)". */
@@ -403,6 +442,8 @@ export async function duplicateProduct(
       )
     if (toppingError) throw new Error(toppingError.message)
   }
+
+  touchMenu()
 }
 
 export type TemplateDraft = {
@@ -459,12 +500,14 @@ export async function saveTemplate(draft: TemplateDraft): Promise<void> {
       )
     if (choiceError) throw new Error(choiceError.message)
   }
+  touchTemplates()
 }
 
 /** Mẫu không gắn với đơn nên xoá được; xoá kèm lựa chọn qua khoá ngoại. */
 export async function deleteTemplate(id: number): Promise<void> {
   const { error } = await supabase.from('variant_templates').delete().eq('id', id)
   if (error) throw new Error(error.message)
+  touchTemplates()
 }
 
 /**
@@ -504,13 +547,13 @@ export type ProductQuery = {
 
 /**
  * Truy vấn bảng món có lọc/tìm/sắp Ở PHÍA DB.
+ * Tìm theo tên + mô tả, bỏ dấu tiếng Việt và tách từ (không lọc được bằng ilike
+ * vì Postgres so khớp dấu), nên lọc sau khi tải danh sách đã lọc danh mục.
  * Gọi sau khi debounce ô tìm kiếm và sau khi đổi bộ lọc/sắp xếp.
  */
 export async function fetchProducts(query: ProductQuery = {}): Promise<Product[]> {
   let request = supabase.from('products').select('*')
 
-  const search = query.search?.trim()
-  if (search) request = request.ilike('name', `%${search.replace(/[%,()]/g, ' ')}%`)
   if (query.categoryId !== undefined && query.categoryId !== 'all') {
     request = request.eq('category_id', query.categoryId)
   }
@@ -534,7 +577,9 @@ export async function fetchProducts(query: ProductQuery = {}): Promise<Product[]
 
   const { data, error } = await request.limit(2000)
   if (error) throw new Error(error.message)
-  return data ?? []
+  const search = query.search?.trim()
+  const rows = data ?? []
+  return search ? rows.filter((product) => matchesProductSearch(product, search)) : rows
 }
 
 /** Chỉ danh mục, cho bộ lọc của trang món. */

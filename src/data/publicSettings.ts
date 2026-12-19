@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import type { Json } from '@/types/database'
 import { readBoolSetting } from '@/features/admin/reminders'
+import { cachedFetch } from './cache'
 
 /** Cấu hình công khai quán cho khách (`v_public_settings`, spec C-01/C-04).
  *  Chỉ các khoá an toàn đã được view lọc sẵn; `shop_settings` vẫn riêng tư. */
@@ -34,6 +35,14 @@ function asNumber(value: Json | undefined): number | null {
 /** Đọc cấu hình công khai. Lỗi mạng thì dùng mặc định để giỏ vẫn dùng được;
  *  đây chỉ là con số hiển thị, giá trị thật do server tính khi tạo đơn (R-01). */
 export async function fetchPublicSettings(): Promise<PublicSettings> {
+  return cachedFetch('settings:public', loadPublicSettings, {
+    tables: ['shop_settings'],
+    ttlMs: 5 * 60_000,
+    persist: true,
+  })
+}
+
+async function loadPublicSettings(): Promise<PublicSettings> {
   const { data, error } = await supabase
     .from('v_public_settings')
     .select('key, value')

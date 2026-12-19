@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase'
+import { getCurrentCustomer } from './customerAuth'
+import { bumpTable, cachedFetch } from './cache'
 
 /**
  * Một đơn nhìn từ phía khách, tra theo `public_id` (uuid) — không lộ id số.
@@ -177,13 +179,22 @@ export async function fetchOrderByPublicId(publicId: string): Promise<CustomerOr
  * `fetchOrderByPublicId` dùng RPC cho link chia sẻ của vãng lai.
  */
 export async function fetchCustomerOrders(): Promise<CustomerOrder[]> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*, items:order_items(*, variants:order_item_variants(group_name, choice_name))')
-    .order('created_at', { ascending: false })
-    .limit(50)
-  if (error) throw new Error(error.message)
-  return (data ?? []).map((row) => toCustomerOrder(row as unknown as RawOrder))
+  const customer = await getCurrentCustomer()
+  if (!customer) throw new Error('LOGIN_REQUIRED')
+
+  return cachedFetch(
+    `orders:customer:${customer.id}`,
+    async () => {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*, items:order_items(*, variants:order_item_variants(group_name, choice_name))')
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw new Error(error.message)
+      return (data ?? []).map((row) => toCustomerOrder(row as unknown as RawOrder))
+    },
+    { tables: ['orders'], ttlMs: 30_000 },
+  )
 }
 
 /**
@@ -199,6 +210,7 @@ export async function claimPaymentByPublicId(publicId: string): Promise<void> {
 
   const { error } = await supabase.rpc('customer_claim_payment', { p_order_id: order.id })
   if (error) throw new Error(error.message)
+  bumpTable('orders')
 }
 
 /**
@@ -223,6 +235,7 @@ export async function respondToProposal(
     p_note: note,
   })
   if (error) throw new Error(error.message)
+  bumpTable('orders')
 }
 
 /**
@@ -240,4 +253,5 @@ export async function requestCancelByPublicId(publicId: string, reason: string):
     p_reason: reason,
   })
   if (error) throw new Error(error.message)
+  bumpTable('orders')
 }

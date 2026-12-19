@@ -49,6 +49,7 @@ export function AdminLayout() {
   const [drawerPath, setDrawerPath] = useState(location.pathname)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const [filtersSlot, setFiltersSlot] = useState<HTMLElement | null>(null)
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
 
   const drawerVisible = drawerOpen && drawerPath === location.pathname
   const title = adminPageTitle(location.pathname)
@@ -96,8 +97,9 @@ export function AdminLayout() {
       title,
       actionsSlot,
       filtersSlot,
+      titleSlot,
     }),
-    [location.pathname, title, actionsSlot, filtersSlot],
+    [location.pathname, title, actionsSlot, filtersSlot, titleSlot],
   )
 
   useEffect(() => {
@@ -192,7 +194,10 @@ export function AdminLayout() {
             <div className="admin-page-topbar">
               <header className="admin-page-header">
                 <div className="admin-page-header__row">
-                  <h1 id="admin-page-title" className="admin-page-header__title">{title}</h1>
+                  <h1 id="admin-page-title" className="admin-page-header__title">
+                    <span ref={setTitleSlot} className="admin-title-slot" />
+                    <span className="admin-title-fallback">{title}</span>
+                  </h1>
                   <span className="admin-toolbar__spacer" />
                   <AdminAccountMenu
                     displayName={admin?.displayName ?? null}

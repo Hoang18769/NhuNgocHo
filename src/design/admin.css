@@ -139,7 +139,11 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
 }
+.admin-title-slot:empty { display: none; }
+.admin-page-header__title:has(.admin-title-slot:not(:empty)) .admin-title-fallback { display: none; }
 
 /* Nút hành động của màn: không xuống dòng, không co chữ. */
 .admin-page-header__actions > .button {
@@ -1258,21 +1262,134 @@
   color: var(--color-primary);
 }
 
-.admin-chat-panel {
+/* Trang chat: khung chat chiếm trọn vùng nội dung. `.app-shell__main` thành cột
+ * flex để khung cao đúng phần còn lại, nhờ đó ô soạn tin nằm sát đáy, không
+ * còn dải trống phía dưới. */
+.app-shell--no-header .app-shell__main:has(.admin-chat-panel) {
   display: flex;
-  gap: 0;
-  min-height: 60vh;
-  padding: 0;
+  flex-direction: column;
+  padding-bottom: 0;
   overflow: hidden;
 }
 
+.admin-page:has(.admin-chat-panel) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  max-width: none;
+}
+
+.admin-panel.admin-chat-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  box-shadow: none !important;
+  margin-left: calc(var(--admin-main-pad-x, var(--space-4)) * -1);
+  margin-right: calc(var(--admin-main-pad-x, var(--space-4)) * -1);
+  overflow: hidden;
+}
+
+/* Mobile: chat full màn hình, bỏ toàn bộ padding/gap ngoài; composer tự chừa chỗ cho nav */
+@media (max-width: 767px) {
+  .app-shell--no-header .app-shell__main:has(.admin-chat-panel) {
+    padding: 0 !important;
+  }
+  /* Nền header tràn viền nhưng chữ vẫn có lề: bỏ margin âm của topbar. */
+  .app-shell--no-header .app-shell__main:has(.admin-chat-panel) .admin-page-topbar {
+    margin-inline: 0;
+  }
+  .admin-panel.admin-chat-panel {
+    margin: 0 !important;
+  }
+  /* Ô soạn tin chừa đúng chỗ cho bottom nav, không thêm khoảng trống. */
+  .admin-chat-thread__composer {
+    padding-bottom: calc(
+      var(--layout-bottom-nav-height, 64px) + var(--safe-bottom, 0px) + var(--space-2, 8px)
+    ) !important;
+  }
+}
+.admin-chat-recent__back {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.admin-chat-recent__back svg { width: 18px; height: 18px; }
+
+/* Dải chuyển nhanh hội thoại gần đây (ngang) */
+.admin-chat-recent {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  flex: none;
+}
+.admin-chat-recent::-webkit-scrollbar { display: none; }
+.admin-chat-recent__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-xs, 0.75rem);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.admin-chat-recent__chip.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast, #fff);
+}
+.admin-chat-recent__name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.admin-chat-recent__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2563eb;
+  flex: none;
+}
+.admin-chat-recent__chip.active .admin-chat-recent__dot { background: #fff; }
+
 .admin-chat-list {
-  flex: 0 0 280px;
-  width: 280px;
-  min-width: 280px;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   overflow-y: auto;
-  max-height: 70vh;
-  border-right: 1px solid var(--color-border);
+  border-right: 0;
+}
+
+/* Hàng hội thoại: danh sách phẳng, hội thoại đang chọn dùng nền nhạt (không
+ * dùng kiểu `.admin-tab.active` nền đỏ đặc vì chữ ngày sẽ khó đọc). */
+.admin-chat-list .admin-row {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+}
+.admin-chat-list .admin-row.active {
+  background: var(--color-primary-soft);
 }
 
 .admin-chat-thread {
@@ -1280,6 +1397,8 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  width: 100%;
 }
 
 .admin-chat-thread__header {
@@ -1289,14 +1408,38 @@
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--color-border);
   font-weight: var(--weight-semibold);
+  flex: none;
+}
+.admin-chat-thread__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-chat-thread__messages {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 50vh;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   padding: var(--space-4);
+}
+
+/* Hội thoại ngắn: đẩy tin nhắn xuống đáy để không còn khoảng trống giữa tin
+ * cuối và ô soạn tin (pseudo-element giữ cuộn bình thường khi tin dài). */
+.admin-chat-thread__messages::before {
+  content: '';
+  margin-top: auto;
+}
+
+/* Trạng thái đang tải khi chuyển hội thoại: giữ chỗ và căn giữa để không
+ * hiện nội dung của hội thoại trước trong lúc chờ dữ liệu mới. */
+.admin-chat-thread__loading {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .admin-chat-thread__composer {
@@ -1306,7 +1449,7 @@
 }
 
 .admin-chat-back {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   min-height: var(--touch-target);
@@ -1326,14 +1469,15 @@
   min-height: var(--touch-target);
 }
 
+/* Single-view on ALL sizes: list OR conversation, never both. */
+.admin-chat-panel[data-view='list'] .admin-chat-thread,
+.admin-chat-panel[data-view='conversation'] .admin-chat-list {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .admin-chat-panel {
     min-height: 68dvh;
-  }
-
-  .admin-chat-panel[data-mobile-view='list'] .admin-chat-thread,
-  .admin-chat-panel[data-mobile-view='conversation'] .admin-chat-list {
-    display: none;
   }
 
   .admin-chat-list {
@@ -1348,10 +1492,6 @@
     width: 100%;
   }
 
-  .admin-chat-thread__header {
-    align-items: flex-start;
-  }
-
   .admin-chat-back {
     display: inline-flex;
     flex: none;
@@ -1363,10 +1503,6 @@
 
   .admin-chat-thread__composer {
     padding: var(--space-3);
-  }
-
-  .admin-chat-thread__composer .admin-checkbox {
-    flex: 1 1 100%;
   }
 
   .admin-chat-thread__composer .button {
@@ -1705,4 +1841,101 @@
   .admin-stats-filters input[type='search'] {
     grid-column: 1 / -1;
   }
+}
+
+/* A-09: danh s�ch + chi ti?t kh�ch (FR-31/FR-32) */
+.admin-link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+}
+.admin-link-button:hover { text-decoration: underline; }
+.admin-customers-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: var(--space-3);
+  align-items: start;
+}
+.admin-customers-layout[data-view='detail'] .admin-customers-list,
+.admin-customers-layout[data-view='list'] .admin-customers-side {
+  display: none;
+}
+.admin-customer-detail {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.admin-customer-detail__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.admin-customer-detail__title { flex: 1 1 auto; min-width: 0; }
+.admin-customer-detail__title h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+.admin-customer-detail__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.admin-detail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.admin-detail-list > div,
+.admin-detail-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.admin-detail-list dt {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.admin-detail-list dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.admin-detail-list--stacked { grid-template-columns: minmax(0, 1fr); }
+.admin-detail-list--stacked > li {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+.admin-customer-detail .admin-chat-back { display: none; }
+@media (min-width: 901px) {
+  .admin-customer-detail {
+    position: sticky;
+    top: var(--space-3);
+    max-height: calc(100vh - 2 * var(--space-3));
+    overflow-y: auto;
+  }
+}
+@media (max-width: 900px) {
+  .admin-customers-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-customers-layout[data-view='detail'] .admin-customers-side { display: block; }
+  .admin-customers-layout[data-view='detail'] .admin-customers-list { display: none; }
+  .admin-customer-detail .admin-chat-back { display: inline-flex; }
 }

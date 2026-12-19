@@ -99,6 +99,7 @@ export const router = createBrowserRouter([
       { path: 'templates', element: <A07Templates /> },
       { path: 'settings', element: <A08Settings /> },
       { path: 'customers', element: <A09Customers /> },
+      { path: 'customers/:customerId', element: <A09Customers /> },
       { path: 'chat', element: <A10Chat /> },
       { path: 'feedback', element: <A11Feedback /> },
       { path: 'stats', element: <A12Stats /> },
