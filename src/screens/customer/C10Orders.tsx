@@ -100,8 +100,17 @@ export function C10Orders() {
     [orders, filter],
   )
 
-  const completed = orders.filter((order) => order.status === 'completed').length
-  const latest = orders[0]
+  const counts = useMemo(() => {
+    const byStatus: Record<StatusFilter, number> = {
+      all: orders.length,
+      request: 0,
+      new: 0,
+      completed: 0,
+      cancelled: 0,
+    }
+    for (const order of orders) byStatus[order.status] = (byStatus[order.status] ?? 0) + 1
+    return byStatus
+  }, [orders])
 
   if (state === 'guest') {
     return (
@@ -128,17 +137,6 @@ export function C10Orders() {
         </p>
       ) : null}
 
-      {state === 'ready' && orders.length > 0 ? (
-        <div className="customer-order-summary">
-          <div><span>Tổng đơn</span><strong>{orders.length}</strong></div>
-          <div><span>Đã hoàn tất</span><strong>{completed}</strong></div>
-          <div>
-            <span>Đơn gần nhất</span>
-            <strong>{latest ? formatDateTime(latest.createdAt) : '—'}</strong>
-          </div>
-        </div>
-      ) : null}
-
       <CustomerPanel title="Lịch sử đặt món" description="Chọn một đơn để xem trạng thái và chi tiết.">
         {orders.length > 0 ? (
           <div className="customer-filter-tabs" role="group" aria-label="Lọc đơn hàng">
@@ -150,7 +148,7 @@ export function C10Orders() {
                 aria-pressed={filter === value}
                 onClick={() => setFilter(value)}
               >
-                {label}
+                {label} ({counts[value]})
               </button>
             ))}
           </div>

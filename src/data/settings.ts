@@ -54,6 +54,20 @@ export const SETTING_GROUPS: SettingGroup[] = [
     ],
   },
   {
+    title: 'Request',
+    fields: [
+      { key: 'request_timeout_min', label: 'Hạn quán duyệt request', kind: 'number', unit: 'phút', min: 1 },
+      { key: 'customer_confirm_timeout_min', label: 'Hạn khách xác nhận phí/giá', kind: 'number', unit: 'phút', min: 1 },
+      { key: 'request_reminder_every_min', label: 'Nhắc admin đơn chưa duyệt mỗi', kind: 'number', unit: 'phút', min: 1 },
+    ],
+  },
+  {
+    title: 'Huỷ',
+    fields: [
+      { key: 'cancel_late_threshold_min', label: 'Cờ huỷ muộn khi xin huỷ trong', kind: 'number', unit: 'phút', min: 0 },
+    ],
+  },
+  {
     title: 'Giao hàng',
     fields: [
       { key: 'delivery_min_order', label: 'Đơn tối thiểu cho giao đi', kind: 'number', unit: 'đ', min: 0 },
@@ -72,20 +86,6 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { key: 'pickup_min_order', label: 'Đơn tối thiểu cho pickup hẹn giờ', kind: 'number', unit: 'đ', min: 0 },
       { key: 'pickup_min_lead_min', label: 'Hẹn giờ pickup cách hiện tại ít nhất', kind: 'number', unit: 'phút', min: 0 },
       { key: 'pickup_max_advance_hours', label: 'Hẹn giờ pickup tối đa trước', kind: 'number', unit: 'giờ', min: 1 },
-    ],
-  },
-  {
-    title: 'Request',
-    fields: [
-      { key: 'request_timeout_min', label: 'Hạn quán duyệt request', kind: 'number', unit: 'phút', min: 1 },
-      { key: 'customer_confirm_timeout_min', label: 'Hạn khách xác nhận phí/giá', kind: 'number', unit: 'phút', min: 1 },
-      { key: 'request_reminder_every_min', label: 'Nhắc admin đơn chưa duyệt mỗi', kind: 'number', unit: 'phút', min: 1 },
-    ],
-  },
-  {
-    title: 'Huỷ',
-    fields: [
-      { key: 'cancel_late_threshold_min', label: 'Cờ huỷ muộn khi xin huỷ trong', kind: 'number', unit: 'phút', min: 0 },
     ],
   },
   {

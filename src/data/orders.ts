@@ -16,6 +16,9 @@ export type OrderItemWithVariants = OrderItem & {
 
 export type OrderWithItems = Order & { items: OrderItemWithVariants[] }
 
+/** A-03: đơn kèm ghi chú tìm địa chỉ tra từ sổ địa chỉ theo `orders.address_id`. */
+export type OrderDetail = OrderWithItems & { address_locate_note: string | null }
+
 /**
  * FR-23: mỗi dòng đơn phải có lựa chọn đã chụp và topping con. Topping là dòng
  * riêng có `parent_item_id` (BR-01) nên lấy toàn bộ dòng rồi gắn con vào cha ở client;
@@ -80,14 +83,28 @@ export async function fetchRecentOrders(): Promise<OrderWithItems[]> {
   return (data ?? []).map((row) => toOrderWithItems(row as Record<string, unknown>))
 }
 
-export async function fetchOrder(id: number): Promise<OrderWithItems> {
+export async function fetchOrder(id: number): Promise<OrderDetail> {
   const { data, error } = await supabase
     .from('orders')
     .select(ORDER_SELECT)
     .eq('id', id)
     .single()
   if (error || !data) throw new Error(error?.message ?? 'Không tìm thấy đơn.')
-  return toOrderWithItems(data as Record<string, unknown>)
+  const order = toOrderWithItems(data as Record<string, unknown>)
+
+  // FR-07/BR-50: `locate_note` chỉ nằm trên `customer_addresses` (D-43), chưa có
+  // cột snapshot trên `orders`. A-03 tra theo `address_id`; lỗi/không còn địa chỉ
+  // thì bỏ trống thay vì làm hỏng màn chi tiết đơn.
+  let addressLocateNote: string | null = null
+  if (order.address_id !== null) {
+    const { data: address } = await supabase
+      .from('customer_addresses')
+      .select('locate_note')
+      .eq('id', order.address_id)
+      .maybeSingle()
+    addressLocateNote = address?.locate_note ?? null
+  }
+  return { ...order, address_locate_note: addressLocateNote }
 }
 
 export async function fetchOrderEvents(orderId: number): Promise<OrderEvent[]> {

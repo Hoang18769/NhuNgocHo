@@ -1,13 +1,23 @@
-import { useMemo, useRef, useState, useEffect, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, CreditCard, MapPin, Smartphone, Store, Wallet, X } from 'lucide-react'
+import { ArrowLeft, ClipboardList, CreditCard, MapPin, Plus, Smartphone, Store, Wallet, X } from 'lucide-react'
 import { useCart } from '@/features/cart'
 import { lineUnitPrice } from '@/features/cartModel'
 import { newIdempotencyKey, placeOrder } from '@/data/checkout'
-import { getRpcErrorCode, friendlyErrorMessage } from '@/lib/errors'
+import { getRpcErrorCode, friendlyDataError, friendlyErrorMessage } from '@/lib/errors'
 import { formatVnd } from '@/lib/money'
 import { getCurrentCustomer } from '@/data/customerAuth'
-import { fetchAddresses } from '@/data/customerProfile'
+import type { Customer } from '@/data/customerAuth'
+import { addAddress, fetchAddresses } from '@/data/customerProfile'
+import type { AddressInput, CustomerAddress } from '@/data/customerProfile'
+import { fetchPublicSettings } from '@/data/publicSettings'
+import type { PublicSettings } from '@/data/publicSettings'
+import { AddressForm, draftToAddressInput, emptyAddressDraft, type AddressDraft } from '@/features/AddressForm'
+import { AddressSuggestions } from '@/features/AddressSuggestions'
+import { MapPicker } from '@/features/MapPicker'
+import { distanceKm, formatDistanceKm, isValidLatLng } from '@/lib/geo'
+import type { AddressSuggestion } from '@/lib/geocoding'
+import { notifyError, notifySuccess } from '@/lib/notify'
 
 type OrderType = 'pickup_now' | 'pickup_scheduled' | 'delivery'
 
@@ -15,19 +25,26 @@ type CheckoutFields = {
   recipient: string
   phone: string
   address: string
-  addressNote: string
   orderNote: string
   scheduledFor: string
+  deliveryLat: number | null
+  deliveryLng: number | null
 }
+
+type TextFieldKey = 'recipient' | 'phone' | 'address' | 'orderNote' | 'scheduledFor'
 
 const INITIAL_FIELDS: CheckoutFields = {
   recipient: '',
   phone: '',
   address: '',
-  addressNote: '',
   orderNote: '',
   scheduledFor: '',
+  deliveryLat: null,
+  deliveryLng: null,
 }
+
+type SettingsState = 'loading' | 'ready' | 'error'
+type DeliveryNote = { tone: 'muted' | 'ok' | 'error'; text: string }
 
 function isValidPhone(value: string) {
   return /^(\+?84|0)(3|5|7|8|9)\d{8}$/.test(value.replace(/[\s.-]/g, ''))
@@ -53,41 +70,124 @@ export function C05Checkout() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const navigate = useNavigate()
-  // FR-11: điền sẵn thông tin nhận hàng mặc định cho khách đã đăng nhập.
+
+  const [customer, setCustomer] = useState<Customer | null>(null)
+  const [addresses, setAddresses] = useState<CustomerAddress[]>([])
+  const [addressesLoading, setAddressesLoading] = useState(false)
+  const [addressBookError, setAddressBookError] = useState<string | null>(null)
+  const [selectedAddressId, setSelectedAddressId] = useState<number | 'custom' | null>(null)
+  const [settings, setSettings] = useState<PublicSettings | null>(null)
+  const [settingsState, setSettingsState] = useState<SettingsState>('loading')
+  const [showAddressForm, setShowAddressForm] = useState(false)
+  const [addressDraft, setAddressDraft] = useState<AddressDraft>(() => emptyAddressDraft())
+  const [addressBusy, setAddressBusy] = useState(false)
+  const [addressFormError, setAddressFormError] = useState<string | null>(null)
+  const [addressSuggestTick, setAddressSuggestTick] = useState(0)
+  const formTouchedRef = useRef(false)
+
+  const applySavedAddress = useCallback((address: CustomerAddress) => {
+    setSelectedAddressId(address.id)
+    setFields((current) => ({
+      ...current,
+      recipient: address.recipient_name,
+      phone: address.recipient_phone,
+      address: address.address,
+      deliveryLat: address.lat,
+      deliveryLng: address.lng,
+    }))
+  }, [])
+
+  // FR-11/BR-50: điền sẵn thông tin nhận hàng mặc định cho khách đã đăng nhập;
+  // FR-07: tải sổ địa chỉ và cấu hình giao hàng (toạ độ quán, khoảng cách tối đa).
   useEffect(() => {
     let cancelled = false
     async function loadDefault() {
+      const settingsPromise = fetchPublicSettings()
+        .then((value) => ({ ok: true as const, value }))
+        .catch(() => ({ ok: false as const }))
+
+      let me: Customer | null = null
       try {
-        const customer = await getCurrentCustomer()
-        if (!customer || cancelled) return
-        const addresses = await fetchAddresses()
-        if (cancelled || addresses.length === 0) return
-        const def = addresses.find((a) => a.is_default) ?? addresses[0]
-        if (!def) return
-        setFields((current) => {
-          // Chỉ điền khi khách chưa nhập gì, để không ghi đè dữ liệu khách đang gõ.
-          if (current.recipient.trim() || current.phone.trim() || current.address.trim()) return current
-          return {
-            ...current,
-            recipient: def.recipient_name ?? current.recipient,
-            phone: def.recipient_phone ?? current.phone,
-            address: def.address ?? current.address,
-          }
-        })
+        me = await getCurrentCustomer()
       } catch {
-        // Khách vãng lai hoặc lỗi mạng: giữ nguyên form trống.
+        me = null
+      }
+      if (cancelled) return
+      setCustomer(me)
+
+      if (me) {
+        setAddressesLoading(true)
+        try {
+          const rows = await fetchAddresses()
+          if (cancelled) return
+          setAddresses(rows)
+          setAddressBookError(null)
+          const def = rows.find((address) => address.is_default) ?? rows[0]
+          if (def && !formTouchedRef.current) {
+            applySavedAddress(def)
+          } else if (def) {
+            setSelectedAddressId('custom')
+          }
+        } catch {
+          if (cancelled) return
+          setAddressBookError('Không tải được sổ địa chỉ. Bạn vẫn có thể nhập địa chỉ cho đơn này.')
+        } finally {
+          if (!cancelled) setAddressesLoading(false)
+        }
+      }
+
+      const result = await settingsPromise
+      if (cancelled) return
+      if (result.ok) {
+        setSettings(result.value)
+        setSettingsState('ready')
+      } else {
+        setSettings(null)
+        setSettingsState('error')
       }
     }
     void loadDefault()
     return () => { cancelled = true }
+  }, [applySavedAddress])
+
+  const retrySettings = useCallback(async () => {
+    setSettingsState('loading')
+    try {
+      const value = await fetchPublicSettings()
+      setSettings(value)
+      setSettingsState('ready')
+    } catch {
+      setSettings(null)
+      setSettingsState('error')
+    }
   }, [])
+
   // Giữ cùng khoá qua các lần bấm để server chặn tạo trùng (FR-10).
   const idempotencyRef = useRef<string | null>(null)
   const needsContact = orderType !== 'pickup_now'
   const isRequest = orderType !== 'pickup_now' || Boolean(fields.orderNote.trim()) || lines.some((item) => Boolean(item.note.trim()))
-  const updateField = (key: keyof CheckoutFields, value: string) => {
+  const updateField = (key: TextFieldKey, value: string) => {
+    if (key === 'recipient' || key === 'phone' || key === 'address') formTouchedRef.current = true
     setFields((current) => ({ ...current, [key]: value }))
     if (key === 'orderNote') setCartOrderNote(value)
+  }
+  const updateDeliveryPin = (next: { lat: number | null; lng: number | null }) => {
+    formTouchedRef.current = true
+    setFields((current) => ({ ...current, deliveryLat: next.lat, deliveryLng: next.lng }))
+  }
+  const updateAddressText = (value: string) => {
+    formTouchedRef.current = true
+    setFields((current) => ({ ...current, address: value }))
+    setAddressSuggestTick((tick) => tick + 1)
+  }
+  const applySuggestedAddress = (suggestion: AddressSuggestion) => {
+    formTouchedRef.current = true
+    setFields((current) => ({
+      ...current,
+      address: suggestion.label,
+      deliveryLat: suggestion.lat,
+      deliveryLng: suggestion.lng,
+    }))
   }
   const updateOrderType = (value: OrderType) => {
     setOrderType(value)
@@ -102,11 +202,95 @@ export function C05Checkout() {
       setFields((current) => ({ ...current, scheduledFor: local }))
     }
   }
+
+  const selectedAddress =
+    typeof selectedAddressId === 'number'
+      ? addresses.find((address) => address.id === selectedAddressId) ?? null
+      : null
+  const shopReady = settings !== null && isValidLatLng(settings.shopLat, settings.shopLng)
+  const pinReady = isValidLatLng(fields.deliveryLat, fields.deliveryLng)
+  const deliveryDistance =
+    settings !== null && shopReady && pinReady
+      ? distanceKm(
+          settings.shopLat as number,
+          settings.shopLng as number,
+          fields.deliveryLat as number,
+          fields.deliveryLng as number,
+        )
+      : null
+  const sameAddressText =
+    selectedAddress !== null && fields.address.trim() === selectedAddress.address.trim()
+  const matchesSelected =
+    selectedAddress !== null &&
+    sameAddressText &&
+    fields.recipient.trim() === selectedAddress.recipient_name.trim() &&
+    fields.phone.trim() === selectedAddress.recipient_phone.trim() &&
+    fields.deliveryLat === (selectedAddress.lat ?? null) &&
+    fields.deliveryLng === (selectedAddress.lng ?? null)
+
+  let deliveryNote: DeliveryNote | null = null
+  if (orderType === 'delivery') {
+    if (settingsState === 'loading') {
+      deliveryNote = { tone: 'muted', text: 'Đang tải cấu hình giao hàng để kiểm tra khoảng cách…' }
+    } else if (settingsState === 'error' || settings === null) {
+      deliveryNote = {
+        tone: 'error',
+        text: 'Chưa tải được cấu hình giao hàng nên chưa kiểm tra được khoảng cách giao hàng.',
+      }
+    } else if (!shopReady) {
+      deliveryNote = {
+        tone: 'error',
+        text: 'Quán chưa cấu hình vị trí trên bản đồ nên chưa thể nhận đơn giao.',
+      }
+    } else if (!pinReady) {
+      deliveryNote = {
+        tone: 'error',
+        text: 'Vui lòng ghim vị trí giao hàng trên bản đồ để kiểm tra khoảng cách.',
+      }
+    } else if (deliveryDistance !== null && deliveryDistance > settings.deliveryMaxKm) {
+      deliveryNote = {
+        tone: 'error',
+        text: `Địa chỉ cách quán ${formatDistanceKm(deliveryDistance)}, vượt quá phạm vi giao hàng tối đa ${formatDistanceKm(settings.deliveryMaxKm)}. Vui lòng chọn hoặc thêm địa chỉ gần hơn.`,
+      }
+    } else if (deliveryDistance !== null) {
+      deliveryNote = {
+        tone: 'ok',
+        text: `Cách quán ${formatDistanceKm(deliveryDistance)} — trong phạm vi giao hàng tối đa ${formatDistanceKm(settings.deliveryMaxKm)}.`,
+      }
+    }
+  }
+  const deliveryBlocked = orderType === 'delivery' && (deliveryNote === null || deliveryNote.tone !== 'ok')
+
+  async function submitNewAddress() {
+    setAddressBusy(true)
+    setAddressFormError(null)
+    try {
+      const input: AddressInput = draftToAddressInput(
+        addressDraft,
+        customer?.display_name ?? '',
+        customer?.phone ?? '',
+      )
+      const saved = await addAddress(input)
+      setAddresses((current) => [...current, saved])
+      applySavedAddress(saved)
+      formTouchedRef.current = true
+      setShowAddressForm(false)
+      setAddressDraft(emptyAddressDraft())
+      notifySuccess('Đã lưu địa chỉ mới.')
+    } catch (err) {
+      const msg = friendlyDataError(err)
+      setAddressFormError(msg)
+      notifyError(msg)
+    } finally {
+      setAddressBusy(false)
+    }
+  }
+
   const submitCheckout = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setAttempted(true)
     setSubmitError(null)
-    if (hasErrors) return
+    if (hasErrors || deliveryBlocked) return
 
     setSubmitting(true)
     // Một khoá cho tất cả lần bấm trong cùng lần mua; bấm lặp không tạo đơn thứ hai.
@@ -127,9 +311,12 @@ export function C05Checkout() {
         delivery:
           orderType === 'delivery'
             ? {
-                address: fields.address,
-                recipientName: fields.recipient,
-                recipientPhone: fields.phone,
+                address: fields.address.trim(),
+                recipientName: fields.recipient.trim(),
+                recipientPhone: fields.phone.trim(),
+                lat: fields.deliveryLat,
+                lng: fields.deliveryLng,
+                addressId: matchesSelected && selectedAddress ? selectedAddress.id : null,
               }
             : null,
         expectedTotal: totalAmount,
@@ -172,6 +359,9 @@ export function C05Checkout() {
       })(),
   }), [fields, needsContact, orderType])
   const hasErrors = Object.values(errors).some(Boolean)
+
+  const selectedValue =
+    selectedAddressId === null || selectedAddressId === 'custom' ? 'custom' : String(selectedAddressId)
 
   return (
     <section className="checkout-page" aria-labelledby="checkout-title">
@@ -287,16 +477,144 @@ export function C05Checkout() {
               )}
               {orderType === 'delivery' && (
                 <>
-                  <label className="checkout-field checkout-field--spaced">
-                    <span>Địa chỉ giao hàng <b aria-hidden="true">*</b></span>
-                    <textarea autoComplete="street-address" rows={2} value={fields.address} onChange={(event) => updateField('address', event.target.value)} aria-invalid={attempted && errors.address} placeholder="Số nhà, đường, phường/xã, quận/huyện" />
-                    {attempted && errors.address && <small role="alert">Vui lòng nhập địa chỉ giao hàng.</small>}
-                  </label>
-                  <label className="checkout-field checkout-field--spaced">
-                    <span>Ghi chú tìm địa chỉ</span>
-                    <textarea rows={2} value={fields.addressNote} onChange={(event) => updateField('addressNote', event.target.value)} placeholder="Ví dụ: cổng màu xanh, gọi khi đến" />
-                  </label>
-                  <p className="checkout-limit-note" role="note">Chưa thể kiểm tra khoảng cách giao tối đa trong phiên frontend này. Không thể xác nhận đơn giao đi cho đến khi dịch vụ địa chỉ và giới hạn giao hàng được kết nối.</p>
+                  {!customer ? (
+                    <p className="checkout-inline-note">
+                      Đơn giao cần đăng nhập. <Link to="/login">Đăng nhập</Link> để dùng sổ địa chỉ và điền sẵn thông tin nhận hàng.
+                    </p>
+                  ) : null}
+                  {customer && addressesLoading ? (
+                    <p className="checkout-inline-note" role="status">Đang tải sổ địa chỉ…</p>
+                  ) : null}
+                  {customer && !addressesLoading && addresses.length > 0 ? (
+                    <div className="checkout-address-book checkout-field--spaced">
+                      <label className="checkout-field">
+                        <span>Chọn địa chỉ từ sổ</span>
+                        <select
+                          value={selectedValue}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            if (value === 'custom') {
+                              setSelectedAddressId('custom')
+                              return
+                            }
+                            const next = addresses.find((address) => String(address.id) === value)
+                            if (next) applySavedAddress(next)
+                          }}
+                        >
+                          {addresses.map((address) => (
+                            <option key={address.id} value={String(address.id)}>
+                              {address.label ? `${address.label} — ` : ''}
+                              {address.address}
+                              {address.is_default ? ' (mặc định)' : ''}
+                            </option>
+                          ))}
+                          <option value="custom">Nhập địa chỉ khác cho đơn này</option>
+                        </select>
+                      </label>
+                      {selectedAddress && !matchesSelected ? (
+                        <p className="checkout-inline-note" role="status">
+                          Bạn đang nhập khác địa chỉ đã chọn; thông tin này chỉ dùng cho đơn này, không ghi đè sổ địa chỉ.
+                        </p>
+                      ) : null}
+                      {selectedAddress && !isValidLatLng(selectedAddress.lat, selectedAddress.lng) && sameAddressText ? (
+                        <p className="checkout-validation-error" role="alert">
+                          Địa chỉ này chưa ghim vị trí. Hãy ghim trên bản đồ bên dưới hoặc sửa lại trong sổ địa chỉ.
+                        </p>
+                      ) : null}
+                      {selectedAddress?.locate_note && sameAddressText ? (
+                        <p className="checkout-inline-note" role="note">
+                          <strong>Ghi chú tìm địa chỉ:</strong> {selectedAddress.locate_note}{' '}
+                          <Link to="/account">Sửa trong sổ địa chỉ</Link>
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {customer && !addressesLoading && addresses.length === 0 && !addressBookError ? (
+                    <p className="checkout-inline-note">
+                      Sổ địa chỉ còn trống. Bạn nhập địa chỉ bên dưới hoặc bấm Thêm địa chỉ mới để lưu vào sổ.
+                    </p>
+                  ) : null}
+                  {customer ? (
+                    <div className="checkout-address-actions checkout-field--spaced">
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        onClick={() => {
+                          setAddressFormError(null)
+                          setShowAddressForm((open) => !open)
+                        }}
+                      >
+                        <Plus aria-hidden="true" /> {showAddressForm ? 'Đóng thêm địa chỉ' : 'Thêm địa chỉ mới'}
+                      </button>
+                    </div>
+                  ) : null}
+                  {addressBookError ? <p className="checkout-validation-error" role="alert">{addressBookError}</p> : null}
+                  {showAddressForm && customer ? (
+                    <div className="checkout-address-form">
+                      <AddressForm
+                        title="Thêm địa chỉ giao hàng"
+                        submitLabel="Lưu và dùng địa chỉ này"
+                        draft={addressDraft}
+                        onChange={setAddressDraft}
+                        onSubmit={() => void submitNewAddress()}
+                        onCancel={() => {
+                          setShowAddressForm(false)
+                          setAddressFormError(null)
+                          setAddressDraft(emptyAddressDraft())
+                        }}
+                        busy={addressBusy}
+                        shopLat={settings?.shopLat ?? null}
+                        shopLng={settings?.shopLng ?? null}
+                        maxKm={settings?.deliveryMaxKm ?? null}
+                        customerName={customer.display_name}
+                        customerPhone={customer.phone}
+                        requirePin
+                        embedded
+                      />
+                    </div>
+                  ) : null}
+                  {addressFormError ? <p className="checkout-validation-error" role="alert">{addressFormError}</p> : null}
+                  <div className="address-field checkout-field--spaced">
+                    <label className="checkout-field">
+                      <span>Địa chỉ giao hàng <b aria-hidden="true">*</b></span>
+                      <textarea autoComplete="street-address" rows={2} value={fields.address} onChange={(event) => updateAddressText(event.target.value)} aria-invalid={attempted && errors.address} placeholder="Số nhà, đường, phường/xã, quận/huyện" />
+                      {attempted && errors.address && <small role="alert">Vui lòng nhập địa chỉ giao hàng.</small>}
+                    </label>
+                    <AddressSuggestions
+                      query={fields.address}
+                      searchTick={addressSuggestTick}
+                      onSelect={applySuggestedAddress}
+                      shopLat={settings?.shopLat ?? null}
+                      shopLng={settings?.shopLng ?? null}
+                    />
+                  </div>
+                  <div className="checkout-field checkout-field--spaced">
+                    <span>Ghim vị trí giao hàng <b aria-hidden="true">*</b></span>
+                    <MapPicker
+                      lat={fields.deliveryLat}
+                      lng={fields.deliveryLng}
+                      shopLat={settings?.shopLat ?? null}
+                      shopLng={settings?.shopLng ?? null}
+                      onChange={updateDeliveryPin}
+                    />
+                  </div>
+                  {deliveryNote ? (
+                    <div
+                      className={`checkout-distance-note${deliveryNote.tone === 'ok' ? ' is-ok' : deliveryNote.tone === 'error' ? ' is-error' : ''}`}
+                      role={deliveryNote.tone === 'error' ? 'alert' : 'status'}
+                    >
+                      <span>{deliveryNote.text}</span>
+                      {deliveryNote.tone === 'error' && (settingsState === 'error' || settings === null) ? (
+                        <button
+                          type="button"
+                          className="button button--secondary checkout-distance-note__retry"
+                          onClick={() => void retrySettings()}
+                        >
+                          Thử lại
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </>
               )}
             </fieldset>
@@ -316,7 +634,7 @@ export function C05Checkout() {
               </div>
               {attempted && hasErrors && <p className="checkout-submit-error" role="alert">Vui lòng kiểm tra các trường bắt buộc ở trên.</p>}
               {submitError && <p className="checkout-submit-error" role="alert">{submitError}</p>}
-              <button type="submit" className="button button--primary button--block" disabled={hasUnavailable || hasUnconfirmedPrice || submitting} aria-describedby="checkout-backend-note">
+              <button type="submit" className="button button--primary button--block" disabled={hasUnavailable || hasUnconfirmedPrice || submitting || deliveryBlocked} aria-describedby="checkout-backend-note">
                 {submitting ? 'Đang gửi đơn…' : isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}
               </button>
               <p id="checkout-backend-note" className="checkout-backend-note" role="note">Giá và tổng tiền do máy chủ tính lại khi nhận đơn. Đơn hẹn giờ và đơn giao đi luôn cần quán duyệt trước.</p>
@@ -340,7 +658,12 @@ export function C05Checkout() {
             </div>
             <div className="checkout-summary__totals"><div><span>Tạm tính</span><strong>{formatVnd(totalAmount)}</strong></div><div><span>Phí giao hàng</span><span>Quán sẽ báo</span></div></div>
             <div className="checkout-summary__total"><span>Tổng tạm tính</span><strong>{formatVnd(totalAmount)}{orderType === 'delivery' ? ' +' : ''}</strong></div>
-            {orderType === 'delivery' && <p className="checkout-summary__note">Phí giao hàng chưa được tính và sẽ do quán đề xuất.</p>}
+            {orderType === 'delivery' && (
+              <p className="checkout-summary__note">
+                {deliveryDistance !== null ? `Khoảng cách tạm tính ${formatDistanceKm(deliveryDistance)}. ` : ''}
+                Phí giao hàng chưa được tính và sẽ do quán đề xuất.
+              </p>
+            )}
           </aside>
         </form>
       )}

@@ -14,6 +14,16 @@ import {
   updateDisplayName,
 } from '@/data/customerProfile'
 import type { CustomerAddress } from '@/data/customerProfile'
+import { fetchPublicSettings } from '@/data/publicSettings'
+import type { PublicSettings } from '@/data/publicSettings'
+import {
+  AddressForm,
+  addressToDraft,
+  draftToAddressInput,
+  emptyAddressDraft,
+  type AddressDraft,
+} from '@/features/AddressForm'
+import { distanceKm, formatCoordinates, formatDistanceKm, isValidLatLng } from '@/lib/geo'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifySuccess } from '@/lib/notify'
 
@@ -41,7 +51,8 @@ export function C09Account() {
   const [addingAddress, setAddingAddress] = useState(false)
   /** `null` = đang thêm mới; có id = đang sửa địa chỉ đó. */
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null)
-  const [form, setForm] = useState({ label: '', recipient: '', phone: '', address: '' })
+  const [form, setForm] = useState<AddressDraft>(() => emptyAddressDraft())
+  const [settings, setSettings] = useState<PublicSettings | null>(null)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -55,7 +66,12 @@ export function C09Account() {
       }
       setCustomer(me)
       setDraftName(me.display_name ?? '')
-      setAddresses(await fetchAddresses())
+      const [addressRows, publicSettings] = await Promise.all([
+        fetchAddresses(),
+        fetchPublicSettings().catch(() => null),
+      ])
+      setAddresses(addressRows)
+      setSettings(publicSettings)
       setState('ready')
     } catch (err) {
       { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
@@ -86,39 +102,34 @@ export function C09Account() {
 
   function startAdd() {
     setEditingAddressId(null)
-    setForm({ label: '', recipient: '', phone: '', address: '' })
+    setForm(emptyAddressDraft())
     setAddingAddress((open) => !open || editingAddressId !== null)
   }
 
   function startEdit(address: CustomerAddress) {
     setEditingAddressId(address.id)
-    setForm({
-      label: address.label ?? '',
-      recipient: address.recipient_name ?? '',
-      phone: address.recipient_phone ?? '',
-      address: address.address ?? '',
-    })
+    setForm(addressToDraft(address))
     setAddingAddress(true)
   }
 
-  async function submitAddress(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function closeForm() {
+    setAddingAddress(false)
+    setEditingAddressId(null)
+    setForm(emptyAddressDraft())
+  }
+
+  async function submitAddress() {
     if (!customer) return
     setBusy(true)
     setError(null)
     try {
-      const input = {
-        label: form.label.trim() || null,
-        recipient_name: form.recipient.trim() || customer.display_name || '',
-        recipient_phone: form.phone.trim() || customer.phone || '',
-        address: form.address.trim(),
-      }
+      const input = draftToAddressInput(form, customer.display_name ?? '', customer.phone ?? '')
       if (editingAddressId === null) {
         await addAddress(input)
       } else {
         await updateAddress(editingAddressId, input)
       }
-      setForm({ label: '', recipient: '', phone: '', address: '' })
+      setForm(emptyAddressDraft())
       setAddingAddress(false)
       setEditingAddressId(null)
       setAddresses(await fetchAddresses())
@@ -272,6 +283,11 @@ export function C09Account() {
             }
             className="customer-panel--wide"
           >
+            {settings && !isValidLatLng(settings.shopLat, settings.shopLng) ? (
+              <p className="customer-address__distance is-missing" role="alert">
+                Quán chưa cấu hình vị trí trên bản đồ, nên chưa tính được khoảng cách giao hàng.
+              </p>
+            ) : null}
             {addresses.length === 0 ? (
               <div className="customer-empty-state">
                 <MapPin aria-hidden="true" />
@@ -280,108 +296,106 @@ export function C09Account() {
               </div>
             ) : (
               <div className="customer-address-list">
-                {addresses.map((address) => (
-                  <article className="customer-address" key={address.id}>
-                    <span className="customer-address__icon"><MapPin aria-hidden="true" /></span>
-                    <div className="customer-address__body">
-                      <div className="customer-address__title">
-                        <strong>{address.label ?? 'Địa chỉ'}</strong>
-                        {address.is_default ? <span className="customer-tag">Mặc định</span> : null}
-                      </div>
-                      <p>{address.recipient_name} · {address.recipient_phone}</p>
-                      <p>{address.address}</p>
-                      <div className="customer-actions">
-                        {!address.is_default ? (
+                {addresses.map((address) => {
+                  const hasPin = isValidLatLng(address.lat, address.lng)
+                  const shopReady = settings ? isValidLatLng(settings.shopLat, settings.shopLng) : false
+                  const distance =
+                    hasPin && shopReady && settings
+                      ? distanceKm(
+                          settings.shopLat as number,
+                          settings.shopLng as number,
+                          address.lat as number,
+                          address.lng as number,
+                        )
+                      : null
+                  const overMax =
+                    distance !== null && settings !== null && distance > settings.deliveryMaxKm
+                  return (
+                    <article className="customer-address" key={address.id}>
+                      <span className="customer-address__icon"><MapPin aria-hidden="true" /></span>
+                      <div className="customer-address__body">
+                        <div className="customer-address__title">
+                          <strong>{address.label ?? 'Địa chỉ'}</strong>
+                          {address.is_default ? <span className="customer-tag">Mặc định</span> : null}
+                        </div>
+                        <p>{address.recipient_name} · {address.recipient_phone}</p>
+                        <p>{address.address}</p>
+                        {address.locate_note ? (
+                          <p className="customer-address__note">
+                            Ghi chú tìm địa chỉ: {address.locate_note}
+                          </p>
+                        ) : null}
+                        {hasPin ? (
+                          <p className="customer-address__coords">
+                            Vị trí ghim: {formatCoordinates(address.lat as number, address.lng as number)}
+                          </p>
+                        ) : (
+                          <p className="customer-address__distance is-missing" role="alert">
+                            Chưa ghim vị trí — bấm Sửa để ghim lại trước khi dùng địa chỉ này để giao hàng.
+                          </p>
+                        )}
+                        {distance !== null && settings ? (
+                          <p
+                            className={`customer-address__distance${overMax ? ' is-over' : ''}`}
+                            role={overMax ? 'alert' : undefined}
+                          >
+                            Cách quán {formatDistanceKm(distance)}
+                            {overMax
+                              ? ` — vượt phạm vi giao hàng tối đa ${formatDistanceKm(settings.deliveryMaxKm)}.`
+                              : ` (trong phạm vi giao hàng tối đa ${formatDistanceKm(settings.deliveryMaxKm)}).`}
+                          </p>
+                        ) : null}
+                        <div className="customer-actions">
+                          {!address.is_default ? (
+                            <button
+                              type="button"
+                              className="customer-text-button"
+                              disabled={busy}
+                              onClick={() => void makeDefault(address.id)}
+                            >
+                              Đặt làm mặc định
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="customer-text-button"
                             disabled={busy}
-                            onClick={() => void makeDefault(address.id)}
+                            onClick={() => startEdit(address)}
                           >
-                            Đặt làm mặc định
+                            <Pencil aria-hidden="true" /> Sửa
                           </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="customer-text-button"
-                          disabled={busy}
-                          onClick={() => startEdit(address)}
-                        >
-                          <Pencil aria-hidden="true" /> Sửa
-                        </button>
-                        <button
-                          type="button"
-                          className="customer-text-button"
-                          disabled={busy}
-                          onClick={() => void dropAddress(address.id)}
-                        >
-                          <Trash2 aria-hidden="true" /> Xoá
-                        </button>
+                          <button
+                            type="button"
+                            className="customer-text-button"
+                            disabled={busy}
+                            onClick={() => void dropAddress(address.id)}
+                          >
+                            <Trash2 aria-hidden="true" /> Xoá
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  )
+                })}
               </div>
             )}
 
             {addingAddress ? (
-              <form className="customer-inline-form" onSubmit={submitAddress}>
-                <p className="customer-inline-form__title">
-                  {editingAddressId === null ? 'Thêm địa chỉ mới' : 'Sửa địa chỉ'}
-                </p>
-                <div className="customer-fields-row">
-                  <label className="customer-field">
-                    <span>Nhãn địa chỉ</span>
-                    <input
-                      value={form.label}
-                      onChange={(event) => setForm((f) => ({ ...f, label: event.target.value }))}
-                      placeholder="Nhà riêng, văn phòng…"
-                    />
-                  </label>
-                  <label className="customer-field">
-                    <span>Tên người nhận</span>
-                    <input
-                      value={form.recipient}
-                      onChange={(event) => setForm((f) => ({ ...f, recipient: event.target.value }))}
-                      placeholder={customer.display_name ?? 'Tên người nhận'}
-                    />
-                  </label>
-                  <label className="customer-field">
-                    <span>Số điện thoại</span>
-                    <input
-                      value={form.phone}
-                      onChange={(event) => setForm((f) => ({ ...f, phone: event.target.value }))}
-                      placeholder={customer.phone ?? '09xx xxx xxx'}
-                    />
-                  </label>
-                </div>
-                <label className="customer-field">
-                  <span>Địa chỉ</span>
-                  <textarea
-                    rows={2}
-                    value={form.address}
-                    onChange={(event) => setForm((f) => ({ ...f, address: event.target.value }))}
-                    placeholder="Số nhà, đường, phường/xã, quận/huyện"
-                    required
-                  />
-                </label>
-                <div className="customer-actions">
-                  <button type="submit" className="button button--primary" disabled={busy || !form.address.trim()}>
-                    {editingAddressId === null ? 'Thêm vào danh sách' : 'Lưu thay đổi'}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--secondary"
-                    onClick={() => {
-                      setAddingAddress(false)
-                      setEditingAddressId(null)
-                      setForm({ label: '', recipient: '', phone: '', address: '' })
-                    }}
-                  >
-                    Đóng
-                  </button>
-                </div>
-              </form>
+              <AddressForm
+                title={editingAddressId === null ? 'Thêm địa chỉ mới' : 'Sửa địa chỉ'}
+                submitLabel={editingAddressId === null ? 'Thêm vào danh sách' : 'Lưu thay đổi'}
+                draft={form}
+                onChange={setForm}
+                onSubmit={submitAddress}
+                onCancel={closeForm}
+                busy={busy}
+                shopLat={settings?.shopLat ?? null}
+                shopLng={settings?.shopLng ?? null}
+                maxKm={settings?.deliveryMaxKm ?? null}
+                customerName={customer.display_name}
+                customerPhone={customer.phone}
+                requirePin={false}
+              />
             ) : null}
           </CustomerPanel>
         </div>

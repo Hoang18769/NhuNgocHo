@@ -5,12 +5,17 @@ import type { Customer } from './customerAuth'
 import { bumpTable } from './cache'
 
 export type CustomerAddress = Database['public']['Tables']['customer_addresses']['Row']
+type CustomerAddressInsert = Database['public']['Tables']['customer_addresses']['Insert']
+type CustomerAddressUpdate = Database['public']['Tables']['customer_addresses']['Update']
 
 export type AddressInput = {
   label: string | null
   recipient_name: string
   recipient_phone: string
   address: string
+  lat: number | null
+  lng: number | null
+  locate_note: string | null
 }
 
 /** BR-51: khách chỉ sửa được tên hiển thị. */
@@ -46,19 +51,31 @@ async function currentCustomerId(): Promise<number> {
  * Thêm địa chỉ. Địa chỉ đầu tiên tự thành mặc định (BR-50: mỗi khách có một bộ
  * nhận hàng mặc định). Đặt mặc định ở đây vì khách vừa nhập xong là dùng ngay.
  */
-export async function addAddress(input: AddressInput): Promise<void> {
+export async function addAddress(input: AddressInput): Promise<CustomerAddress> {
   const customerId = await currentCustomerId()
   const existing = await fetchAddresses()
 
-  const { error } = await supabase.from('customer_addresses').insert({
+  const row: CustomerAddressInsert = {
     customer_id: customerId,
     label: input.label,
     recipient_name: input.recipient_name,
     recipient_phone: input.recipient_phone,
     address: input.address,
+    lat: input.lat,
+    lng: input.lng,
+    locate_note: input.locate_note,
     is_default: existing.length === 0,
-  })
+  }
+
+  const { data, error } = await supabase
+    .from('customer_addresses')
+    .insert(row)
+    .select('*')
+    .single()
   if (error) throw new Error(error.message)
+  if (!data) throw new Error('NOT_FOUND')
+  bumpTable('customer_addresses')
+  return data
 }
 
 /**
@@ -69,20 +86,26 @@ export async function addAddress(input: AddressInput): Promise<void> {
 export async function updateAddress(addressId: number, input: AddressInput): Promise<void> {
   const customerId = await currentCustomerId()
 
+  const changes: CustomerAddressUpdate = {
+    label: input.label,
+    recipient_name: input.recipient_name,
+    recipient_phone: input.recipient_phone,
+    address: input.address,
+    lat: input.lat,
+    lng: input.lng,
+    locate_note: input.locate_note,
+  }
+
   const { data, error } = await supabase
     .from('customer_addresses')
-    .update({
-      label: input.label,
-      recipient_name: input.recipient_name,
-      recipient_phone: input.recipient_phone,
-      address: input.address,
-    })
+    .update(changes)
     .eq('id', addressId)
     .eq('customer_id', customerId)
     .select('id')
     .maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) throw new Error('NOT_FOUND')
+  bumpTable('customer_addresses')
 }
 
 /**
@@ -105,6 +128,7 @@ export async function setDefaultAddress(addressId: number): Promise<void> {
     .eq('id', addressId)
     .eq('customer_id', customerId)
   if (error) throw new Error(error.message)
+  bumpTable('customer_addresses')
 }
 
 export async function removeAddress(addressId: number): Promise<void> {
@@ -132,6 +156,7 @@ export async function removeAddress(addressId: number): Promise<void> {
     const next = remaining[0]
     if (next) await setDefaultAddress(next.id)
   }
+  bumpTable('customer_addresses')
 }
 
 /** Chữ cái đầu của tên, dùng cho ảnh đại diện chữ. */

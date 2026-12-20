@@ -39,6 +39,11 @@ describe('paymentQrIsReady', () => {
     waitDefaultMin: 20,
     paymentQrUrl: null,
     paymentMessageTemplate: null,
+    shopLat: null,
+    shopLng: null,
+    deliveryMaxKm: 5,
+    deliveryFreeRadiusKm: 2,
+    deliveryFreeMinOrder: 50000,
   }
 
   it('chưa có ảnh QR thì chưa sẵn sàng', () => {

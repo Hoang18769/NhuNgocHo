@@ -72,6 +72,7 @@ const DETAIL = {
       recipient_name: 'Lan',
       recipient_phone: '0900000001',
       address: '12 Nguyễn Trãi',
+      locate_note: 'Đối diện quán cà phê',
       is_default: true,
       last_delivery_fee: 15000,
       last_delivery_fee_note: null,
@@ -129,6 +130,7 @@ describe('A09Customers — FR-31/FR-32', () => {
 
     const panel = await screen.findByLabelText('Chi tiết khách Lan')
     expect(await within(panel).findByText('12 Nguyễn Trãi')).toBeTruthy()
+    expect(within(panel).getByText(/Ghi chú tìm địa chỉ: Đối diện quán cà phê/)).toBeTruthy()
     expect(within(panel).getByText(/Phí giao lần trước: 15\.000đ/)).toBeTruthy()
     expect(within(panel).getByText('#1216-001')).toBeTruthy()
     expect(within(panel).getByRole('link', { name: /Mở hội thoại/ }).getAttribute('href')).toBe(

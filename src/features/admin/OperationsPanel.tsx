@@ -126,7 +126,7 @@ export function OperationsPanel({ onChanged }: { onChanged?: () => void }) {
     <>
       <p className="admin-subheading">Nhận đơn</p>
       <div className="admin-list">
-        <div className="admin-field-row">
+        <div className={`admin-field-row${accepting ? '' : ' admin-field-row--split'}`}>
           <div className="admin-field-row__text">
             <span className="admin-row__title">
               {accepting ? 'Đang nhận đơn' : 'Đang tạm ngưng'}
@@ -139,7 +139,9 @@ export function OperationsPanel({ onChanged }: { onChanged?: () => void }) {
                   : 'Mở lại bằng tay. Đơn đang có không bị ảnh hưởng.'}
             </span>
           </div>
-          <div className="admin-field-row__control">
+          <div
+            className={`admin-field-row__control${accepting ? ' admin-field-row__control--nowrap' : ''}`}
+          >
             {accepting ? (
               <>
                 <select
@@ -221,7 +223,7 @@ export function OperationsPanel({ onChanged }: { onChanged?: () => void }) {
           <p className="admin-field__hint">Chưa có ngày nghỉ nào.</p>
         ) : (
           dates.map((row) => (
-            <div className="admin-field-row" key={row.day}>
+            <div className="admin-field-row admin-field-row--split" key={row.day}>
               <div className="admin-field-row__text">
                 <span className="admin-row__title">{row.day}</span>
                 {row.label ? <span className="admin-row__meta">{row.label}</span> : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, Loader2, MessageSquareText, Send, Store } from 'lucide-react'
+import { ArrowLeft, Loader2, MessageSquareText, Send, Store, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CustomerPage } from './CustomerScreenUI'
 import { ensureConversation, fetchMessages, sendCustomerMessage, ensureGuestConversation, fetchGuestMessages, sendGuestMessage, getGuestToken } from '@/data/customerActivity'
@@ -9,6 +9,16 @@ import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { supabase } from '@/lib/supabase'
 import { formatTime } from '@/lib/datetime'
+
+const GUEST_NOTICE_KEY = 'nhungocho.chatGuestNoticeDismissed'
+
+function readGuestNoticeDismissed(): boolean {
+  try {
+    return sessionStorage.getItem(GUEST_NOTICE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 /**
  * C-12 — Chat với quán (FR-21, BR-53/BR-55).
@@ -23,10 +33,21 @@ export function C12Chat() {
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [guestNoticeHidden, setGuestNoticeHidden] = useState(readGuestNoticeDismissed)
   const endRef = useRef<HTMLDivElement | null>(null)
 
   const [isGuest, setIsGuest] = useState(false)
   const [guestToken, setGuestToken] = useState<string | null>(null)
+
+  function dismissGuestNotice() {
+    setGuestNoticeHidden(true)
+    try {
+      // Ẩn trong phiên đang xem; đóng trình duyệt / mở lại web thì hiện lại.
+      sessionStorage.setItem(GUEST_NOTICE_KEY, '1')
+    } catch {
+      // Trình duyệt chặn sessionStorage: vẫn ẩn trong phiên này.
+    }
+  }
 
   const load = useCallback(async () => {
     setState('loading')
@@ -149,12 +170,6 @@ export function C12Chat() {
       {error ? <p className="customer-form-message" role="alert">{error}</p> : null}
 
       <section className="customer-chat" aria-label="Cuộc trò chuyện với quán">
-        {isGuest ? (
-          <p className="customer-inline-note" role="note">
-            Bạn đang chat với tư cách vãng lai. Tin nhắn tự xoá sau 24 giờ.{' '}
-            <Link to="/login?returnTo=/chat">Đăng nhập</Link> để giữ lịch sử.
-          </p>
-        ) : null}
         <header className="customer-chat__header">
           <Link to="/orders" className="customer-chat__back" aria-label="Quay lại đơn hàng">
             <ArrowLeft aria-hidden="true" />
@@ -167,6 +182,22 @@ export function C12Chat() {
         </header>
 
         <div className="customer-chat__messages" aria-live="polite">
+          {isGuest && !guestNoticeHidden ? (
+            <div className="customer-chat__guest-note" role="note">
+              <p>
+                Bạn đang chat với tư cách vãng lai. Tin nhắn tự xoá sau 24 giờ.{' '}
+                <Link to="/login?returnTo=/chat">Đăng nhập</Link> để giữ lịch sử.
+              </p>
+              <button
+                type="button"
+                className="customer-chat__guest-note-close"
+                aria-label="Ẩn thông báo chat vãng lai"
+                onClick={dismissGuestNotice}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
           {state === 'loading' ? (
             <div className="customer-empty-state">
               <Loader2 aria-hidden="true" className="spin" />
@@ -223,7 +254,6 @@ export function C12Chat() {
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Viết tin nhắn…"
           />
-          <span className="customer-chat__counter">{draft.length}/1000</span>
           <button
             type="submit"
             className="customer-chat__send"

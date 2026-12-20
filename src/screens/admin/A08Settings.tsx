@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifySuccess } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
@@ -54,6 +55,7 @@ export function A08Settings() {
   const [reloadKey, setReloadKey] = useState(0)
   const [message, setMessage] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
+  const [hoursOpen, setHoursOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -154,8 +156,17 @@ export function A08Settings() {
         >
           <OperationsPanel onChanged={() => setReloadKey((key) => key + 1)} />
 
-          <p className="admin-subheading">Giờ mở cửa</p>
-          <div className="admin-list">
+          <button
+            type="button"
+            className="admin-subheading admin-collapse__toggle"
+            aria-expanded={hoursOpen}
+            aria-controls="admin-opening-hours"
+            onClick={() => setHoursOpen((open) => !open)}
+          >
+            <span>Giờ mở cửa</span>
+            <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
+          </button>
+          <div className="admin-list" id="admin-opening-hours" hidden={!hoursOpen}>
             {hours.map((hour) => {
               const draft = hourDrafts[hour.id] ?? { open: '09:00', close: '21:00' }
               return (

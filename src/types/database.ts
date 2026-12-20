@@ -1,3 +1,4 @@
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -96,14 +97,14 @@ isOneToOne: true
                   ]
                 },"customer_addresses": {
                   Row: {
-                    "address": string,"created_at": string,"customer_id": number,"id": number,"is_default": boolean,"label": string | null,"last_delivery_fee": number | null,"last_delivery_fee_note": string | null,"last_fee_at": string | null,"lat": number | null,"lng": number | null,"recipient_name": string,"recipient_phone": string
+                    "address": string,"created_at": string,"customer_id": number,"id": number,"is_default": boolean,"label": string | null,"last_delivery_fee": number | null,"last_delivery_fee_note": string | null,"last_fee_at": string | null,"lat": number | null,"lng": number | null,"locate_note": string | null,"recipient_name": string,"recipient_phone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address": string,"created_at"?: string,"customer_id": number,"id"?: never,"is_default"?: boolean,"label"?: string | null,"last_delivery_fee"?: number | null,"last_delivery_fee_note"?: string | null,"last_fee_at"?: string | null,"lat"?: number | null,"lng"?: number | null,"recipient_name": string,"recipient_phone": string
+                    "address": string,"created_at"?: string,"customer_id": number,"id"?: never,"is_default"?: boolean,"label"?: string | null,"last_delivery_fee"?: number | null,"last_delivery_fee_note"?: string | null,"last_fee_at"?: string | null,"lat"?: number | null,"lng"?: number | null,"locate_note"?: string | null,"recipient_name": string,"recipient_phone": string
                   }
                   Update: {
-                    "address"?: string,"created_at"?: string,"customer_id"?: number,"id"?: never,"is_default"?: boolean,"label"?: string | null,"last_delivery_fee"?: number | null,"last_delivery_fee_note"?: string | null,"last_fee_at"?: string | null,"lat"?: number | null,"lng"?: number | null,"recipient_name"?: string,"recipient_phone"?: string
+                    "address"?: string,"created_at"?: string,"customer_id"?: number,"id"?: never,"is_default"?: boolean,"label"?: string | null,"last_delivery_fee"?: number | null,"last_delivery_fee_note"?: string | null,"last_fee_at"?: string | null,"lat"?: number | null,"lng"?: number | null,"locate_note"?: string | null,"recipient_name"?: string,"recipient_phone"?: string
                   }
                   Relationships: [
                     {

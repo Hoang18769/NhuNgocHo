@@ -1,25 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { addFavorite, fetchFavorites, removeFavorite } from '@/data/customerActivity'
-import { notifyError, notifySuccess } from '@/lib/notify'
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/notify'
 import { getCurrentCustomer } from '@/data/customerAuth'
-import { FAVORITES_KEY, readStoredFavorites } from './cartModel'
 
 /**
- * Món yêu thích ở C-02 / C-17 / C-11.
+ * Món yêu thích ở C-02 / C-17 / C-11 (FR-20, BR-58).
  *
- * BR-58: khách **đã đăng nhập** lưu yêu thích trên tài khoản (bảng
- * `customer_favorites`), nên mở máy khác vẫn thấy. BR-52: khách **vãng lai** không
- * có tài khoản nên chỉ lưu ở máy — đúng phạm vi của họ, và không bị coi là lỗi.
- *
- * Hai nguồn không trộn vào nhau: khi đã đăng nhập thì localStorage bị bỏ qua để
- * tim trên thẻ món khớp đúng với màn C-11.
+ * Chỉ khách **đã đăng nhập** mới có yêu thích: dữ liệu nằm trong
+ * `customer_favorites` nên mở máy khác vẫn thấy. Khách **vãng lai** không có
+ * yêu thích (BR-52), nên bấm tim sẽ được mời đăng nhập rồi quay lại đúng trang
+ * đang xem thay vì báo "đã thêm" mà không lưu được gì.
  */
 export function useFavorites() {
-  const [ids, setIds] = useState<number[]>(readStoredFavorites)
-  const [mode, setMode] = useState<'checking' | 'account' | 'device'>('checking')
+  const [ids, setIds] = useState<number[]>([])
+  const [mode, setMode] = useState<'checking' | 'account' | 'guest'>('checking')
   const [error, setError] = useState<string | null>(null)
-  const signedIn = useRef(false)
+  const navigate = useNavigate()
+  const location = useLocation()
 
   useEffect(() => {
     let cancelled = false
@@ -28,18 +27,24 @@ export function useFavorites() {
         const customer = await getCurrentCustomer()
         if (cancelled) return
         if (!customer) {
-          setMode('device')
+          setMode('guest')
           return
         }
-        signedIn.current = true
-        const rows = await fetchFavorites()
-        if (cancelled) return
-        setIds(rows.map((row) => row.id))
+        try {
+          const rows = await fetchFavorites()
+          if (cancelled) return
+          setIds(rows.map((row) => row.id))
+        } catch {
+          if (cancelled) return
+          // Đã đăng nhập nhưng đọc DB lỗi: vẫn coi là tài khoản để lần bấm sau
+          // thử ghi lại, không đẩy khách sang màn đăng nhập.
+          setError('Chưa tải được món yêu thích đã lưu.')
+        }
         setMode('account')
       } catch {
         if (cancelled) return
-        // Đọc DB lỗi thì vẫn dùng được ở mức máy, không chặn xem thực đơn.
-        setMode('device')
+        setError('Chưa kiểm tra được đăng nhập.')
+        setMode('guest')
       }
     }
     void load()
@@ -48,30 +53,28 @@ export function useFavorites() {
     }
   }, [])
 
-  // Chỉ ghi localStorage ở chế độ máy; tài khoản đã có DB làm nguồn đúng.
-  useEffect(() => {
-    if (mode !== 'device') return
-    try {
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids))
-    } catch {
-      // Trình duyệt chặn localStorage: vẫn giữ trong phiên.
-    }
-  }, [ids, mode])
-
   const isFavorite = useCallback((id: number) => ids.includes(id), [ids])
 
   const toggleFavorite = useCallback(
     async (id: number) => {
+      if (mode === 'checking') {
+        notifyInfo('Đang kiểm tra đăng nhập, bạn chờ một chút nhé.')
+        return
+      }
+
+      // BR-52/BR-58: vãng lai không có yêu thích, phải đăng nhập trước.
+      if (mode === 'guest') {
+        notifyInfo('Đăng nhập để lưu món yêu thích nhé.')
+        const returnTo = `${location.pathname}${location.search}`
+        navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`)
+        return
+      }
+
       const wasFavorite = ids.includes(id)
       setError(null)
 
       // Cập nhật lạc quan để tim đổi ngay khi chạm (BR-58: bất cứ lúc nào).
       setIds((prev) => (wasFavorite ? prev.filter((x) => x !== id) : [...prev, id]))
-
-      if (mode === 'device') {
-        notifySuccess(wasFavorite ? 'Đã bỏ yêu thích.' : 'Đã thêm vào yêu thích.')
-        return
-      }
 
       try {
         if (wasFavorite) await removeFavorite(id)
@@ -85,7 +88,7 @@ export function useFavorites() {
         notifyError(msg)
       }
     },
-    [ids, mode],
+    [ids, location.pathname, location.search, mode, navigate],
   )
 
   return { ids, isFavorite, toggleFavorite, mode, error }
@@ -100,8 +103,9 @@ export function useFavoriteCount(): number {
       try {
         const customer = await getCurrentCustomer()
         if (cancelled) return
+        // Vãng lai không có yêu thích (BR-52).
         if (!customer) {
-          setCount(readStoredFavorites().length)
+          setCount(0)
           return
         }
         const rows = await fetchFavorites()

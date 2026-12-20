@@ -103,6 +103,15 @@ describe('C10Orders — FR-13 đặt lại đơn', () => {
     const reorderButtons = await screen.findAllByRole('button', { name: /Đặt lại/ })
     expect(reorderButtons).toHaveLength(1)
 
+    // Bộ đếm nằm cạnh tab lọc; 3 ô thống kê tóm tắt đã bỏ.
+    expect(screen.getByRole('button', { name: 'Tất cả (2)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Đang làm (1)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hoàn tất (1)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Chờ duyệt (0)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Đã huỷ (0)' })).toBeTruthy()
+    expect(screen.queryByText('Tổng đơn')).toBeNull()
+    expect(screen.queryByText('Đơn gần nhất')).toBeNull()
+
     fireEvent.click(reorderButtons[0]!)
 
     expect(fetchReorderLines).toHaveBeenCalledWith(5)

@@ -23,7 +23,7 @@ import {
   fetchOrder,
   fetchOrderEvents,
 } from '@/data/orders'
-import type { OrderEvent, OrderWithItems } from '@/data/orders'
+import type { OrderDetail, OrderEvent } from '@/data/orders'
 import { formatDateTime, formatTime } from '@/lib/datetime'
 import { formatVnd, parseVndInput } from '@/lib/money'
 import { notifyError, notifySuccess } from '@/lib/notify'
@@ -44,7 +44,7 @@ export function A03OrderDetail() {
 
   const [state, setState] = useState<'loading' | 'error' | 'success'>('loading')
   const [error, setError] = useState<string | null>(null)
-  const [order, setOrder] = useState<OrderWithItems | null>(null)
+  const [order, setOrder] = useState<OrderDetail | null>(null)
   const [events, setEvents] = useState<OrderEvent[]>([])
   const [reloadKey, setReloadKey] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -216,6 +216,12 @@ export function A03OrderDetail() {
                       {order.delivery_address ?? '—'}
                       <br />
                       {order.distance_km != null ? `${order.distance_km} km` : 'Chưa có khoảng cách'}
+                      {order.address_locate_note ? (
+                        <>
+                          <br />
+                          Ghi chú tìm địa chỉ: {order.address_locate_note}
+                        </>
+                      ) : null}
                     </p>
                   </div>
                 ) : null}

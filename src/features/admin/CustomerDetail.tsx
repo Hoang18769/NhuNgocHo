@@ -210,6 +210,11 @@ export function CustomerDetail({
                           {address.recipient_name} · {address.recipient_phone}
                         </span>
                         <span className="admin-field__hint">{address.address}</span>
+                        {address.locate_note ? (
+                          <span className="admin-field__hint">
+                            Ghi chú tìm địa chỉ: {address.locate_note}
+                          </span>
+                        ) : null}
                         {address.last_delivery_fee != null ? (
                           <span className="admin-field__hint">
                             Phí giao lần trước: {formatVnd(address.last_delivery_fee)}

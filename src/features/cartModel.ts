@@ -69,19 +69,6 @@ export type CartValue = {
 
 export const CART_KEY = 'nhungocho.cart.v1'
 export const CART_ORDER_KEY = 'nhungocho.cartOrder.v1'
-/** Món yêu thích lưu tạm ở máy cho tới khi có RPC yêu thích (C-11). */
-export const FAVORITES_KEY = 'nhungocho.favorites.v1'
-
-export function readStoredFavorites(): number[] {
-  try {
-    const raw = localStorage.getItem(FAVORITES_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((id): id is number => typeof id === 'number') : []
-  } catch {
-    return []
-  }
-}
 
 /** Giá một đơn vị: giá gốc + tổng chênh lệch lựa chọn (không âm).
  *  Topping có số lượng nên nhân theo `quantity` (mặc định 1). */

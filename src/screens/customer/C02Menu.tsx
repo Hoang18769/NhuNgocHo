@@ -655,24 +655,14 @@ export function C02Menu() {
                   ))}
                 </nav>
               )}
-              <div className="menu-view-control" role="group" aria-label="Kiểu hiển thị món">
-                <button
-                  type="button"
-                  aria-label="Hiển thị dạng lưới"
-                  aria-pressed={viewMode === 'grid'}
-                  onClick={() => setViewMode('grid')}
-                >
-                  <LayoutGrid aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Hiển thị dạng danh sách"
-                  aria-pressed={viewMode === 'list'}
-                  onClick={() => setViewMode('list')}
-                >
-                  <List aria-hidden="true" />
-                </button>
-              </div>
+              <button
+                type="button"
+                className="menu-view-toggle"
+                aria-label={viewMode === 'grid' ? 'Chuyển sang dạng danh sách' : 'Chuyển sang dạng lưới'}
+                onClick={() => setViewMode((mode) => (mode === 'grid' ? 'list' : 'grid'))}
+              >
+                {viewMode === 'grid' ? <List aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}
+              </button>
             </div>
           </div>
 

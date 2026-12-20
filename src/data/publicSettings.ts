@@ -13,6 +13,15 @@ export type PublicSettings = {
   paymentQrUrl: string | null
   /** Mẫu lời nhắn chuyển khoản, có chỗ trống `{code}` và `{total}`. */
   paymentMessageTemplate: string | null
+  /** Vị trí quán để tính khoảng cách giao; null = chưa cấu hình. */
+  shopLat: number | null
+  shopLng: number | null
+  /** Khoảng cách giao tối đa (BR-17). */
+  deliveryMaxKm: number
+  /** Bán kính miễn phí giao (BR-16). */
+  deliveryFreeRadiusKm: number
+  /** Giá trị đơn tối thiểu để được miễn phí giao (BR-16). */
+  deliveryFreeMinOrder: number
 }
 
 const DEFAULTS: PublicSettings = {
@@ -21,6 +30,11 @@ const DEFAULTS: PublicSettings = {
   waitDefaultMin: 20,
   paymentQrUrl: null,
   paymentMessageTemplate: null,
+  shopLat: null,
+  shopLng: null,
+  deliveryMaxKm: 5,
+  deliveryFreeRadiusKm: 2,
+  deliveryFreeMinOrder: 50000,
 }
 
 function asNumber(value: Json | undefined): number | null {
@@ -56,6 +70,11 @@ async function loadPublicSettings(): Promise<PublicSettings> {
   const paused = map.get('paused_until')
   const qr = map.get('payment_qr_image_url')
   const template = map.get('payment_message_template')
+  const shopLat = asNumber(map.get('shop_lat'))
+  const shopLng = asNumber(map.get('shop_lng'))
+  const deliveryMaxKm = asNumber(map.get('delivery_max_km'))
+  const deliveryFreeRadiusKm = asNumber(map.get('delivery_free_radius_km'))
+  const deliveryFreeMinOrder = asNumber(map.get('delivery_free_min_order'))
 
   return {
     acceptingOrders: readBoolSetting(accepting, DEFAULTS.acceptingOrders),
@@ -64,6 +83,11 @@ async function loadPublicSettings(): Promise<PublicSettings> {
     // Chuỗi rỗng cũng coi như chưa đặt, để khách không thấy ô ảnh trống.
     paymentQrUrl: typeof qr === 'string' && qr.trim() ? qr : null,
     paymentMessageTemplate: typeof template === 'string' && template.trim() ? template : null,
+    shopLat,
+    shopLng,
+    deliveryMaxKm: deliveryMaxKm ?? DEFAULTS.deliveryMaxKm,
+    deliveryFreeRadiusKm: deliveryFreeRadiusKm ?? DEFAULTS.deliveryFreeRadiusKm,
+    deliveryFreeMinOrder: deliveryFreeMinOrder ?? DEFAULTS.deliveryFreeMinOrder,
   }
 }
 

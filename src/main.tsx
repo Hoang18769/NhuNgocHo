@@ -7,6 +7,7 @@ import { CartProvider } from '@/features/cart'
 import { Toaster } from 'sonner'
 import { startCacheInvalidation } from '@/data/cache'
 import './index.css'
+import 'leaflet/dist/leaflet.css'
 
 // PWA: SW mới tự kích hoạt, nhưng không tự tải lại trang vì giỏ hàng lưu trên máy
 // (ui-design §10.4). Hiện banner để người dùng tự chọn tải lại.

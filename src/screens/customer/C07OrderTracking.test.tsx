@@ -20,6 +20,11 @@ vi.mock('@/data/publicSettings', () => ({
     waitDefaultMin: 20,
     paymentQrUrl: null,
     paymentMessageTemplate: null,
+    shopLat: null,
+    shopLng: null,
+    deliveryMaxKm: 5,
+    deliveryFreeRadiusKm: 2,
+    deliveryFreeMinOrder: 50000,
   }),
   fillPaymentMessage: (template: string) => template,
 }))

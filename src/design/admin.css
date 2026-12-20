@@ -789,6 +789,10 @@
   gap: var(--space-2);
 }
 
+.admin-list[hidden] {
+  display: none;
+}
+
 .admin-row {
   display: flex;
   align-items: center;
@@ -928,12 +932,77 @@
   }
 }
 
+/* A-08: hàng một nút và hàng select+nút không để nút rơi thành một hàng riêng trên điện thoại. */
+@media (max-width: 767px) {
+  .admin-field-row--split {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .admin-field-row--split .admin-field-row__control {
+    flex-wrap: nowrap;
+  }
+
+  .admin-field-row--split .button {
+    white-space: nowrap;
+  }
+
+  .admin-field-row__control--nowrap {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+
+  .admin-field-row__control--nowrap > .admin-input {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    padding-inline: var(--space-2);
+  }
+
+  .admin-field-row__control--nowrap > .button {
+    flex: none;
+    padding-inline: var(--space-3);
+    white-space: nowrap;
+  }
+}
+
 .admin-subheading {
   font-size: var(--text-sm);
   font-weight: var(--weight-black);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
   color: var(--color-text-muted);
+}
+
+.admin-collapse__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-collapse__chevron {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+  transition: transform 0.15s ease;
+}
+
+.admin-collapse__toggle[aria-expanded='true'] .admin-collapse__chevron {
+  transform: rotate(180deg);
+}
+
+.admin-collapse__toggle:hover,
+.admin-collapse__toggle:hover .admin-collapse__chevron {
+  color: var(--color-text);
 }
 
 .admin-success {
@@ -1444,6 +1513,9 @@
 
 .admin-chat-thread__composer {
   flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--color-border);
 }
@@ -1456,17 +1528,38 @@
 }
 
 .admin-chat-thread__composer textarea {
-  width: 100%;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: var(--touch-target);
+  max-height: 120px;
+  resize: none;
   font-size: var(--text-md);
 }
 
-.admin-chat-thread__composer > div {
-  flex-wrap: wrap;
-  gap: var(--space-2);
+/* Nút gửi icon cùng hàng với ô nhập tin. */
+.admin-chat-send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast, #fff);
+  cursor: pointer;
 }
 
-.admin-chat-thread__composer .button {
-  min-height: var(--touch-target);
+.admin-chat-send:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}
+
+.admin-chat-send svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* Single-view on ALL sizes: list OR conversation, never both. */
@@ -1503,10 +1596,6 @@
 
   .admin-chat-thread__composer {
     padding: var(--space-3);
-  }
-
-  .admin-chat-thread__composer .button {
-    margin-left: auto;
   }
 
   .admin-order-card__actions {
@@ -1843,7 +1932,7 @@
   }
 }
 
-/* A-09: danh s�ch + chi ti?t kh�ch (FR-31/FR-32) */
+/* A-09: danh s�ch + chi ti?t kh�ch (FR-31/FR-32) */
 .admin-link-button {
   background: none;
   border: 0;

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Send } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { friendlyDataError } from '@/lib/errors'
 import { ScreenState } from '@/components/ScreenState'
@@ -414,7 +414,7 @@ export function A10Chat() {
                 )}
               </div>
 
-              {/* Input */}
+              {/* Ô soạn tin: input và nút gửi cùng một hàng, nút là icon. */}
               <div className="admin-chat-thread__composer">
                 <textarea
                   className="admin-input admin-textarea--short"
@@ -435,17 +435,16 @@ export function A10Chat() {
                     }
                   }}
                 />
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
-                  <button
-                    type="button"
-                    className="button button--primary"
-                    disabled={sending || !body.trim()}
-                    onClick={() => void send()}
-                    style={{ marginLeft: 'auto' }}
-                  >
-                    {sending ? 'Đang gửi…' : 'Gửi'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="admin-chat-send"
+                  disabled={sending || !body.trim()}
+                  onClick={() => void send()}
+                  aria-label={sending ? 'Đang gửi tin nhắn' : 'Gửi tin nhắn'}
+                  aria-busy={sending}
+                >
+                  <Send aria-hidden="true" />
+                </button>
               </div>
             </>
           ) : (

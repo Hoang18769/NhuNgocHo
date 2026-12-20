@@ -54,7 +54,7 @@ export function ProductCard({
         {!product.is_available && (
           <span className="product-card__badge product-card__badge--sold">Hết món</span>
         )}
-        {/* Trái tim yêu thích (C-02/C-11). Vãng lai vẫn bấm được nhưng chỉ lưu máy. */}
+        {/* Trái tim yêu thích (C-02/C-11). Khách chưa đăng nhập được mời đăng nhập. */}
         {onToggleFavorite ? (
           <button
             type="button"
