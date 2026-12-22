@@ -522,11 +522,6 @@ export function A10Chat() {
 
               {/* Ô soạn tin: input và nút gửi cùng một hàng, nút là icon. */}
               <div className="admin-chat-thread__composer">
-                {pendingOrderRef ? (
-                  <div style={{ fontSize: '0.75rem', color: '#2563eb', marginBottom: '0.25rem' }}>
-                    Tham chiếu đơn #{pendingOrderRef.code}
-                  </div>
-                ) : null}
                 <textarea
                   className="admin-input admin-textarea--short"
                   value={body}

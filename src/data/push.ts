@@ -43,11 +43,31 @@ export async function isPushSubscribed(): Promise<boolean> {
   }
 }
 
+/** Lấy VAPID public key: ưu tiên env build-time, nếu trống thì fetch từ Edge Function. */
+async function getVapidPublicKey(): Promise<string | null> {
+  const fromEnv = import.meta.env.VITE_VAPID_PUBLIC_KEY
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim()
+
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+  if (!supabaseUrl) return null
+  try {
+    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/functions/v1/send-push`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    })
+    if (!response.ok) return null
+    const data = (await response.json()) as { vapidPublicKey?: string | null }
+    return data?.vapidPublicKey?.trim() || null
+  } catch {
+    return null
+  }
+}
+
 /** Bật thông báo đẩy: xin quyền → subscribe → lưu vào DB. */
 export async function subscribePush(): Promise<{ ok: boolean; error?: string }> {
   if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
 
-  const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY
+  const vapidKey = await getVapidPublicKey()
   if (!vapidKey) return { ok: false, error: 'VAPID_KEY_MISSING' }
 
   try {

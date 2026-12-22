@@ -144,6 +144,7 @@ export function C12Chat() {
       .catch(() => {})
   }, [conversation, messages, isGuest])
 
+
   // Polling cho vãng lai (Realtime không hoạt động vì RLS chặn anon).
   useEffect(() => {
     if (!isGuest || !guestToken) return
@@ -187,8 +188,8 @@ export function C12Chat() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function send(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault()
     const text = draft.trim()
     if (!text || !conversation) return
 
@@ -273,7 +274,6 @@ export function C12Chat() {
             </div>
           ) : (
             messages.map((message) => {
-              const refs = messageRefs.filter((r) => r.message_id === message.id)
               return (
               <article
                 className={`customer-message customer-message--${message.sender === 'customer' ? 'guest' : 'shop'}${message.kind === 'proposal' ? ' customer-message--proposal' : ''}`}
@@ -295,61 +295,65 @@ export function C12Chat() {
                 ) : (
                   <p>{message.body}</p>
                 )}
-                {refs.length > 0 ? (
-                  <div style={{ marginTop: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    {refs.map((ref) => {
-                      const order = ref.order_id != null ? orderDetails[ref.order_id] : null
-                      if (ref.order_id != null) {
-                        return (
-                          <div
-                            key={ref.id}
-                            style={{
-                              padding: '0.4rem 0.5rem',
-                              borderRadius: '8px',
-                              background: 'var(--color-surface-muted)',
-                              border: '1px solid var(--color-border)',
-                              fontSize: '0.75rem',
-                            }}
-                          >
-                            <div style={{ fontWeight: 600 }}>
-                              Đơn #{order?.code ?? ref.order_id}
-                              {order?.status ? ` · ${order.status}` : ''}
+                {(() => {
+                  const refs = messageRefs.filter((r) => r.message_id === message.id)
+                  if (refs.length === 0) return null
+                  return (
+                    <div style={{ marginTop: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      {refs.map((ref) => {
+                        const order = ref.order_id != null ? orderDetails[ref.order_id] : null
+                        if (ref.order_id != null) {
+                          return (
+                            <div
+                              key={ref.id}
+                              style={{
+                                padding: '0.4rem 0.5rem',
+                                borderRadius: '8px',
+                                background: 'var(--color-surface-muted)',
+                                border: '1px solid var(--color-border)',
+                                fontSize: '0.75rem',
+                              }}
+                            >
+                              <div style={{ fontWeight: 600 }}>
+                                Đơn #{order?.code ?? ref.order_id}
+                                {order?.status ? ` · ${order.status}` : ''}
+                              </div>
+                              {order ? (
+                                <>
+                                  {order.items?.length ? (
+                                    <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1rem', listStyle: 'disc' }}>
+                                      {order.items.map((it) => (
+                                        <li key={it.id}>
+                                          {it.quantity}× {it.productName}
+                                          {' — '}
+                                          {Number(it.lineTotal ?? 0).toLocaleString('vi-VN')}đ
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
+                                  {order.note ? (
+                                    <div style={{ marginTop: '0.25rem' }}>Ghi chú: {order.note}</div>
+                                  ) : null}
+                                  {order.total != null ? (
+                                    <div style={{ marginTop: '0.25rem', fontWeight: 600 }}>
+                                      Tổng: {Number(order.total).toLocaleString('vi-VN')}đ
+                                    </div>
+                                  ) : null}
+                                </>
+                              ) : (
+                                <div style={{ marginTop: '0.25rem', opacity: 0.7 }}>Đang tải chi tiết đơn…</div>
+                              )}
+                              {ref.note ? (
+                                <div style={{ marginTop: '0.25rem', fontStyle: 'italic' }}>{ref.note}</div>
+                              ) : null}
                             </div>
-                            {order ? (
-                              <>
-                                {order.items?.length ? (
-                                  <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1rem', listStyle: 'disc' }}>
-                                    {order.items.map((it) => (
-                                      <li key={it.id}>
-                                        {it.quantity}× {it.productName}
-                                        {' — '}
-                                        {Number(it.lineTotal ?? 0).toLocaleString('vi-VN')}đ
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : null}
-                                {order.note ? (
-                                  <div style={{ marginTop: '0.25rem' }}>Ghi chú: {order.note}</div>
-                                ) : null}
-                                {order.total != null ? (
-                                  <div style={{ marginTop: '0.25rem', fontWeight: 600 }}>
-                                    Tổng: {Number(order.total).toLocaleString('vi-VN')}đ
-                                  </div>
-                                ) : null}
-                              </>
-                            ) : (
-                              <div style={{ marginTop: '0.25rem', opacity: 0.7 }}>Đang tải chi tiết đơn…</div>
-                            )}
-                            {ref.note ? (
-                              <div style={{ marginTop: '0.25rem', fontStyle: 'italic' }}>{ref.note}</div>
-                            ) : null}
-                          </div>
-                        )
-                      }
-                      return null
-                    })}
-                  </div>
-                ) : null}
+                          )
+                        }
+                        return null
+                      })}
+                    </div>
+                  )
+                })()}
                 <time>{formatTime(message.created_at)}</time>
               </article>
               )
@@ -358,11 +362,6 @@ export function C12Chat() {
           <div ref={endRef} />
         </div>
 
-        {orderRef ? (
-          <div style={{ padding: '0.25rem 1rem', fontSize: '0.8rem', color: '#2563eb' }}>
-            Về đơn #{orderRef.code}
-          </div>
-        ) : null}
         <form className="customer-chat__composer" onSubmit={send}>
           <label className="sr-only" htmlFor="customer-chat-message">Tin nhắn của bạn</label>
           <textarea
@@ -372,6 +371,17 @@ export function C12Chat() {
             value={draft}
             disabled={state !== 'ready'}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                event.keyCode !== 229
+              ) {
+                event.preventDefault()
+                void send()
+              }
+            }}
             placeholder="Viết tin nhắn…"
           />
           <button

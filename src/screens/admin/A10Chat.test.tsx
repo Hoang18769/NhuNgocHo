@@ -80,7 +80,8 @@ describe('A10Chat — mở chat kèm tham chiếu đơn (?order=)', () => {
     renderScreen('/admin/chat?order=5')
 
     await waitFor(() => expect(fetchOrder).toHaveBeenCalledWith(5))
-    expect(await screen.findByText('Tham chiếu đơn #1222-005')).toBeTruthy()
+    // Đơn chỉ được đính kèm vào tin nhắn, không hiển thị trong đoạn chat.
+    expect(await screen.findByLabelText('Nội dung trả lời')).toBeTruthy()
   })
 
   it('không có hội thoại thì báo khách chưa nhắn tin', async () => {
