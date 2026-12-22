@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ClipboardList, CreditCard, MapPin, Plus, Smartphone, Store, Wallet, X } from 'lucide-react'
 import { useCart } from '@/features/cart'
@@ -6,7 +6,7 @@ import { lineUnitPrice } from '@/features/cartModel'
 import { newIdempotencyKey, placeOrder } from '@/data/checkout'
 import { getRpcErrorCode, friendlyDataError, friendlyErrorMessage } from '@/lib/errors'
 import { formatVnd } from '@/lib/money'
-import { getCurrentCustomer } from '@/data/customerAuth'
+import { getCurrentCustomer, normalizePhone } from '@/data/customerAuth'
 import type { Customer } from '@/data/customerAuth'
 import { addAddress, fetchAddresses } from '@/data/customerProfile'
 import type { AddressInput, CustomerAddress } from '@/data/customerProfile'
@@ -15,9 +15,11 @@ import type { PublicSettings } from '@/data/publicSettings'
 import { AddressForm, draftToAddressInput, emptyAddressDraft, type AddressDraft } from '@/features/AddressForm'
 import { AddressSuggestions } from '@/features/AddressSuggestions'
 import { MapPicker } from '@/features/MapPicker'
+import { ScheduledTimePicker } from '@/features/ScheduledTimePicker'
 import { distanceKm, formatDistanceKm, isValidLatLng } from '@/lib/geo'
 import type { AddressSuggestion } from '@/lib/geocoding'
 import { notifyError, notifySuccess } from '@/lib/notify'
+import { nowMs } from '@/lib/datetime'
 
 type OrderType = 'pickup_now' | 'pickup_scheduled' | 'delivery'
 
@@ -46,8 +48,55 @@ const INITIAL_FIELDS: CheckoutFields = {
 type SettingsState = 'loading' | 'ready' | 'error'
 type DeliveryNote = { tone: 'muted' | 'ok' | 'error'; text: string }
 
+const DEFAULT_PICKUP_LEAD_MIN = 60
+const DEFAULT_PICKUP_MAX_ADVANCE_HOURS = 24
+const REQUIRED_FIELD_ORDER = ['recipient', 'phone', 'scheduledFor', 'address'] as const
+
 function isValidPhone(value: string) {
-  return /^(\+?84|0)(3|5|7|8|9)\d{8}$/.test(value.replace(/[\s.-]/g, ''))
+  return normalizePhone(value) !== null
+}
+
+function formatDatetimeLocal(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** Giờ hẹn mặc định: giờ hiện tại + `leadMin` phút, làm tròn lên phút kế tiếp. */
+function defaultScheduledFor(leadMin: number): string {
+  const now = Date.now()
+  const minTarget = now + Math.max(leadMin, 1) * 60_000
+  const target = new Date(minTarget)
+  target.setSeconds(0, 0)
+  if (target.getTime() < minTarget) target.setMinutes(target.getMinutes() + 1)
+  return formatDatetimeLocal(target)
+}
+
+type ScheduledIssue = 'missing' | 'lead' | 'max' | null
+
+function checkScheduledFor(
+  raw: string,
+  leadMin: number,
+  maxAdvanceHours: number,
+  nowMs: number,
+): ScheduledIssue {
+  const value = raw.trim()
+  if (!value) return 'missing'
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00` : value
+  const time = new Date(normalized).getTime()
+  if (Number.isNaN(time)) return 'missing'
+  if (time <= nowMs || time < nowMs + leadMin * 60_000) return 'lead'
+  if (time > nowMs + maxAdvanceHours * 3_600_000) return 'max'
+  return null
+}
+
+function scheduledIssueMessage(
+  issue: Exclude<ScheduledIssue, null>,
+  leadMin: number,
+  maxAdvanceHours: number,
+): string {
+  if (issue === 'lead') return `Thời gian lấy món cần sau hiện tại ít nhất ${leadMin} phút.`
+  if (issue === 'max') return `Chỉ nhận hẹn giờ lấy trong vòng ${maxAdvanceHours} giờ tới.`
+  return 'Vui lòng chọn thời gian lấy món.'
 }
 
 export function C05Checkout() {
@@ -65,10 +114,22 @@ export function C05Checkout() {
   const hasUnconfirmedPrice = lines.some((line) => checks[line.key]?.changed === true)
   const [orderType, setOrderType] = useState<OrderType>(cartOrderType)
   const [paymentMethod, setPaymentMethod] = useState<'counter' | 'cash' | 'momo'>(cartOrderType === 'pickup_now' ? 'counter' : 'cash')
-  const [fields, setFields] = useState(() => ({ ...INITIAL_FIELDS, orderNote: cartOrderNote }))
+  const [fields, setFields] = useState<CheckoutFields>(() => ({
+    ...INITIAL_FIELDS,
+    orderNote: cartOrderNote,
+    // Mở C-05 khi giỏ đã chọn sẵn "Hẹn giờ lấy" (vd từ C-01 rồi đăng nhập) vẫn có
+    // giờ mặc định hợp lệ, không để trống rồi báo thiếu giờ.
+    scheduledFor:
+      cartOrderType === 'pickup_scheduled'
+        ? defaultScheduledFor(DEFAULT_PICKUP_LEAD_MIN)
+        : '',
+  }))
   const [attempted, setAttempted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // Mốc thời gian dùng để kiểm tra giờ hẹn; cập nhật khi khách sửa giờ hoặc bấm gửi
+  // thay vì gọi Date.now() trong lúc render.
+  const [nowMsState, setNowMs] = useState(() => nowMs())
   const navigate = useNavigate()
 
   const [customer, setCustomer] = useState<Customer | null>(null)
@@ -84,6 +145,8 @@ export function C05Checkout() {
   const [addressFormError, setAddressFormError] = useState<string | null>(null)
   const [addressSuggestTick, setAddressSuggestTick] = useState(0)
   const formTouchedRef = useRef(false)
+  const scheduledTouchedRef = useRef(false)
+  const formRef = useRef<HTMLFormElement | null>(null)
 
   const applySavedAddress = useCallback((address: CustomerAddress) => {
     setSelectedAddressId(address.id)
@@ -168,6 +231,10 @@ export function C05Checkout() {
   const isRequest = orderType !== 'pickup_now' || Boolean(fields.orderNote.trim()) || lines.some((item) => Boolean(item.note.trim()))
   const updateField = (key: TextFieldKey, value: string) => {
     if (key === 'recipient' || key === 'phone' || key === 'address') formTouchedRef.current = true
+    if (key === 'scheduledFor') {
+      scheduledTouchedRef.current = true
+      setNowMs(nowMs())
+    }
     setFields((current) => ({ ...current, [key]: value }))
     if (key === 'orderNote') setCartOrderNote(value)
   }
@@ -190,18 +257,41 @@ export function C05Checkout() {
     }))
   }
   const updateOrderType = (value: OrderType) => {
+    setNowMs(nowMs())
     setOrderType(value)
     setCartOrderType(value)
     setPaymentMethod(value === 'pickup_now' ? 'counter' : 'cash')
-    if (value === 'pickup_scheduled') {
-      // Mặc định thời gian lấy = hiện tại + 60 phút, làm tròn lên 5 phút.
-      const base = new Date(Date.now() + 60 * 60 * 1000)
-      base.setMinutes(Math.ceil(base.getMinutes() / 5) * 5, 0, 0)
-      const pad = (n: number) => String(n).padStart(2, '0')
-      const local = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}T${pad(base.getHours())}:${pad(base.getMinutes())}`
-      setFields((current) => ({ ...current, scheduledFor: local }))
+    if (value === 'pickup_scheduled' && !scheduledTouchedRef.current) {
+      const next = defaultScheduledFor(settings?.pickupMinLeadMin ?? DEFAULT_PICKUP_LEAD_MIN)
+      setFields((current) => ({ ...current, scheduledFor: next }))
     }
   }
+
+  // Khi cấu hình quán tải xong (hoặc đổi), cập nhật giờ hẹn mặc định nếu khách chưa tự sửa.
+  useEffect(() => {
+    if (orderType !== 'pickup_scheduled' || scheduledTouchedRef.current) return
+    const next = defaultScheduledFor(settings?.pickupMinLeadMin ?? DEFAULT_PICKUP_LEAD_MIN)
+    setFields((current) =>
+      current.scheduledFor === next ? current : { ...current, scheduledFor: next },
+    )
+  }, [orderType, settings])
+
+  // Cập nhật mốc hiện tại mỗi phút để giờ đã qua không còn chọn được / không còn hợp lệ.
+  useEffect(() => {
+    if (orderType !== 'pickup_scheduled') return
+    const timer = window.setInterval(() => setNowMs(nowMs()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [orderType])
+
+  // Đóng popup lỗi bằng Escape như các modal khác.
+  useEffect(() => {
+    if (!submitError) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSubmitError(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [submitError])
 
   const selectedAddress =
     typeof selectedAddressId === 'number'
@@ -288,9 +378,30 @@ export function C05Checkout() {
 
   const submitCheckout = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const submittedAt = nowMs()
+    const fresh = evaluateErrors(submittedAt)
+    const freshHasErrors = Object.values(fresh.errors).some(Boolean)
+    setNowMs(submittedAt)
     setAttempted(true)
     setSubmitError(null)
-    if (hasErrors || deliveryBlocked) return
+    if (freshHasErrors || deliveryBlocked) {
+      if (freshHasErrors) {
+        const firstError = REQUIRED_FIELD_ORDER.find((key) => fresh.errors[key])
+        if (firstError) {
+          requestAnimationFrame(() => {
+            const target = formRef.current?.querySelector<HTMLElement>(
+              `[data-field="${firstError}"]`,
+            )
+            if (!target) return
+            target.focus({ preventScroll: true })
+            if (typeof target.scrollIntoView === 'function') {
+              target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
+          })
+        }
+      }
+      return
+    }
 
     setSubmitting(true)
     // Một khoá cho tất cả lần bấm trong cùng lần mua; bấm lặp không tạo đơn thứ hai.
@@ -299,6 +410,7 @@ export function C05Checkout() {
     try {
       // "Tại quầy" là tiền mặt; schema chỉ có cash | momo (BR-36).
       const payment = paymentMethod === 'momo' ? 'momo' : 'cash'
+      const phone = normalizePhone(fields.phone) ?? fields.phone.trim()
 
       const placed = await placeOrder({
         type: orderType,
@@ -307,13 +419,13 @@ export function C05Checkout() {
         scheduledFor: orderType === 'pickup_scheduled' ? fields.scheduledFor : null,
         paymentMethod: payment,
         contactName: needsContact ? fields.recipient : null,
-        contactPhone: needsContact ? fields.phone : null,
+        contactPhone: needsContact ? phone : null,
         delivery:
           orderType === 'delivery'
             ? {
                 address: fields.address.trim(),
                 recipientName: fields.recipient.trim(),
-                recipientPhone: fields.phone.trim(),
+                recipientPhone: phone,
                 lat: fields.deliveryLat,
                 lng: fields.deliveryLng,
                 addressId: matchesSelected && selectedAddress ? selectedAddress.id : null,
@@ -345,20 +457,31 @@ export function C05Checkout() {
     }
   }
 
-  const errors = useMemo(() => ({
-    recipient: needsContact && !fields.recipient.trim(),
-    phone: needsContact && !isValidPhone(fields.phone),
-    address: orderType === 'delivery' && !fields.address.trim(),
-    scheduledFor:
-      orderType === 'pickup_scheduled' &&
-      (() => {
-        const raw = fields.scheduledFor?.trim() ?? ''
-        const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? `${raw}:00` : raw
-        const time = new Date(normalized).getTime()
-        return !raw || Number.isNaN(time) || time <= Date.now()
-      })(),
-  }), [fields, needsContact, orderType])
+  const leadMin = settings?.pickupMinLeadMin ?? DEFAULT_PICKUP_LEAD_MIN
+  const maxAdvanceHours = settings?.pickupMaxAdvanceHours ?? DEFAULT_PICKUP_MAX_ADVANCE_HOURS
+  const evaluateErrors = (at: number) => {
+    const issue =
+      orderType === 'pickup_scheduled'
+        ? checkScheduledFor(fields.scheduledFor, leadMin, maxAdvanceHours, at)
+        : null
+    const result = {
+      recipient: needsContact && !fields.recipient.trim(),
+      phone: needsContact && !isValidPhone(fields.phone),
+      address: orderType === 'delivery' && !fields.address.trim(),
+      scheduledFor: issue !== null,
+    }
+    return {
+      errors: result,
+      scheduledMessage: issue ? scheduledIssueMessage(issue, leadMin, maxAdvanceHours) : null,
+    }
+  }
+  const { errors, scheduledMessage } = evaluateErrors(nowMsState)
   const hasErrors = Object.values(errors).some(Boolean)
+  const missingFieldLabels: string[] = []
+  if (errors.recipient) missingFieldLabels.push('tên người nhận')
+  if (errors.phone) missingFieldLabels.push('số điện thoại hợp lệ')
+  if (errors.scheduledFor) missingFieldLabels.push('thời gian lấy món hợp lệ')
+  if (errors.address) missingFieldLabels.push('địa chỉ giao hàng')
 
   const selectedValue =
     selectedAddressId === null || selectedAddressId === 'custom' ? 'custom' : String(selectedAddressId)
@@ -367,11 +490,9 @@ export function C05Checkout() {
     <section className="checkout-page" aria-labelledby="checkout-title">
       <header className="checkout-page__header">
         <Link className="checkout-back" to="/menu"><ArrowLeft aria-hidden="true" /> Tiếp tục chọn món</Link>
-        <p className="checkout-page__eyebrow">Như Ngọc Hồ · Xác nhận thông tin</p>
         <h1 id="checkout-title">Thanh toán</h1>
-        <p>Kiểm tra đơn hàng và chọn cách nhận món. Phí giao hàng sẽ do quán thông báo.</p>
+        <p>Kiểm tra đơn và chọn cách nhận món; quán sẽ báo phí giao và kiểm tra lại tồn món, giá khi nhận đơn.</p>
       </header>
-      {lines.length > 0 && <p className="checkout-inline-note" role="status">Quán kiểm tra lại tồn món và giá khi nhận đơn; nếu có gì khác, quán sẽ báo lại trong đơn.</p>}
       {hasUnavailable && <p className="checkout-validation-error" role="alert">Có món đã được đánh dấu không còn bán. Hãy quay lại giỏ để bỏ món trước khi tiếp tục.</p>}
       {hasUnconfirmedPrice && <p className="checkout-validation-error" role="alert">Giá một hoặc nhiều món đã thay đổi. Hãy xác nhận giá mới trong giỏ hàng trước khi tiếp tục.</p>}
 
@@ -383,7 +504,7 @@ export function C05Checkout() {
           <Link className="button button--primary" to="/menu">Xem thực đơn</Link>
         </div>
       ) : (
-        <form className="checkout-layout" onSubmit={submitCheckout} noValidate>
+        <form ref={formRef} className="checkout-layout" onSubmit={submitCheckout} noValidate>
           <div className="checkout-form-column">
             <fieldset className="checkout-section">
               <legend><span>01</span> Cách nhận món</legend>
@@ -456,24 +577,35 @@ export function C05Checkout() {
                 <div className="checkout-fields">
                   <label className="checkout-field">
                     <span>Tên người nhận <b aria-hidden="true">*</b></span>
-                    <input autoComplete="name" value={fields.recipient} onChange={(event) => updateField('recipient', event.target.value)} aria-invalid={attempted && errors.recipient} />
+                    <input autoComplete="name" data-field="recipient" value={fields.recipient} onChange={(event) => updateField('recipient', event.target.value)} aria-invalid={attempted && errors.recipient} />
                     {attempted && errors.recipient && <small role="alert">Vui lòng nhập tên người nhận.</small>}
                   </label>
                   <label className="checkout-field">
                     <span>Số điện thoại <b aria-hidden="true">*</b></span>
-                    <input type="tel" inputMode="tel" autoComplete="tel" value={fields.phone} onChange={(event) => updateField('phone', event.target.value)} aria-invalid={attempted && errors.phone} />
-                    {attempted && errors.phone && <small role="alert">Nhập số điện thoại Việt Nam hợp lệ.</small>}
+                    <input type="tel" inputMode="tel" autoComplete="tel" data-field="phone" value={fields.phone} onChange={(event) => updateField('phone', event.target.value)} aria-invalid={attempted && errors.phone} />
+                    {attempted && errors.phone && <small role="alert">Số điện thoại cần 10 chữ số, bắt đầu bằng 0 (hoặc +84).</small>}
                   </label>
                 </div>
               )}
               {orderType === 'pickup_now' && <p className="checkout-inline-note">Lấy tại quán không cần đăng nhập. Đơn không ghi chú vào thẳng hàng đợi của quán; đơn có ghi chú thì quán duyệt trước.</p>}
               {orderType === 'pickup_scheduled' && (
-                <label className="checkout-field checkout-field--spaced">
-                  <span>Thời gian muốn lấy <b aria-hidden="true">*</b></span>
-                  <input type="datetime-local" value={fields.scheduledFor} onChange={(event) => updateField('scheduledFor', event.target.value)} aria-invalid={attempted && errors.scheduledFor} />
-                  {attempted && errors.scheduledFor && <small role="alert">Vui lòng chọn thời gian lấy món.</small>}
-                  <small>Khung giờ trống cần được xác nhận từ hệ thống trước khi đặt.</small>
-                </label>
+                <div
+                  className="checkout-field checkout-field--spaced"
+                  data-field="scheduledFor"
+                  tabIndex={-1}
+                >
+                  <span id="scheduled-for-label">Thời gian muốn lấy <b aria-hidden="true">*</b></span>
+                  <ScheduledTimePicker
+                    value={fields.scheduledFor}
+                    onChange={(next) => updateField('scheduledFor', next)}
+                    minMs={nowMsState + leadMin * 60_000}
+                    maxMs={nowMsState + maxAdvanceHours * 3_600_000}
+                    labelledBy="scheduled-for-label"
+                    invalid={attempted && errors.scheduledFor}
+                  />
+                  {attempted && scheduledMessage && <small role="alert">{scheduledMessage}</small>}
+                  <small>Định dạng 24 giờ (00–23). Mặc định hôm nay, sau {leadMin} phút; chỉ chọn được từ hiện tại + {leadMin} phút và trong vòng {maxAdvanceHours} giờ tới.</small>
+                </div>
               )}
               {orderType === 'delivery' && (
                 <>
@@ -577,7 +709,7 @@ export function C05Checkout() {
                   <div className="address-field checkout-field--spaced">
                     <label className="checkout-field">
                       <span>Địa chỉ giao hàng <b aria-hidden="true">*</b></span>
-                      <textarea autoComplete="street-address" rows={2} value={fields.address} onChange={(event) => updateAddressText(event.target.value)} aria-invalid={attempted && errors.address} placeholder="Số nhà, đường, phường/xã, quận/huyện" />
+                      <textarea autoComplete="street-address" rows={2} data-field="address" value={fields.address} onChange={(event) => updateAddressText(event.target.value)} aria-invalid={attempted && errors.address} placeholder="Số nhà, đường, phường/xã, quận/huyện" />
                       {attempted && errors.address && <small role="alert">Vui lòng nhập địa chỉ giao hàng.</small>}
                     </label>
                     <AddressSuggestions
@@ -632,7 +764,11 @@ export function C05Checkout() {
                 <strong>{isRequest ? 'Gửi yêu cầu cho quán · request' : 'Đặt hàng · new'}</strong>
                 <span>{isRequest ? 'Đơn cần quán duyệt trước khi chuẩn bị.' : 'Đơn sẽ được đặt trực tiếp sau khi máy chủ xác nhận.'}</span>
               </div>
-              {attempted && hasErrors && <p className="checkout-submit-error" role="alert">Vui lòng kiểm tra các trường bắt buộc ở trên.</p>}
+              {attempted && hasErrors && (
+                <p className="checkout-submit-error" role="alert">
+                  Vui lòng kiểm tra các trường bắt buộc ở trên: {missingFieldLabels.join(', ')}.
+                </p>
+              )}
               {submitError && <p className="checkout-submit-error" role="alert">{submitError}</p>}
               <button type="submit" className="button button--primary button--block" disabled={hasUnavailable || hasUnconfirmedPrice || submitting || deliveryBlocked} aria-describedby="checkout-backend-note">
                 {submitting ? 'Đang gửi đơn…' : isRequest ? 'Gửi yêu cầu cho quán' : 'Đặt hàng'}

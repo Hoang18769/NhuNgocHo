@@ -707,17 +707,23 @@ isOneToOne: false
                   ]
                 },"variant_groups": {
                   Row: {
-                    "id": number,"max_select": number,"min_select": number,"name": string,"product_id": number,"sort_order": number
+                    "category_id": number | null,"id": number,"max_select": number,"min_select": number,"name": string,"product_id": number | null,"sort_order": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: never,"max_select"?: number,"min_select"?: number,"name": string,"product_id": number,"sort_order"?: number
+                    "category_id"?: number | null,"id"?: never,"max_select"?: number,"min_select"?: number,"name": string,"product_id"?: number | null,"sort_order"?: number
                   }
                   Update: {
-                    "id"?: never,"max_select"?: number,"min_select"?: number,"name"?: string,"product_id"?: number,"sort_order"?: number
+                    "category_id"?: number | null,"id"?: never,"max_select"?: number,"min_select"?: number,"name"?: string,"product_id"?: number | null,"sort_order"?: number
                   }
                   Relationships: [
                     {
+      foreignKeyName: "variant_groups_category_id_fkey"
+      columns: ["category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "variant_groups_product_id_fkey"
       columns: ["product_id"]
 isOneToOne: false

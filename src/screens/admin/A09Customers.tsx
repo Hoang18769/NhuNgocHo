@@ -13,6 +13,7 @@ import {
 import { CustomerDetail, ACCOUNT_STATUS_LABELS } from '@/features/admin/CustomerDetail'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
+import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
 import { formatVnd } from '@/lib/money'
 import { formatDateTime } from '@/lib/datetime'
 
@@ -121,6 +122,12 @@ export function A09Customers() {
           placeholder="Tìm theo tên hoặc số điện thoại…"
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && searchInput) {
+              event.preventDefault()
+              setSearchInput('')
+            }
+          }}
           aria-label="Tìm khách"
         />
       </AdminPageHeader>
@@ -166,11 +173,17 @@ export function A09Customers() {
         </div>
       ) : null}
 
-      <div className="admin-toolbar admin-tabs" role="tablist" aria-label="Lọc khách">
+      <div
+        className="admin-toolbar admin-tabs"
+        role="tablist"
+        aria-label="Lọc khách"
+        onKeyDown={handleTabListKeyDown}
+      >
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'all'}
+          tabIndex={tab === 'all' ? 0 : -1}
           className={`admin-tab${tab === 'all' ? ' active' : ''}`}
           onClick={() => setTab('all')}
         >
@@ -180,6 +193,7 @@ export function A09Customers() {
           type="button"
           role="tab"
           aria-selected={tab === 'disputed'}
+          tabIndex={tab === 'disputed' ? 0 : -1}
           className={`admin-tab${tab === 'disputed' ? ' active' : ''}`}
           onClick={() => setTab('disputed')}
         >

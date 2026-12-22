@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 import {
   createCategory,
   deleteCategory,
@@ -12,7 +14,7 @@ import {
 } from '@/data/menuAdmin'
 import type { Category, CategoryKind } from '@/data/menuAdmin'
 
-type Row = Category & { productCount: number }
+type Row = Category & { productCount: number; groupCount: number }
 
 type Editing = { mode: 'new' } | { mode: 'edit'; row: Row }
 
@@ -102,13 +104,18 @@ export function A05Categories() {
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => setEditing({ mode: 'new' })}
-          >
-            + Thêm danh mục
-          </button>
+          <>
+            <Link to="/admin/variants" className="button button--secondary">
+              Nhóm lựa chọn chung
+            </Link>
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => setEditing({ mode: 'new' })}
+            >
+              + Thêm danh mục
+            </button>
+          </>
         }
       />
 
@@ -161,7 +168,9 @@ export function A05Categories() {
                     {row.kind === 'topping' ? ' · topping' : ''}
                   </span>
                   <span className="admin-row__meta">
-                    {row.productCount} món · {row.is_active ? 'Đang hiện' : 'Đang ẩn'}
+                    {row.productCount} món
+                    {row.groupCount > 0 ? ` · ${row.groupCount} nhóm chung` : ''} ·{' '}
+                    {row.is_active ? 'Đang hiện' : 'Đang ẩn'}
                   </span>
                 </div>
                 <div className="admin-row__actions">
@@ -222,6 +231,8 @@ function CategoryForm({
   })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  useDialogKeyboard({ open: true, onClose, containerRef: dialogRef })
 
   async function onSave() {
     if (!draft.name.trim()) {
@@ -255,7 +266,15 @@ function CategoryForm({
 
   return (
     <div className="admin-dialog-overlay" role="dialog" aria-modal="true" aria-label="Danh mục">
-      <div className="admin-dialog">
+      <form
+        ref={dialogRef}
+        className="admin-dialog"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void onSave()
+        }}
+        noValidate
+      >
         <h2 className="admin-dialog__title">{row ? 'Sửa danh mục' : 'Thêm danh mục'}</h2>
 
         <div className="admin-form-grid">
@@ -309,15 +328,14 @@ function CategoryForm({
             Huỷ
           </button>
           <button
-            type="button"
+            type="submit"
             className="button button--primary"
-            onClick={() => void onSave()}
             disabled={saving}
           >
             {saving ? 'Đang lưu…' : 'Lưu'}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

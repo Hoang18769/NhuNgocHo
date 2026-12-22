@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useRef } from 'react'
 import { X } from 'lucide-react'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 
 type ModalProps = {
   open: boolean
@@ -24,20 +25,21 @@ export function Modal({
   onCancel,
   children,
 }: ModalProps) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onCancel])
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  useDialogKeyboard({
+    open,
+    onClose: onCancel,
+    containerRef: dialogRef,
+    initialFocusRef: cancelRef,
+  })
 
   if (!open) return null
 
   return (
     <div className="admin-dialog-overlay" role="presentation" onClick={onCancel}>
       <div
+        ref={dialogRef}
         className="admin-dialog"
         role="dialog"
         aria-modal="true"
@@ -53,7 +55,7 @@ export function Modal({
         {description ? <p className="admin-dialog__desc">{description}</p> : null}
         {children}
         <div className="admin-dialog__actions">
-          <button type="button" className="button button--ghost" onClick={onCancel}>
+          <button ref={cancelRef} type="button" className="button button--ghost" onClick={onCancel}>
             {cancelLabel}
           </button>
           <button

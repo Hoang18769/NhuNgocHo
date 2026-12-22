@@ -55,7 +55,6 @@ export function C16ShopStatus() {
         <span className={`shop-status-page__icon${isPaused ? ' is-paused' : ''}`} aria-hidden="true">
           <Store />
         </span>
-        <p className="shop-status-page__eyebrow">Như Ngọc Hồ</p>
         <h1 id="shop-status-title">{isPaused ? 'Quán đang tạm ngưng nhận đơn' : 'Quán đang nhận đơn'}</h1>
         <p className="shop-status-page__summary">
           {isPaused

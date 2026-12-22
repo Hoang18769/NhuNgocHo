@@ -14,14 +14,20 @@ const fetchPublicSettings = vi.fn()
 const placeOrder = vi.fn()
 const searchAddresses = vi.fn()
 
-vi.mock('@/data/customerAuth', () => ({
-  getCurrentCustomer: vi.fn().mockResolvedValue({
-    id: 1,
-    phone: '0900000000',
-    display_name: 'Khách thử',
-    account_status: 'verified',
-  }),
-}))
+vi.mock('@/data/customerAuth', async () => {
+  const actual = await vi.importActual<typeof import('@/data/customerAuth')>(
+    '@/data/customerAuth',
+  )
+  return {
+    ...actual,
+    getCurrentCustomer: vi.fn().mockResolvedValue({
+      id: 1,
+      phone: '0900000000',
+      display_name: 'Khách thử',
+      account_status: 'verified',
+    }),
+  }
+})
 vi.mock('@/data/customerProfile', async () => {
   const actual = await vi.importActual<typeof import('@/data/customerProfile')>(
     '@/data/customerProfile',
@@ -52,9 +58,13 @@ vi.mock('@/lib/notify', () => ({
   notifyError: vi.fn(),
   notifySuccess: vi.fn(),
 }))
-vi.mock('@/lib/geocoding', () => ({
-  searchAddresses: (...args: unknown[]) => searchAddresses(...args),
-}))
+vi.mock('@/lib/geocoding', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/geocoding')>('@/lib/geocoding')
+  return {
+    ...actual,
+    searchAddresses: (...args: unknown[]) => searchAddresses(...args),
+  }
+})
 vi.mock('@/features/MapPicker', () => ({
   MapPicker: ({ onChange }: { onChange: (next: { lat: number | null; lng: number | null }) => void }) => (
     <div>
@@ -79,6 +89,8 @@ const SETTINGS: PublicSettings = {
   deliveryMaxKm: 5,
   deliveryFreeRadiusKm: 2,
   deliveryFreeMinOrder: 50000,
+  pickupMinLeadMin: 60,
+  pickupMaxAdvanceHours: 24,
 }
 
 const ADDRESS: CustomerAddress = {
@@ -133,6 +145,13 @@ function renderCheckout() {
       </CartProvider>
     </MemoryRouter>,
   )
+}
+
+function readScheduledPicker(): string {
+  const pad = (value: string) => value.padStart(2, '0')
+  const value = (label: string) =>
+    (screen.getByLabelText(label) as HTMLSelectElement).value
+  return `${value('Năm lấy món')}-${pad(value('Tháng lấy món'))}-${pad(value('Ngày lấy món'))}T${pad(value('Giờ lấy món'))}:${pad(value('Phút lấy món'))}`
 }
 
 describe('C05Checkout — FR-07 giao hàng', () => {
@@ -250,5 +269,127 @@ describe('C05Checkout — FR-07 giao hàng', () => {
         addressId: null,
       },
     })
+  })
+
+  it('gợi ý OSM thiếu số nhà vẫn giữ số nhà khách gõ khi chọn', async () => {
+    fetchAddresses.mockResolvedValue([ADDRESS])
+    fetchPublicSettings.mockResolvedValue(SETTINGS)
+    searchAddresses.mockResolvedValue([
+      {
+        id: 'N1',
+        label: 'Lê Lợi, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh',
+        lat: 10.774,
+        lng: 106.702,
+      },
+    ])
+
+    renderCheckout()
+
+    const addressField = await screen.findByDisplayValue('12 Nguyễn Trãi')
+    fireEvent.change(addressField, { target: { value: '99 Lê Lợi' } })
+    const suggestion = await screen.findByRole(
+      'button',
+      { name: /99 Lê Lợi, Bến Nghé/ },
+      { timeout: 3000 },
+    )
+    fireEvent.click(suggestion)
+
+    expect(
+      screen.getByDisplayValue('99 Lê Lợi, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh'),
+    ).toBeTruthy()
+  })
+})
+
+describe('C05Checkout — hẹn giờ lấy và kiểm tra trường bắt buộc', () => {
+  it('mở sẵn đơn hẹn giờ lấy có ngày hiện tại, giờ +60 phút, định dạng 24h và gửi được đơn', async () => {
+    localStorage.setItem(
+      CART_ORDER_KEY,
+      JSON.stringify({ orderType: 'pickup_scheduled', orderNote: '' }),
+    )
+    fetchAddresses.mockResolvedValue([])
+    fetchPublicSettings.mockResolvedValue(SETTINGS)
+    placeOrder.mockResolvedValue({ publicId: 'pub-ps' })
+
+    const before = Date.now()
+    renderCheckout()
+
+    const selected = readScheduledPicker()
+    expect(selected).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    const parsed = new Date(`${selected}:00`).getTime()
+    expect(parsed).toBeGreaterThanOrEqual(before + 60 * 60_000)
+    expect(parsed).toBeLessThanOrEqual(before + 61 * 60_000 + 90_000)
+
+    const expectedDate = new Date(before + 60 * 60_000)
+    expect((screen.getByLabelText('Năm lấy món') as HTMLSelectElement).value).toBe(
+      String(expectedDate.getFullYear()),
+    )
+    expect((screen.getByLabelText('Tháng lấy món') as HTMLSelectElement).value).toBe(
+      String(expectedDate.getMonth() + 1).padStart(2, '0'),
+    )
+    expect((screen.getByLabelText('Ngày lấy món') as HTMLSelectElement).value).toBe(
+      String(expectedDate.getDate()).padStart(2, '0'),
+    )
+    expect((screen.getByLabelText('Giờ lấy món') as HTMLSelectElement).options.length).toBe(24)
+    expect(screen.getByText('Định dạng 24 giờ', { exact: false })).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText(/Tên người nhận/), {
+      target: { value: 'Khách thử' },
+    })
+    fireEvent.change(screen.getByLabelText(/Số điện thoại/), {
+      target: { value: '0900000000' },
+    })
+    await waitFor(() => expect(fetchPublicSettings).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu cho quán' }))
+
+    await waitFor(() => expect(placeOrder).toHaveBeenCalledTimes(1))
+    expect(placeOrder.mock.calls[0]?.[0]).toMatchObject({
+      type: 'pickup_scheduled',
+      scheduledFor: selected,
+      contactName: 'Khách thử',
+      contactPhone: '0900000000',
+    })
+  })
+
+  it('nhận SĐT có dấu ngoặc/khoảng trắng như lúc đăng ký và gửi dạng đã chuẩn hoá', async () => {
+    fetchAddresses.mockResolvedValue([ADDRESS])
+    fetchPublicSettings.mockResolvedValue(SETTINGS)
+    placeOrder.mockResolvedValue({ publicId: 'pub-phone' })
+
+    renderCheckout()
+
+    const phoneInput = await screen.findByLabelText(/Số điện thoại/)
+    fireEvent.change(phoneInput, { target: { value: '(090) 123 4567' } })
+    const submit = screen.getByRole('button', { name: 'Gửi yêu cầu cho quán' })
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(placeOrder).toHaveBeenCalledTimes(1))
+    expect(placeOrder.mock.calls[0]?.[0]).toMatchObject({
+      type: 'delivery',
+      contactPhone: '0901234567',
+      delivery: { recipientPhone: '0901234567' },
+    })
+  })
+
+  it('liệt kê rõ trường thiếu ở đơn giao thay vì chỉ báo chung chung', async () => {
+    fetchAddresses.mockResolvedValue([ADDRESS])
+    fetchPublicSettings.mockResolvedValue(SETTINGS)
+
+    renderCheckout()
+
+    const nameInput = await screen.findByLabelText(/Tên người nhận/)
+    const phoneInput = screen.getByLabelText(/Số điện thoại/)
+    const addressInput = screen.getByDisplayValue('12 Nguyễn Trãi')
+    fireEvent.change(nameInput, { target: { value: '' } })
+    fireEvent.change(phoneInput, { target: { value: '' } })
+    fireEvent.change(addressInput, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu cho quán' }))
+
+    expect(
+      await screen.findByText(
+        'Vui lòng kiểm tra các trường bắt buộc ở trên: tên người nhận, số điện thoại hợp lệ, địa chỉ giao hàng.',
+      ),
+    ).toBeTruthy()
+    expect(placeOrder).not.toHaveBeenCalled()
   })
 })

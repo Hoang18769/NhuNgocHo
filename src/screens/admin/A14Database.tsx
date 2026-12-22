@@ -209,6 +209,13 @@ export function A14Database() {
             className="admin-input admin-input--grow"
             value={searchDraft}
             onChange={(event) => setSearchDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && searchDraft) {
+                event.preventDefault()
+                setSearchDraft('')
+                setQuery({ q: '', offset: '' })
+              }
+            }}
             placeholder="Tìm theo chữ…"
             aria-label="Tìm trong bảng"
           />

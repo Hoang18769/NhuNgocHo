@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { saveTemplate } from '@/data/menuAdmin'
 import type { ChoiceDraft, TemplateDraft } from '@/data/menuAdmin'
 import { ChoiceEditor } from '@/features/admin/ChoiceEditor'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 
 /** Form thêm/sửa mẫu lựa chọn (A-07). */
 export function TemplateForm({
@@ -18,6 +19,8 @@ export function TemplateForm({
   const [draft, setDraft] = useState<TemplateDraft>(initial)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  useDialogKeyboard({ open: true, onClose, containerRef: dialogRef })
 
   function setChoices(choices: ChoiceDraft[]) {
     setDraft((prev) => ({ ...prev, choices }))
@@ -55,7 +58,15 @@ export function TemplateForm({
 
   return (
     <div className="admin-dialog-overlay" role="dialog" aria-modal="true" aria-label="Mẫu lựa chọn">
-      <div className="admin-dialog">
+      <form
+        ref={dialogRef}
+        className="admin-dialog"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void onSave()
+        }}
+        noValidate
+      >
         <h2 className="admin-dialog__title">
           {templateId === undefined ? 'Thêm mẫu' : 'Sửa mẫu'}
         </h2>
@@ -129,15 +140,14 @@ export function TemplateForm({
             Huỷ
           </button>
           <button
-            type="button"
+            type="submit"
             className="button button--primary"
-            onClick={() => void onSave()}
             disabled={saving}
           >
             {saving ? 'Đang lưu…' : 'Lưu'}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

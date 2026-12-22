@@ -84,22 +84,30 @@ export async function fetchAdminMenu(): Promise<AdminMenuData> {
 
 /** Danh mục kèm số món, dùng cho A-05 (không cho xoá khi còn món). */
 export async function fetchCategoriesWithCounts(): Promise<
-  (Category & { productCount: number })[]
+  (Category & { productCount: number; groupCount: number })[]
 > {
-  const [cats, prods] = await Promise.all([
+  const [cats, prods, groups] = await Promise.all([
     supabase.from('categories').select('*').order('sort_order').order('id'),
     supabase.from('products').select('id, category_id'),
+    supabase.from('variant_groups').select('category_id').not('category_id', 'is', null),
   ])
   if (cats.error) throw new Error(cats.error.message)
   if (prods.error) throw new Error(prods.error.message)
+  if (groups.error) throw new Error(groups.error.message)
 
   const counts = new Map<number, number>()
   for (const product of prods.data ?? []) {
     counts.set(product.category_id, (counts.get(product.category_id) ?? 0) + 1)
   }
+  const groupCounts = new Map<number, number>()
+  for (const group of groups.data ?? []) {
+    if (group.category_id == null) continue
+    groupCounts.set(group.category_id, (groupCounts.get(group.category_id) ?? 0) + 1)
+  }
   return (cats.data ?? []).map((category) => ({
     ...category,
     productCount: counts.get(category.id) ?? 0,
+    groupCount: groupCounts.get(category.id) ?? 0,
   }))
 }
 
@@ -185,6 +193,66 @@ export type GroupDraft = {
   min_select: number
   max_select: number
   choices: ChoiceDraft[]
+}
+
+export type CategoryGroupDraft = {
+  id?: number
+  category_id: number
+  name: string
+  min_select: number
+  max_select: number
+  choices: ChoiceDraft[]
+}
+
+/**
+ * FR-37a: lưu nhóm lựa chọn chung của danh mục.
+ * Sửa tại chỗ theo id để giữ liên kết đơn cũ; sửa một chỗ áp ngay cho mọi món
+ * trong danh mục (trừ món đang tùy chỉnh riêng cùng tên — D-47).
+ */
+export async function saveCategoryGroup(draft: CategoryGroupDraft): Promise<number> {
+  const row = {
+    category_id: draft.category_id,
+    product_id: null,
+    name: draft.name.trim(),
+    min_select: draft.min_select,
+    max_select: draft.max_select,
+  }
+
+  let groupId = draft.id
+  if (groupId === undefined) {
+    const existing = await supabase
+      .from('variant_groups')
+      .select('id, sort_order')
+      .eq('category_id', draft.category_id)
+    if (existing.error) throw new Error(existing.error.message)
+    const nextOrder =
+      (existing.data ?? []).reduce((max, item) => Math.max(max, item.sort_order), -1) + 1
+    const { data, error } = await supabase
+      .from('variant_groups')
+      .insert({ ...row, sort_order: nextOrder })
+      .select('id')
+      .single()
+    if (error || !data) throw new Error(error?.message ?? 'Không lưu được nhóm lựa chọn.')
+    groupId = data.id
+  } else {
+    const { error } = await supabase.from('variant_groups').update(row).eq('id', groupId)
+    if (error) throw new Error(error.message)
+  }
+
+  await saveChoices(groupId, draft.choices)
+  touchMenu()
+  return groupId
+}
+
+/** Xoá nhóm lựa chọn chung của danh mục (chỉ nhóm của danh mục, không xoá nhóm riêng của món). */
+export async function deleteCategoryGroup(id: number): Promise<void> {
+  const { error } = await supabase
+    .from('variant_groups')
+    .delete()
+    .eq('id', id)
+    .not('category_id', 'is', null)
+  if (error) throw new Error(error.message)
+  touchMenu()
 }
 
 export type ProductDraft = {

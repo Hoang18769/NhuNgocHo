@@ -3,6 +3,7 @@ import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
+import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
 import { supabase } from '@/lib/supabase'
 import { formatDateTime } from '@/lib/datetime'
 import type { Database } from '@/types/database'
@@ -76,11 +77,19 @@ export function A11Feedback() {
   return (
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader>
-        <div className="admin-tabs">
+        <div
+          className="admin-tabs"
+          role="tablist"
+          aria-label="Lọc góp ý"
+          onKeyDown={handleTabListKeyDown}
+        >
           {(['all', 'new', 'read', 'done'] as const).map((value) => (
             <button
               key={value}
               type="button"
+              role="tab"
+              aria-selected={filter === value}
+              tabIndex={filter === value ? 0 : -1}
               className={filter === value ? 'admin-tab active' : 'admin-tab'}
               onClick={() => setFilter(value)}
             >

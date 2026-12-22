@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { MapPin } from 'lucide-react'
-import { searchAddresses, type AddressSuggestion } from '@/lib/geocoding'
+import { searchAddresses, withQueryHouseNumber, type AddressSuggestion } from '@/lib/geocoding'
 
 type AddressSuggestionsProps = {
   query: string
@@ -116,19 +116,25 @@ export function AddressSuggestions({
         <>
           <p className="address-suggestions__title">Chọn địa chỉ gợi ý để tự ghim trên bản đồ</p>
           <ul className="address-suggestions__list">
-            {items.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="address-suggestions__item"
-                  onClick={() => choose(item)}
-                >
-                  <MapPin aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              </li>
-            ))}
+            {items.map((item) => {
+              const label = withQueryHouseNumber(item.label, query)
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="address-suggestions__item"
+                    onClick={() => choose({ ...item, label })}
+                  >
+                    <MapPin aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
+          <p className="address-suggestions__status">
+            Gợi ý OpenStreetMap có thể thiếu số nhà — số nhà bạn đã nhập được giữ lại khi chọn; bạn có thể sửa lại sau.
+          </p>
           <p className="address-suggestions__attribution">
             Gợi ý địa chỉ từ{' '}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">

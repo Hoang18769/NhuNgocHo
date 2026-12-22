@@ -553,13 +553,6 @@
   height: 28px;
 }
 
-.shop-status-page__eyebrow {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
 .shop-status-page__header h1 {
   margin: 0;
   color: var(--color-text);
@@ -1726,12 +1719,6 @@ dialog.sheet--menu-item::backdrop {
   max-width: 58ch;
 }
 
-.checkout-page__eyebrow {
-  color: var(--color-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-}
-
 .checkout-back {
   display: inline-flex;
   align-items: center;
@@ -1875,6 +1862,7 @@ dialog.sheet--menu-item::backdrop {
 }
 
 .checkout-field input,
+.checkout-field select,
 .checkout-field textarea {
   width: 100%;
   min-height: var(--touch-target);
@@ -1893,6 +1881,7 @@ dialog.sheet--menu-item::backdrop {
 }
 
 .checkout-field input:focus-visible,
+.checkout-field select:focus-visible,
 .checkout-field textarea:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 0;
@@ -1911,6 +1900,65 @@ dialog.sheet--menu-item::backdrop {
 
 .checkout-field--spaced {
   margin-top: var(--space-1);
+}
+
+.checkout-field:focus-visible {
+  outline: none;
+}
+
+.checkout-datetime {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.checkout-datetime__row {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.checkout-datetime__row--date {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.checkout-datetime__row--time {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.checkout-datetime__part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.checkout-datetime__part select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+}
+
+.checkout-datetime.is-invalid .checkout-datetime__part select {
+  border-color: var(--color-danger);
+}
+
+.checkout-datetime__summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .checkout-inline-note,

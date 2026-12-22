@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { CartChoice, NewCartLine } from '@/features/cartModel'
-import { fetchMenuData } from './menu'
+import { fetchMenuData, variantGroupsForProduct } from './menu'
 import type { MenuData } from './menu'
 
 /** Một dòng `order_items` đã đặt, kèm lựa chọn variant đã chọn lúc đó. */
@@ -61,8 +61,8 @@ export function buildReorderLines(rows: ReorderItemRow[], menu: MenuData): Reord
     const picked: CartChoice[] = []
 
     for (const variant of row.variants ?? []) {
-      const group = menu.variantGroups.find(
-        (item) => item.product_id === product.id && item.name === variant.group_name,
+      const group = variantGroupsForProduct(menu.variantGroups, product).find(
+        (item) => item.name === variant.group_name,
       )
 
       let choice = variant.choice_id == null ? undefined : choices.get(variant.choice_id)

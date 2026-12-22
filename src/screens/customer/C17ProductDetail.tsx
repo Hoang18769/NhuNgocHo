@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Heart } from 'lucide-react'
 import { toast } from 'sonner'
-import { fetchMenuData } from '@/data/menu'
+import { fetchMenuData, variantGroupsForProduct } from '@/data/menu'
 import type { Product, VariantChoice, VariantGroup, ToppingSuggestion } from '@/data/menu'
 import { ScreenState } from '@/components/ScreenState'
 import { Button } from '@/components/ui/button'
@@ -81,28 +81,25 @@ export function C17ProductDetail() {
 
   const groups: MenuItemGroup[] = useMemo(
     () =>
-      variantGroups
-        .filter((g) => g.product_id === id)
-        .sort((a, b) => a.sort_order - b.sort_order)
-        .map((g) => ({
-          id: g.id,
-          name: g.name,
-          min_select: g.min_select,
-          max_select: g.max_select,
-          choices: variantChoices
-            .filter((c) => c.group_id === g.id)
-            .sort((a, b) => a.sort_order - b.sort_order)
-            .map((c) => ({
-              id: c.id,
-              group_id: c.group_id,
-              name: c.name,
-              price_delta: c.price_delta,
-              is_default: c.is_default,
-              is_available: c.is_available,
-              sort_order: c.sort_order,
-            })),
-        })),
-    [variantGroups, variantChoices, id],
+      (product ? variantGroupsForProduct(variantGroups, product) : []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        min_select: g.min_select,
+        max_select: g.max_select,
+        choices: variantChoices
+          .filter((c) => c.group_id === g.id)
+          .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+          .map((c) => ({
+            id: c.id,
+            group_id: c.group_id,
+            name: c.name,
+            price_delta: c.price_delta,
+            is_default: c.is_default,
+            is_available: c.is_available,
+            sort_order: c.sort_order,
+          })),
+      })),
+    [variantGroups, variantChoices, product],
   )
 
   // Chọn sẵn lựa chọn mặc định khi món đổi.

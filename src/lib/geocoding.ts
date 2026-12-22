@@ -26,6 +26,77 @@ const MIN_QUERY_LENGTH = 3
 const DEFAULT_LIMIT = 5
 const DEFAULT_TIMEOUT_MS = 8_000
 
+/** Số nhà ở đầu chuỗi khách gõ: "12", "12A", "12/3", "số 12", "Số nhà 12B". */
+const QUERY_HOUSE_NUMBER_RE =
+  /^(?:số\s*(?:nhà\s*)?)?(\d+[A-Za-z]*(?:[/-]\d+[A-Za-z]*)*)(?=\s|,|$)/iu
+
+/** Từ chung không dùng để đối chiếu tên đường giữa câu nhập và gợi ý OSM. */
+const ADDRESS_STOP_WORDS = new Set([
+  'duong', 'pho', 'quan', 'huyen', 'phuong', 'xa', 'thi', 'tran', 'thanh', 'tp', 'tinh',
+  'viet', 'nam', 'so', 'nha', 'hem', 'ngo', 'ngach', 'kiet', 'khu', 'to', 'dan', 'ap', 'thon',
+])
+
+/** Từ đứng ngay trước tên đường trong nhãn OSM (bỏ qua khi tìm số nhà). */
+const STREET_PREFIX_WORDS = new Set(['duong', 'pho', 'dai', 'lo', 'hem', 'ngo', 'ngach', 'kiet'])
+
+function normalizeTokens(value: string): string[] {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLocaleLowerCase('vi')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+}
+
+/** Lấy số nhà ở đầu câu khách gõ (nếu có), giữ nguyên dạng khách viết: "12A", "12/3". */
+export function extractQueryHouseNumber(query: string): string | null {
+  const match = QUERY_HOUSE_NUMBER_RE.exec(query.trim())
+  return match?.[1] ?? null
+}
+
+/**
+ * OSM/Photon ở Việt Nam nhiều địa chỉ chỉ có tên đường, thiếu số nhà. Khi khách
+ * đã gõ số nhà ở đầu câu và gợi ý khớp tên đường nhưng thiếu số nhà, giữ lại số
+ * nhà khách gõ ở đầu nhãn để không bị ghi đè mất.
+ */
+export function withQueryHouseNumber(label: string, query: string): string {
+  const houseNumber = extractQueryHouseNumber(query)
+  if (!houseNumber) return label
+  if (/^\s*\d/.test(label)) return label
+
+  const match = QUERY_HOUSE_NUMBER_RE.exec(query.trim())
+  const remainder = match ? query.trim().slice(match[0].length) : ''
+  const queryTokens = normalizeTokens(remainder).filter(
+    (token) => token.length >= 2 && !ADDRESS_STOP_WORDS.has(token),
+  )
+  if (queryTokens.length === 0) return label
+
+  const labelTokens = normalizeTokens(label)
+  const matchedIndexes: number[] = []
+  labelTokens.forEach((token, index) => {
+    if (queryTokens.includes(token)) matchedIndexes.push(index)
+  })
+  if (matchedIndexes.length === 0) return label
+
+  // Nếu nhãn đã có số nhà ngay trước tên đường (vd "Bệnh viện X, 314 Đường Nguyễn Trãi") thì giữ nguyên.
+  const hasHouseNumber = matchedIndexes.some((index) => {
+    let j = index - 1
+    while (j >= 0) {
+      const token = labelTokens[j]
+      if (token === undefined || !STREET_PREFIX_WORDS.has(token)) break
+      j -= 1
+    }
+    const previous = j >= 0 ? labelTokens[j] : undefined
+    return previous !== undefined && /^\d/.test(previous)
+  })
+  if (hasHouseNumber) return label
+
+  return `${houseNumber} ${label}`
+}
+
 function asString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }

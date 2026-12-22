@@ -55,4 +55,25 @@ describe('AdminAccountMenu (A-01)', () => {
 
     expect(screen.getByText('Quản trị viên')).toBeTruthy()
   })
+
+  it('bàn phím: mở menu tự focus mục đầu, mũi tên giữ focus, Tab đóng menu', () => {
+    render(<AdminAccountMenu displayName="Chủ quán" onSignOut={vi.fn()} />)
+
+    const trigger = screen.getByRole('button', { name: 'Tài khoản quản trị' })
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    const item = screen.getByRole('menuitem', { name: /Đăng xuất/ })
+    expect(document.activeElement).toBe(item)
+
+    fireEvent.keyDown(document, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(item)
+    fireEvent.keyDown(document, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(item)
+    fireEvent.keyDown(document, { key: 'Home' })
+    expect(document.activeElement).toBe(item)
+    fireEvent.keyDown(document, { key: 'End' })
+    expect(document.activeElement).toBe(item)
+
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
 })

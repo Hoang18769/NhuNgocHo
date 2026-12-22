@@ -25,6 +25,36 @@ export const MENU_TABLES = [
   'product_topping_suggestions',
 ] as const
 
+/** Khoá so sánh tên nhóm (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). */
+export function groupNameKey(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+/**
+ * FR-37a / D-47: nhóm lựa chọn áp cho một món gồm:
+ *  - nhóm riêng của món (kể cả nhóm tùy chỉnh riêng), và
+ *  - nhóm chung của danh mục, TRỪ nhóm chung bị nhóm riêng trùng tên thay thế.
+ * Nhóm riêng hiển thị trước, sau đó nhóm chung; trong mỗi loại theo sort_order rồi id.
+ */
+export function variantGroupsForProduct(
+  groups: VariantGroup[],
+  product: Pick<Product, 'id' | 'category_id'>,
+): VariantGroup[] {
+  const byOrder = (a: VariantGroup, b: VariantGroup) =>
+    a.sort_order - b.sort_order || a.id - b.id
+  const own = groups.filter((group) => group.product_id === product.id).sort(byOrder)
+  const ownNames = new Set(own.map((group) => groupNameKey(group.name)))
+  const shared = groups
+    .filter(
+      (group) =>
+        group.category_id != null &&
+        group.category_id === product.category_id &&
+        !ownNames.has(groupNameKey(group.name)),
+    )
+    .sort(byOrder)
+  return [...own, ...shared]
+}
+
 /** Menu ít đổi; realtime báo bảng nào đổi thì cache tự cũ đi. */
 const MENU_TTL_MS = 5 * 60_000
 

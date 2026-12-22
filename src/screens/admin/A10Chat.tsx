@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { adminMarkConversationRead, adminReply } from '@/data/orders'
 import { formatDateTime } from '@/lib/datetime'
 import { playNewOrderSound } from '@/features/admin/useAdminRealtime'
+import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
 import { toast } from 'sonner'
 import type { Database } from '@/types/database'
 
@@ -331,7 +332,12 @@ export function A10Chat() {
           {activeConv ? (
             <>
               {/* Hàng trên cùng: nút back + chuyển nhanh 5 đoạn gần nhất */}
-              <div className="admin-chat-recent" role="tablist" aria-label="Đoạn chat gần đây">
+              <div
+                className="admin-chat-recent"
+                role="tablist"
+                aria-label="Đoạn chat gần đây"
+                onKeyDown={handleTabListKeyDown}
+              >
                 <button
                   type="button"
                   className="admin-chat-recent__back"
@@ -346,6 +352,7 @@ export function A10Chat() {
                     type="button"
                     role="tab"
                     aria-selected={c.id === activeId}
+                    tabIndex={c.id === activeId ? 0 : -1}
                     className={`admin-chat-recent__chip${c.id === activeId ? ' active' : ''}`}
                     onClick={() => openConversation(c.id)}
                   >

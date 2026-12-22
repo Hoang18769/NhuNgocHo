@@ -117,4 +117,108 @@ describe('buildReorderLines', () => {
       { id: 100, name: 'Lớn', priceDelta: 5_000, kind: 'variant' },
     ])
   })
+
+  it('dùng lựa chọn của nhóm chung danh mục khi món không có nhóm riêng', () => {
+    const sharedMenu = menu({
+      products: [
+        {
+          id: 1,
+          category_id: 1,
+          name: 'Cơm gà',
+          unit: 'phần',
+          image_url: null,
+          base_price: 45_000,
+          is_active: true,
+        },
+      ],
+      variantGroups: [
+        {
+          id: 20,
+          category_id: 1,
+          product_id: null,
+          name: 'Chế biến',
+          min_select: 1,
+          max_select: 1,
+          sort_order: 0,
+        },
+      ],
+      variantChoices: [
+        { id: 200, group_id: 20, name: 'Thường', price_delta: 0, is_available: true, is_default: true, sort_order: 0 },
+        { id: 201, group_id: 20, name: 'Chiên', price_delta: 5_000, is_available: true, is_default: false, sort_order: 1 },
+      ],
+    } as unknown as Partial<MenuData>)
+
+    const { lines } = buildReorderLines(
+      [
+        {
+          ...orderRow,
+          variants: [{ choice_id: 201, group_name: 'Chế biến', choice_name: 'Chiên' }],
+        },
+      ],
+      sharedMenu,
+    )
+    expect(lines[0]?.choices).toEqual([
+      { id: 201, name: 'Chiên', priceDelta: 5_000, kind: 'variant' },
+    ])
+  })
+
+  it('món tùy chỉnh riêng cùng tên thay nhóm chung và không nhận lựa chọn đã bỏ', () => {
+    const overrideMenu = menu({
+      products: [
+        {
+          id: 1,
+          category_id: 1,
+          name: 'Cơm gà',
+          unit: 'phần',
+          image_url: null,
+          base_price: 45_000,
+          is_active: true,
+        },
+      ],
+      variantGroups: [
+        {
+          id: 20,
+          category_id: 1,
+          product_id: null,
+          name: 'Chế biến',
+          min_select: 1,
+          max_select: 1,
+          sort_order: 0,
+        },
+        {
+          id: 21,
+          category_id: null,
+          product_id: 1,
+          name: 'Chế biến',
+          min_select: 1,
+          max_select: 1,
+          sort_order: 0,
+        },
+      ],
+      variantChoices: [
+        { id: 200, group_id: 20, name: 'Thường', price_delta: 0, is_available: true, is_default: true, sort_order: 0 },
+        { id: 201, group_id: 20, name: 'Chiên', price_delta: 5_000, is_available: true, is_default: false, sort_order: 1 },
+        { id: 202, group_id: 20, name: 'Mix(chiên + thường)', price_delta: 5_000, is_available: true, is_default: false, sort_order: 2 },
+        { id: 210, group_id: 21, name: 'Thường', price_delta: 0, is_available: true, is_default: true, sort_order: 0 },
+        { id: 211, group_id: 21, name: 'Chiên', price_delta: 5_000, is_available: true, is_default: false, sort_order: 1 },
+      ],
+    } as unknown as Partial<MenuData>)
+
+    const { lines, warnings } = buildReorderLines(
+      [
+        {
+          ...orderRow,
+          variants: [
+            { choice_id: 202, group_name: 'Chế biến', choice_name: 'Mix(chiên + thường)' },
+            { choice_id: 201, group_name: 'Chế biến', choice_name: 'Chiên' },
+          ],
+        },
+      ],
+      overrideMenu,
+    )
+    expect(lines[0]?.choices).toEqual([
+      { id: 211, name: 'Chiên', priceDelta: 5_000, kind: 'variant' },
+    ])
+    expect(warnings).toEqual(['Cơm gà: không còn lựa chọn “Chế biến: Mix(chiên + thường)”'])
+  })
 })

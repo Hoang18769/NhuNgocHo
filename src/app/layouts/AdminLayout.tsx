@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   LogOut,
@@ -11,6 +11,7 @@ import { ScreenState } from '@/components/ScreenState'
 import { AdminAccountMenu } from '@/components/admin/AdminAccountMenu'
 import { AdminErrorBoundary } from '@/components/admin/AdminErrorBoundary'
 import { AdminChromeContext } from '@/components/admin/nav'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 import {
   ADMIN_BOTTOM_NAV,
   ADMIN_MORE,
@@ -102,14 +103,14 @@ export function AdminLayout() {
     [location.pathname, title, actionsSlot, filtersSlot, titleSlot],
   )
 
-  useEffect(() => {
-    if (!drawerVisible) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDrawerOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [drawerVisible])
+  const drawerRef = useRef<HTMLDivElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  useDialogKeyboard({
+    open: drawerVisible,
+    onClose: () => setDrawerOpen(false),
+    containerRef: drawerRef,
+    initialFocusRef: closeButtonRef,
+  })
 
   async function onSignOut() {
     await signOutAdmin()
@@ -266,10 +267,17 @@ export function AdminLayout() {
 
         {/* Drawer "Thêm" (mobile) cho các mục quản trị còn lại. */}
         {drawerVisible ? (
-          <div className="admin-nav-drawer" role="dialog" aria-modal="true" aria-label="Thêm">
+          <div
+            ref={drawerRef}
+            className="admin-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Thêm"
+          >
             <div className="admin-nav-drawer__head">
               <span className="admin-brand">Thêm</span>
               <button
+                ref={closeButtonRef}
                 type="button"
                 className="icon-button"
                 onClick={() => setDrawerOpen(false)}

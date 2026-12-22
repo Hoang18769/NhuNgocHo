@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutGrid, List, Search, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { fetchMenuData } from '@/data/menu'
+import { fetchMenuData, variantGroupsForProduct } from '@/data/menu'
 import type {
   Category,
   Product,
@@ -276,27 +276,26 @@ export function C02Menu() {
   }, [activeCategory])
 
   const productVariants = useCallback(
-    (productId: number) => {
-      return variantGroups
-        .filter((g) => g.product_id === productId)
-        .map((g) => ({
-          id: g.id,
-          name: g.name,
-          min_select: g.min_select,
-          max_select: g.max_select,
-          sort_order: g.sort_order,
-          choices: variantChoices
-            .filter((c) => c.group_id === g.id)
-            .map((c) => ({
-              id: c.id,
-              group_id: c.group_id,
-              name: c.name,
-              price_delta: c.price_delta,
-              is_default: c.is_default,
-              is_available: c.is_available,
-              sort_order: c.sort_order,
-            })),
-        }))
+    (product: Product) => {
+      return variantGroupsForProduct(variantGroups, product).map((g) => ({
+        id: g.id,
+        name: g.name,
+        min_select: g.min_select,
+        max_select: g.max_select,
+        sort_order: g.sort_order,
+        choices: variantChoices
+          .filter((c) => c.group_id === g.id)
+          .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+          .map((c) => ({
+            id: c.id,
+            group_id: c.group_id,
+            name: c.name,
+            price_delta: c.price_delta,
+            is_default: c.is_default,
+            is_available: c.is_available,
+            sort_order: c.sort_order,
+          })),
+      }))
     },
     [variantGroups, variantChoices],
   )
@@ -315,7 +314,7 @@ export function C02Menu() {
    *  Giá thấp nhất = giá gốc + chênh lệch nhỏ nhất của nhóm một-lựa-chọn. */
   const priceInfo = useCallback(
     (product: Product) => {
-      const groups = productVariants(product.id)
+      const groups = productVariants(product)
       const oneChoiceGroups = groups.filter((g) => g.max_select === 1 && g.min_select > 0)
       if (oneChoiceGroups.length === 0) {
         return { from: product.base_price, multiple: false }
@@ -346,7 +345,7 @@ export function C02Menu() {
       quantity: number,
       note: string,
     ) => {
-      const groups = productVariants(product.id)
+      const groups = productVariants(product)
       const chosenMap = new Set(choiceIds)
       const resolved: VariantChoice[] = []
 
@@ -413,7 +412,7 @@ export function C02Menu() {
 
   const openSheet = useCallback((product: Product) => {
     setSheetProduct(product)
-    const groups = productVariants(product.id)
+    const groups = productVariants(product)
     const defaults = groups.flatMap((g) =>
       g.choices.filter((c) => c.is_default && c.is_available).map((c) => c.id),
     )
@@ -447,7 +446,7 @@ export function C02Menu() {
   // `productVariants` trả mảng mới mỗi lần gọi; memo lại để `toggleChoice`
   // không bị tạo lại liên tục (và không làm hỏng danh tính phụ thuộc).
   const sheetGroups = useMemo(
-    () => (sheetProduct ? productVariants(sheetProduct.id) : []),
+    () => (sheetProduct ? productVariants(sheetProduct) : []),
     [sheetProduct, productVariants],
   )
 

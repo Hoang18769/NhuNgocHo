@@ -54,6 +54,11 @@ export function isoInMinutes(minutes: number, from: Date = new Date()): string {
   return new Date(from.getTime() + minutes * 60_000).toISOString()
 }
 
+/** Mốc hiện tại (mili giây) để so sánh giờ hẹn. */
+export function nowMs(): number {
+  return Date.now()
+}
+
 /** Đếm ngược thân thiện cho hạn duyệt: "còn 12 phút", "đã hết hạn". */
 export function formatCountdown(deadline: string | Date | null | undefined): string {
   const date = toDate(deadline)

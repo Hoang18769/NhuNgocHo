@@ -5,9 +5,13 @@ import { AddressSuggestions } from './AddressSuggestions'
 
 const searchAddresses = vi.fn()
 
-vi.mock('@/lib/geocoding', () => ({
-  searchAddresses: (...args: unknown[]) => searchAddresses(...args),
-}))
+vi.mock('@/lib/geocoding', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/geocoding')>('@/lib/geocoding')
+  return {
+    ...actual,
+    searchAddresses: (...args: unknown[]) => searchAddresses(...args),
+  }
+})
 
 const SUGGESTION: AddressSuggestion = {
   id: 'W1',
@@ -87,5 +91,29 @@ describe('AddressSuggestions — gợi ý địa chỉ OSM', () => {
     view.type('khong co dia chi nay', 1)
 
     expect(await screen.findByText(/Không tìm thấy địa chỉ phù hợp/)).toBeTruthy()
+  })
+
+  it('gợi ý OSM thiếu số nhà vẫn giữ số nhà khách đã gõ khi hiện và khi chọn', async () => {
+    searchAddresses.mockResolvedValue([
+      {
+        id: 'N1',
+        label: 'Lê Lợi, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh',
+        lat: 10.774,
+        lng: 106.702,
+      },
+    ])
+    const view = renderSuggestions('', 0)
+    view.type('99 Lê Lợi', 1)
+
+    const option = await screen.findByRole('button', { name: /99 Lê Lợi, Bến Nghé/ })
+    expect(option).toBeTruthy()
+    expect(screen.getByText(/có thể thiếu số nhà/)).toBeTruthy()
+    fireEvent.click(option)
+    expect(view.onSelect).toHaveBeenCalledWith({
+      id: 'N1',
+      label: '99 Lê Lợi, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh',
+      lat: 10.774,
+      lng: 106.702,
+    })
   })
 })

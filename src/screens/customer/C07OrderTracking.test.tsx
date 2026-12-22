@@ -25,6 +25,8 @@ vi.mock('@/data/publicSettings', () => ({
     deliveryMaxKm: 5,
     deliveryFreeRadiusKm: 2,
     deliveryFreeMinOrder: 50000,
+    pickupMinLeadMin: 60,
+    pickupMaxAdvanceHours: 24,
   }),
   fillPaymentMessage: (template: string) => template,
 }))

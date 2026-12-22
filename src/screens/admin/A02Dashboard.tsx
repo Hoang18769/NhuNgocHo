@@ -36,6 +36,7 @@ import { formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
 import { playNewOrderSound, useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
 import { isOverdue, nextReminderAt } from '@/features/admin/reminders'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 
 type View = 'queue' | 'prep' | 'recent'
 
@@ -77,6 +78,18 @@ export function A02Dashboard() {
   const soundOn = true
   const [prepOpen, setPrepOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
+  const filterDialogRef = useRef<HTMLDivElement>(null)
+  const prepDialogRef = useRef<HTMLDivElement>(null)
+  useDialogKeyboard({
+    open: filterOpen,
+    onClose: () => setFilterOpen(false),
+    containerRef: filterDialogRef,
+  })
+  useDialogKeyboard({
+    open: prepOpen,
+    onClose: () => setPrepOpen(false),
+    containerRef: prepDialogRef,
+  })
 
 
   const knownIds = useRef<Set<number>>(new Set())
@@ -189,6 +202,12 @@ export function A02Dashboard() {
               aria-label="Tìm đơn"
               value={filter.search}
               onChange={(event) => setFilter((prev) => ({ ...prev, search: event.target.value }))}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && filter.search) {
+                  event.preventDefault()
+                  setFilter((prev) => ({ ...prev, search: '' }))
+                }
+              }}
             />
             <span
               className="admin-realtime-dot"
@@ -242,6 +261,7 @@ export function A02Dashboard() {
           onClick={() => setFilterOpen(false)}
         >
           <div
+            ref={filterDialogRef}
             className="admin-prep-modal"
             role="dialog"
             aria-modal="true"
@@ -335,6 +355,7 @@ export function A02Dashboard() {
             onClick={() => setPrepOpen(false)}
           >
             <div
+              ref={prepDialogRef}
               className="admin-prep-modal"
               role="dialog"
               aria-modal="true"

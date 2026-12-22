@@ -22,6 +22,10 @@ export type PublicSettings = {
   deliveryFreeRadiusKm: number
   /** Giá trị đơn tối thiểu để được miễn phí giao (BR-16). */
   deliveryFreeMinOrder: number
+  /** Đặt đơn hẹn giờ trước ít nhất bao nhiêu phút (BR-31). */
+  pickupMinLeadMin: number
+  /** Đặt đơn hẹn giờ trước tối đa bao nhiêu giờ (BR-31). */
+  pickupMaxAdvanceHours: number
 }
 
 const DEFAULTS: PublicSettings = {
@@ -35,6 +39,8 @@ const DEFAULTS: PublicSettings = {
   deliveryMaxKm: 5,
   deliveryFreeRadiusKm: 2,
   deliveryFreeMinOrder: 50000,
+  pickupMinLeadMin: 60,
+  pickupMaxAdvanceHours: 24,
 }
 
 function asNumber(value: Json | undefined): number | null {
@@ -75,6 +81,8 @@ async function loadPublicSettings(): Promise<PublicSettings> {
   const deliveryMaxKm = asNumber(map.get('delivery_max_km'))
   const deliveryFreeRadiusKm = asNumber(map.get('delivery_free_radius_km'))
   const deliveryFreeMinOrder = asNumber(map.get('delivery_free_min_order'))
+  const pickupMinLeadMin = asNumber(map.get('pickup_min_lead_min'))
+  const pickupMaxAdvanceHours = asNumber(map.get('pickup_max_advance_hours'))
 
   return {
     acceptingOrders: readBoolSetting(accepting, DEFAULTS.acceptingOrders),
@@ -88,6 +96,8 @@ async function loadPublicSettings(): Promise<PublicSettings> {
     deliveryMaxKm: deliveryMaxKm ?? DEFAULTS.deliveryMaxKm,
     deliveryFreeRadiusKm: deliveryFreeRadiusKm ?? DEFAULTS.deliveryFreeRadiusKm,
     deliveryFreeMinOrder: deliveryFreeMinOrder ?? DEFAULTS.deliveryFreeMinOrder,
+    pickupMinLeadMin: pickupMinLeadMin ?? DEFAULTS.pickupMinLeadMin,
+    pickupMaxAdvanceHours: pickupMaxAdvanceHours ?? DEFAULTS.pickupMaxAdvanceHours,
   }
 }
 

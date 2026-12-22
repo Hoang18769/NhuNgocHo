@@ -44,6 +44,8 @@ describe('paymentQrIsReady', () => {
     deliveryMaxKm: 5,
     deliveryFreeRadiusKm: 2,
     deliveryFreeMinOrder: 50000,
+    pickupMinLeadMin: 60,
+    pickupMaxAdvanceHours: 24,
   }
 
   it('chưa có ảnh QR thì chưa sẵn sàng', () => {

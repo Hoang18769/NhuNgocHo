@@ -753,10 +753,38 @@
   box-shadow: var(--shadow-md);
 }
 
+.admin-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.admin-dialog__head .icon-button {
+  flex: 0 0 auto;
+  margin: -6px -6px 0 0;
+}
+
 .admin-dialog__title {
+  margin: 0;
   font-size: var(--text-xl);
   font-weight: var(--weight-black);
   letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.admin-dialog__desc {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.admin-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .admin-dialog__footer {

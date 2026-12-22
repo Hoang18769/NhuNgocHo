@@ -42,14 +42,20 @@ vi.mock('@/data/publicSettings', () => ({
     deliveryMaxKm: 5,
     deliveryFreeRadiusKm: 2,
     deliveryFreeMinOrder: 50000,
+    pickupMinLeadMin: 60,
+    pickupMaxAdvanceHours: 24,
   }),
 }))
 vi.mock('@/features/MapPicker', () => ({
   MapPicker: () => <div data-testid="map-picker" />,
 }))
-vi.mock('@/lib/geocoding', () => ({
-  searchAddresses: (...args: unknown[]) => searchAddresses(...args),
-}))
+vi.mock('@/lib/geocoding', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/geocoding')>('@/lib/geocoding')
+  return {
+    ...actual,
+    searchAddresses: (...args: unknown[]) => searchAddresses(...args),
+  }
+})
 
 beforeEach(() => {
   searchAddresses.mockResolvedValue([])

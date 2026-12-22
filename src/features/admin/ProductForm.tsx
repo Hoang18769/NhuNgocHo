@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { draftFromTemplate, saveProduct } from '@/data/menuAdmin'
+import { groupNameKey } from '@/data/menu'
 import { uploadProductImage } from '@/data/storage'
 import type {
   Category,
@@ -13,6 +14,7 @@ import type {
 } from '@/data/menuAdmin'
 import { ChoiceEditor } from '@/features/admin/ChoiceEditor'
 import { ImageInput } from '@/features/admin/ImageInput'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 import { choiceFinalPrice } from '@/lib/pricing'
 import { formatVnd, parseVndInput } from '@/lib/money'
 
@@ -25,6 +27,8 @@ type Props = {
   toppingIds: number[]
   /** Mẫu lựa chọn dùng lại được (A-07). */
   templates?: TemplateOption[]
+  /** Nhóm lựa chọn chung của mọi danh mục (FR-37a); form tự lọc theo danh mục đang chọn. */
+  categoryGroups?: VariantGroup[]
   /** Món cùng danh mục (đã loại chính nó), để cảnh báo trùng tên (FR-36). */
   siblings?: { id: number; name: string }[]
   onClose: () => void
@@ -40,6 +44,7 @@ export function ProductForm({
   choices,
   toppingIds,
   templates = [],
+  categoryGroups = [],
   siblings = [],
   onClose,
   onSaved,
@@ -77,6 +82,8 @@ export function ProductForm({
   const [priceInput, setPriceInput] = useState(String(product?.base_price ?? 0))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  useDialogKeyboard({ open: true, onClose, containerRef: dialogRef })
 
   function patch(next: Partial<ProductDraft>) {
     setDraft((prev) => ({ ...prev, ...next }))
@@ -117,13 +124,60 @@ export function ProductForm({
     }))
   }
 
+  /** FR-37a/D-47: nhóm chung của danh mục đang chọn. Món có nhóm riêng trùng tên
+   *  thì nhóm riêng thay thế nhóm chung cho riêng món đó (tùy chỉnh riêng). */
+  const sharedGroups = categoryGroups
+    .filter((group) => group.category_id === draft.category_id)
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+  const ownNames = new Set(draft.groups.map((group) => groupNameKey(group.name)))
+  const visibleSharedGroups = sharedGroups.filter(
+    (group) => !ownNames.has(groupNameKey(group.name)),
+  )
+  const categoryName =
+    categories.find((category) => category.id === draft.category_id)?.name ?? 'danh mục'
+
+  function sharedChoicesFor(groupId: number): VariantChoice[] {
+    return choices
+      .filter((choice) => choice.group_id === groupId)
+      .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+  }
+
+  /** Sao chép nhóm chung thành nhóm riêng của món (bỏ id để tạo lựa chọn riêng). */
+  function customizeGroup(group: VariantGroup) {
+    const next: GroupDraft = {
+      name: group.name,
+      min_select: group.min_select,
+      max_select: group.max_select,
+      choices: sharedChoicesFor(group.id).map<ChoiceDraft>((choice) => ({
+        name: choice.name,
+        price_delta: choice.price_delta,
+        is_default: choice.is_default,
+        is_available: choice.is_available,
+      })),
+    }
+    if (draft.groups.some((item) => groupNameKey(item.name) === groupNameKey(next.name))) {
+      return
+    }
+    setError(null)
+    setDraft((prev) => ({ ...prev, groups: [...prev.groups, next] }))
+  }
+
+  /** Bỏ tùy chỉnh riêng: món dùng lại nhóm chung của danh mục. */
+  function revertOverride(name: string) {
+    setError(null)
+    setDraft((prev) => ({
+      ...prev,
+      groups: prev.groups.filter((group) => groupNameKey(group.name) !== groupNameKey(name)),
+    }))
+  }
+
   /** FR-38: áp mẫu là sao chép dữ liệu vào nhóm của món, không liên kết lâu dài. */
   function applyTemplate(templateId: string) {
     const template = templates.find((item) => String(item.id) === templateId)
     if (!template) return
     const next = draftFromTemplate(template)
     const duplicated = draft.groups.some(
-      (group) => group.name.trim().toLowerCase() === next.name.trim().toLowerCase(),
+      (group) => groupNameKey(group.name) === groupNameKey(next.name),
     )
     if (duplicated) {
       setError(`Món đã có nhóm “${next.name}”. Đổi tên nhóm đó hoặc xoá trước khi áp mẫu.`)
@@ -147,11 +201,20 @@ export function ProductForm({
     if (!Number.isInteger(draft.base_price) || draft.base_price < 0) {
       return 'Giá gốc phải là số nguyên không âm.'
     }
+    const ownGroupNames = new Set<string>()
     for (const group of draft.groups) {
       if (!group.name.trim()) return 'Có nhóm lựa chọn chưa nhập tên.'
+      const key = groupNameKey(group.name)
+      if (ownGroupNames.has(key)) {
+        return `Có hai nhóm lựa chọn cùng tên “${group.name.trim()}”.`
+      }
+      ownGroupNames.add(key)
       if (group.choices.length === 0) return `Nhóm “${group.name}” cần ít nhất 1 lựa chọn.`
       if (group.max_select > group.choices.length) {
         return `Nhóm “${group.name}”: số chọn tối đa vượt số lựa chọn.`
+      }
+      if (group.min_select < 1) {
+        return `Nhóm “${group.name}”: số chọn tối thiểu phải từ 1 trở lên.`
       }
       if (group.min_select > group.max_select) {
         return `Nhóm “${group.name}”: tối thiểu lớn hơn tối đa.`
@@ -161,6 +224,9 @@ export function ProductForm({
       }
       if (group.choices.some((choice) => !choice.name.trim())) {
         return `Nhóm “${group.name}”: có lựa chọn chưa nhập tên.`
+      }
+      if (group.choices.some((choice) => choice.price_delta < 0)) {
+        return `Nhóm “${group.name}”: giá phụ thu không được âm.`
       }
     }
     return null
@@ -185,10 +251,32 @@ export function ProductForm({
   }
 
   const toppingOnly = categories.filter((category) => category.kind === 'topping')
+  const finalPriceGroups = [
+    ...draft.groups.map((group, index) => ({
+      key: group.id !== undefined ? `own-${group.id}` : `own-new-${index}`,
+      name: group.name,
+      shared: false,
+      choices: group.choices,
+    })),
+    ...visibleSharedGroups.map((group) => ({
+      key: `shared-${group.id}`,
+      name: group.name,
+      shared: true,
+      choices: sharedChoicesFor(group.id),
+    })),
+  ]
 
   return (
     <div className="admin-dialog-overlay" role="dialog" aria-modal="true" aria-label="Món">
-      <div className="admin-dialog">
+      <form
+        ref={dialogRef}
+        className="admin-dialog"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void onSave()
+        }}
+        noValidate
+      >
         <h2 className="admin-dialog__title">{product ? 'Sửa món' : 'Thêm món'}</h2>
 
         <div className="admin-form-grid">
@@ -349,65 +437,143 @@ export function ProductForm({
           </button>
         </div>
 
-        {draft.groups.length === 0 ? (
+        {sharedGroups.length > 0 ? (
+          <div className="admin-panel">
+            <div className="admin-toolbar">
+              <p className="admin-subheading" style={{ margin: 0 }}>
+                Nhóm lựa chọn chung của danh mục “{categoryName}”
+              </p>
+              <span className="admin-toolbar__spacer" />
+              <a
+                className="button button--ghost"
+                href={`/admin/variants?category=${draft.category_id}`}
+              >
+                Sửa nhóm chung
+              </a>
+            </div>
+            <p className="admin-field__hint">
+              Nhóm chung áp cho mọi món trong danh mục (kể cả món thêm sau). Bấm “Tùy chỉnh
+              cho món này” để món này dùng bộ lựa chọn riêng thay cho nhóm chung.
+            </p>
+            {visibleSharedGroups.length === 0 ? (
+              <p className="admin-field__hint">
+                Món này đang tùy chỉnh riêng tất cả nhóm chung của danh mục.
+              </p>
+            ) : (
+              visibleSharedGroups.map((group) => (
+                <div className="admin-row" key={group.id}>
+                  <div className="admin-row__main">
+                    <span className="admin-row__title">
+                      {group.name} <span className="admin-field__hint">(chung)</span>
+                    </span>
+                    <span className="admin-row__meta">
+                      Chọn {group.min_select}–{group.max_select} ·{' '}
+                      {sharedChoicesFor(group.id)
+                        .map(
+                          (choice) =>
+                            `${choice.name} ${
+                              choice.price_delta > 0
+                                ? `+${formatVnd(choice.price_delta)}`
+                                : '0đ'
+                            }`,
+                        )
+                        .join(', ')}
+                    </span>
+                  </div>
+                  <div className="admin-row__actions">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => customizeGroup(group)}
+                    >
+                      Tùy chỉnh cho món này
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : null}
+
+        {draft.groups.length === 0 && visibleSharedGroups.length === 0 ? (
           <p className="admin-field__hint">
             Món không có nhóm lựa chọn thì khách đặt trực tiếp theo giá gốc.
           </p>
         ) : null}
 
-        {draft.groups.map((group, index) => (
-          <div className="admin-panel" key={group.id ?? `new-group-${index}`}>
-            <div className="admin-toolbar">
-              <input
-                className="admin-input"
-                value={group.name}
-                onChange={(event) => patchGroup(index, { name: event.target.value })}
-                placeholder="Tên nhóm"
-                aria-label={`Tên nhóm ${index + 1}`}
+        {draft.groups.map((group, index) => {
+          const overriddenShared = sharedGroups.find(
+            (shared) => groupNameKey(shared.name) === groupNameKey(group.name),
+          )
+          return (
+            <div className="admin-panel" key={group.id ?? `new-group-${index}`}>
+              <div className="admin-toolbar">
+                <input
+                  className="admin-input"
+                  value={group.name}
+                  onChange={(event) => patchGroup(index, { name: event.target.value })}
+                  placeholder="Tên nhóm"
+                  aria-label={`Tên nhóm ${index + 1}`}
+                />
+                {overriddenShared ? (
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    onClick={() => revertOverride(group.name)}
+                  >
+                    Dùng lại nhóm chung
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => removeGroup(index)}
+                >
+                  Xoá nhóm
+                </button>
+              </div>
+              {overriddenShared ? (
+                <p className="admin-field__hint">
+                  Tùy chỉnh riêng: nhóm này thay nhóm chung “{overriddenShared.name}” cho riêng
+                  món này; các món khác trong danh mục vẫn dùng nhóm chung.
+                </p>
+              ) : null}
+              <div className="admin-toolbar">
+                <label className="admin-field__label" htmlFor={`g-min-${index}`}>
+                  Tối thiểu
+                </label>
+                <input
+                  id={`g-min-${index}`}
+                  className="admin-input"
+                  type="number"
+                  min={1}
+                  value={group.min_select}
+                  onChange={(event) => patchGroup(index, { min_select: Number(event.target.value) })}
+                  style={{ maxWidth: '90px' }}
+                />
+                <label className="admin-field__label" htmlFor={`g-max-${index}`}>
+                  Tối đa
+                </label>
+                <input
+                  id={`g-max-${index}`}
+                  className="admin-input"
+                  type="number"
+                  min={1}
+                  value={group.max_select}
+                  onChange={(event) => patchGroup(index, { max_select: Number(event.target.value) })}
+                  style={{ maxWidth: '90px' }}
+                />
+              </div>
+              <ChoiceEditor
+                choices={group.choices}
+                onChange={(next) => patchGroup(index, { choices: next })}
+                basePrice={draft.base_price}
               />
-              <button
-                type="button"
-                className="button button--ghost"
-                onClick={() => removeGroup(index)}
-              >
-                Xoá nhóm
-              </button>
             </div>
-            <div className="admin-toolbar">
-              <label className="admin-field__label" htmlFor={`g-min-${index}`}>
-                Tối thiểu
-              </label>
-              <input
-                id={`g-min-${index}`}
-                className="admin-input"
-                type="number"
-                min={0}
-                value={group.min_select}
-                onChange={(event) => patchGroup(index, { min_select: Number(event.target.value) })}
-                style={{ maxWidth: '90px' }}
-              />
-              <label className="admin-field__label" htmlFor={`g-max-${index}`}>
-                Tối đa
-              </label>
-              <input
-                id={`g-max-${index}`}
-                className="admin-input"
-                type="number"
-                min={1}
-                value={group.max_select}
-                onChange={(event) => patchGroup(index, { max_select: Number(event.target.value) })}
-                style={{ maxWidth: '90px' }}
-              />
-            </div>
-            <ChoiceEditor
-              choices={group.choices}
-              onChange={(next) => patchGroup(index, { choices: next })}
-              basePrice={draft.base_price}
-            />
-          </div>
-        ))}
+          )
+        })}
 
-        {draft.groups.length > 0 ? (
+        {finalPriceGroups.length > 0 ? (
           <>
             <p className="admin-subheading">Bảng giá cuối để đối chiếu menu giấy</p>
             <div className="admin-table-wrap">
@@ -421,10 +587,14 @@ export function ProductForm({
                   </tr>
                 </thead>
                 <tbody>
-                  {draft.groups.flatMap((group, groupIndex) =>
+                  {finalPriceGroups.flatMap((group) =>
                     group.choices.map((choice, choiceIndex) => (
-                      <tr key={`${group.id ?? groupIndex}-${choice.id ?? choiceIndex}`}>
-                        <td>{choiceIndex === 0 ? group.name || '— (chưa đặt tên)' : ''}</td>
+                      <tr key={`${group.key}-${choice.id ?? choiceIndex}`}>
+                        <td>
+                          {choiceIndex === 0
+                            ? `${group.name || '— (chưa đặt tên)'}${group.shared ? ' (chung)' : ''}`
+                            : ''}
+                        </td>
                         <td>{choice.name || '— (chưa đặt tên)'}</td>
                         <td className="admin-cell--narrow">
                           {choice.price_delta > 0 ? `+${formatVnd(choice.price_delta)}` : '0đ'}
@@ -466,15 +636,14 @@ export function ProductForm({
             Huỷ
           </button>
           <button
-            type="button"
+            type="submit"
             className="button button--primary"
-            onClick={() => void onSave()}
             disabled={saving}
           >
             {saving ? 'Đang lưu…' : 'Lưu món'}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

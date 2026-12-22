@@ -120,6 +120,27 @@ describe('A09Customers — FR-31/FR-32', () => {
     expect(screen.getAllByText('Minh').length).toBeGreaterThan(0)
   })
 
+  it('điều hướng tab lọc khách bằng phím mũi tên, Home, End', async () => {
+    fetchCustomers.mockResolvedValue(ROWS)
+
+    renderScreen()
+
+    const allTab = await screen.findByRole('tab', { name: /Tất cả \(2\)/ })
+    const disputedTab = screen.getByRole('tab', { name: /Tranh chấp \(1\)/ })
+    allTab.focus()
+
+    fireEvent.keyDown(allTab, { key: 'ArrowRight' })
+    await waitFor(() => expect(disputedTab.getAttribute('aria-selected')).toBe('true'))
+    expect(document.activeElement).toBe(disputedTab)
+    expect(disputedTab.getAttribute('tabindex')).toBe('0')
+
+    fireEvent.keyDown(disputedTab, { key: 'Home' })
+    await waitFor(() => expect(allTab.getAttribute('aria-selected')).toBe('true'))
+
+    fireEvent.keyDown(allTab, { key: 'End' })
+    await waitFor(() => expect(disputedTab.getAttribute('aria-selected')).toBe('true'))
+  })
+
   it('mở chi tiết: hồ sơ, sổ địa chỉ, đơn gần đây, hội thoại', async () => {
     fetchCustomers.mockResolvedValue(ROWS)
     fetchCustomerDetail.mockResolvedValue(DETAIL)

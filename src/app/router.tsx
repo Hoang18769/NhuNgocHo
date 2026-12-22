@@ -31,6 +31,7 @@ import { A11Feedback } from '@/screens/admin/A11Feedback'
 import { A12Stats } from '@/screens/admin/A12Stats'
 import { A13Qr } from '@/screens/admin/A13Qr'
 import { A14Database } from '@/screens/admin/A14Database'
+import { A15Variants } from '@/screens/admin/A15Variants'
 
 const adminNotFound = (
   <section className="admin-page">
@@ -95,6 +96,7 @@ export const router = createBrowserRouter([
       { index: true, element: <A02Dashboard /> },
       { path: 'orders/:id', element: <A03OrderDetail /> },
       { path: 'categories', element: <A05Categories /> },
+      { path: 'variants', element: <A15Variants /> },
       { path: 'products', element: <A06Products /> },
       { path: 'templates', element: <A07Templates /> },
       { path: 'settings', element: <A08Settings /> },

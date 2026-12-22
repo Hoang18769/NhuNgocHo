@@ -26,14 +26,34 @@ export function AdminAccountMenu({
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      setOpen(false)
-      buttonRef.current?.focus()
+      if (event.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+        return
+      }
+      if (event.key === 'Tab') {
+        setOpen(false)
+        return
+      }
+      const items = Array.from(
+        rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      )
+      if (items.length === 0) return
+      const index = items.indexOf(document.activeElement as HTMLElement)
+      let next = -1
+      if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
+      else if (event.key === 'ArrowUp') next = index <= 0 ? items.length - 1 : index - 1
+      else if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = items.length - 1
+      if (next === -1) return
+      event.preventDefault()
+      items[next]?.focus()
     }
 
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('touchstart', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    rootRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     return () => {
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('touchstart', onPointerDown)
@@ -54,6 +74,12 @@ export function AdminAccountMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            setOpen(true)
+          }
+        }}
       >
         <User />
       </button>

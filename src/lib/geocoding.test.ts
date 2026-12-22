@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildSuggestionLabel,
+  extractQueryHouseNumber,
   parsePhotonResponse,
   searchAddresses,
+  withQueryHouseNumber,
 } from './geocoding'
 
 const fetchMock = vi.fn()
@@ -119,5 +121,40 @@ describe('searchAddresses — gợi ý địa chỉ Photon/OSM', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
 
     await expect(searchAddresses('Nguyễn Trãi')).rejects.toThrow('Photon HTTP 503')
+  })
+})
+
+describe('withQueryHouseNumber — giữ số nhà khách gõ khi OSM thiếu số nhà', () => {
+  it('lấy số nhà ở đầu câu nhập, kể cả "số", chữ cái và hẻm', () => {
+    expect(extractQueryHouseNumber('12 Nguyễn Trãi')).toBe('12')
+    expect(extractQueryHouseNumber('Số 12A Lê Lợi')).toBe('12A')
+    expect(extractQueryHouseNumber('số nhà 12/3 Lê Lợi')).toBe('12/3')
+    expect(extractQueryHouseNumber('Lê Lợi')).toBeNull()
+  })
+
+  it('thêm số nhà vào nhãn gợi ý thiếu số nhà khi tên đường khớp', () => {
+    expect(
+      withQueryHouseNumber(
+        'Lê Lợi, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh',
+        '99 Lê Lợi Quận 1',
+      ),
+    ).toBe('99 Lê Lợi, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh')
+    expect(
+      withQueryHouseNumber('Đường Nguyễn Trãi, Chợ Quán', '12/3 Nguyễn Trãi'),
+    ).toBe('12/3 Đường Nguyễn Trãi, Chợ Quán')
+  })
+
+  it('giữ nguyên khi nhãn đã có số nhà hoặc không khớp tên đường', () => {
+    expect(
+      withQueryHouseNumber('314 Đường Nguyễn Trãi, An Đông', '99 Nguyễn Trãi'),
+    ).toBe('314 Đường Nguyễn Trãi, An Đông')
+    expect(
+      withQueryHouseNumber(
+        'Bệnh viện Nguyễn Trãi, 314 Đường Nguyễn Trãi, An Đông',
+        '99 Nguyễn Trãi',
+      ),
+    ).toBe('Bệnh viện Nguyễn Trãi, 314 Đường Nguyễn Trãi, An Đông')
+    expect(withQueryHouseNumber('Lê Lợi, Quận 1', '99 Nguyễn Trãi')).toBe('Lê Lợi, Quận 1')
+    expect(withQueryHouseNumber('Lê Lợi, Quận 1', 'Lê Lợi')).toBe('Lê Lợi, Quận 1')
   })
 })

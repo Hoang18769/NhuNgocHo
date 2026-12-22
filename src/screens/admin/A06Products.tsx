@@ -22,6 +22,7 @@ import type {
   VariantGroup,
 } from '@/data/menuAdmin'
 import { ProductForm } from '@/features/admin/ProductForm'
+import { groupNameKey, variantGroupsForProduct } from '@/data/menu'
 import { formatVnd } from '@/lib/money'
 
 const SORT_LABELS: Record<ProductSortKey, string> = {
@@ -155,6 +156,24 @@ export function A06Products() {
     return choices.filter((choice) => choice.group_id === groupId)
   }
 
+  /** FR-37a/D-47: nhóm hiệu lực của món (nhóm riêng + nhóm chung chưa bị tùy chỉnh thay thế). */
+  function groupsSummary(product: Product): string {
+    const effective = variantGroupsForProduct(groups, product)
+    if (effective.length === 0) return ''
+    return effective
+      .map((group) => {
+        const count = choicesFor(group.id).length
+        if (group.category_id != null) return `${group.name} (${count}, chung)`
+        const overridesShared = groups.some(
+          (shared) =>
+            shared.category_id === product.category_id &&
+            groupNameKey(shared.name) === groupNameKey(group.name),
+        )
+        return `${group.name} (${count}${overridesShared ? ', riêng' : ''})`
+      })
+      .join(', ')
+  }
+
   /** Món cùng danh mục, đã loại chính nó — dùng cho cảnh báo trùng tên (FR-36). */
   function siblingsFor(categoryId: number | undefined, ownId: number | undefined) {
     if (categoryId === undefined) return []
@@ -201,6 +220,12 @@ export function A06Products() {
           placeholder={`Tìm trong ${rows.length} món…`}
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && searchInput) {
+              event.preventDefault()
+              setSearchInput('')
+            }
+          }}
           aria-label="Tìm món"
         />
         <select
@@ -265,7 +290,7 @@ export function A06Products() {
                 <th className="admin-cell--name">Tên món</th>
                 <th className="admin-cell--narrow">Giá gốc</th>
                 <th>Mô tả</th>
-                <th>Topping</th>
+                <th>Tùy chọn</th>
                 <th className="admin-cell--narrow">Đơn vị</th>
                 <th>Danh mục</th>
                 <th className="admin-cell--narrow">Đã bán</th>
@@ -298,11 +323,7 @@ export function A06Products() {
                   <td className="admin-cell--narrow">{formatVnd(product.base_price)}</td>
                   <td className="admin-cell--wrap">{showValue(product.description)}</td>
                   <td>
-                    {groupsFor(product.id).length === 0
-                      ? '— (chưa có)'
-                      : groupsFor(product.id)
-                          .map((group) => `${group.name} (${choicesFor(group.id).length})`)
-                          .join(', ')}
+                    {groupsSummary(product) || '— (chưa có)'}
                   </td>
                   <td className="admin-cell--narrow">{showValue(product.unit)}</td>
                   <td>{categoryById.get(product.category_id)?.name ?? '— (không rõ)'}</td>
@@ -361,13 +382,9 @@ export function A06Products() {
               <p className="admin-mobile-record__description">{showValue(product.description)}</p>
               <dl className="admin-mobile-record__details">
                 <div>
-                  <dt>Topping</dt>
+                  <dt>Tùy chọn</dt>
                   <dd>
-                    {groupsFor(product.id).length === 0
-                      ? 'Chưa có'
-                      : groupsFor(product.id)
-                          .map((group) => `${group.name} (${choicesFor(group.id).length})`)
-                          .join(', ')}
+                    {groupsSummary(product) || 'Chưa có'}
                   </dd>
                 </div>
                 <div><dt>Đã bán</dt><dd>{sales.get(product.id) ?? 0}</dd></div>
@@ -412,6 +429,7 @@ export function A06Products() {
               : []
           }
           templates={templates}
+          categoryGroups={groups.filter((group) => group.category_id !== null)}
           siblings={siblingsFor(
             editing.mode === 'edit' ? editing.product.category_id : undefined,
             editing.mode === 'edit' ? editing.product.id : undefined,

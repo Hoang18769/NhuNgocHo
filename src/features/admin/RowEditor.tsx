@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { AdminTableDef } from '@/data/adminCatalog'
 import { updateRow, type RowRecord } from '@/data/adminTables'
+import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 
 type FieldKind = 'boolean' | 'number' | 'json' | 'text'
 
@@ -61,6 +62,8 @@ export function RowEditor({
   )
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  useDialogKeyboard({ open: true, onClose, containerRef: dialogRef })
 
   async function onSave() {
     setError(null)
@@ -86,7 +89,17 @@ export function RowEditor({
   }
 
   return (
-    <div className="admin-panel" role="dialog" aria-label={`Sửa ${table.label}`}>
+    <form
+      ref={dialogRef}
+      className="admin-panel"
+      role="dialog"
+      aria-label={`Sửa ${table.label}`}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onSave()
+      }}
+      noValidate
+    >
       <p className="admin-panel__title">Sửa {table.label}</p>
       <p className="admin-field__hint">
         Khoá: {Object.entries(keyOf(table, row)).map(([k, v]) => `${k}=${String(v)}`).join(' · ')}
@@ -136,13 +149,13 @@ export function RowEditor({
       {error ? <p className="admin-error">{error}</p> : null}
 
       <div className="admin-actions">
-        <button type="button" className="button button--primary" onClick={onSave} disabled={saving}>
+        <button type="submit" className="button button--primary" disabled={saving}>
           {saving ? 'Đang lưu…' : 'Lưu'}
         </button>
         <button type="button" className="button button--ghost" onClick={onClose} disabled={saving}>
           Huỷ
         </button>
       </div>
-    </div>
+    </form>
   )
 }
