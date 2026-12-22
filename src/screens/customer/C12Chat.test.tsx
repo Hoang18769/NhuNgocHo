@@ -7,6 +7,7 @@ const getCurrentCustomer = vi.fn()
 const ensureConversation = vi.fn()
 const fetchMessages = vi.fn()
 const sendCustomerMessage = vi.fn()
+const fetchCustomerMessageRefs = vi.fn()
 const ensureGuestConversation = vi.fn()
 const fetchGuestMessages = vi.fn()
 const sendGuestMessage = vi.fn()
@@ -27,6 +28,7 @@ vi.mock('@/data/customerActivity', () => ({
   ensureConversation: (...args: unknown[]) => ensureConversation(...args),
   fetchMessages: (...args: unknown[]) => fetchMessages(...args),
   sendCustomerMessage: (...args: unknown[]) => sendCustomerMessage(...args),
+  fetchCustomerMessageRefs: (...args: unknown[]) => fetchCustomerMessageRefs(...args),
   ensureGuestConversation: (...args: unknown[]) => ensureGuestConversation(...args),
   fetchGuestMessages: (...args: unknown[]) => fetchGuestMessages(...args),
   sendGuestMessage: (...args: unknown[]) => sendGuestMessage(...args),
@@ -38,6 +40,11 @@ vi.mock('@/lib/notify', () => ({
   notifySuccess: vi.fn(),
 }))
 
+vi.mock('@/data/customerOrders', () => ({
+  fetchCustomerOrderById: vi.fn(),
+  fetchOrderByPublicId: vi.fn(),
+}))
+
 const GUEST_NOTICE = /Bạn đang chat với tư cách vãng lai/
 
 beforeEach(() => {
@@ -46,6 +53,7 @@ beforeEach(() => {
   getCurrentCustomer.mockResolvedValue(null)
   ensureGuestConversation.mockResolvedValue({ id: 1 })
   fetchGuestMessages.mockResolvedValue([])
+  fetchCustomerMessageRefs.mockResolvedValue([])
   ensureConversation.mockResolvedValue({ id: 2 })
   fetchMessages.mockResolvedValue([])
 })

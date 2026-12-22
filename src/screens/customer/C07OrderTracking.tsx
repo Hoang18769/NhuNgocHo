@@ -684,7 +684,7 @@ export function C07OrderTracking() {
                 <p className="customer-panel-copy">
                   Nhắn trực tiếp với quán nếu bạn có câu hỏi về đơn này.
                 </p>
-                <Link to="/chat" className="button button--secondary button--block">
+                <Link to={`/chat?order=${order.publicId}`} className="button button--secondary button--block">
                   <MessageSquareText aria-hidden="true" /> Nhắn tin với quán
                 </Link>
                 {order.status !== 'completed' && order.status !== 'cancelled' ? (

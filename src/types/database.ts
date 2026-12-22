@@ -631,6 +631,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"qr_key_history": {
+                  Row: {
+                    "action": string,"changed_at": string,"changed_by": string,"changed_by_name": string,"id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"changed_at"?: string,"changed_by": string,"changed_by_name": string,"id"?: never
+                  }
+                  Update: {
+                    "action"?: string,"changed_at"?: string,"changed_by"?: string,"changed_by_name"?: string,"id"?: never
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"reopen_watchers": {
                   Row: {
                     "created_at": string,"customer_id": number,"notified_at": string | null
@@ -894,6 +908,9 @@ isOneToOne: false
                            },
 "customer_respond_proposal":
 { Args: { "p_accept": boolean,"p_note"?: string,"p_order_id": number }; Returns: undefined
+                           },
+"customer_send_message":
+{ Args: { "p_body": string,"p_conversation_id": number,"p_order_id"?: number }; Returns: number
                            },
 "delete_push_subscription":
 { Args: { "p_endpoint": string }; Returns: undefined

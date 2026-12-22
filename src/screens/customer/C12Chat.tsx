@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Loader2, MessageSquareText, Send, Store, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CustomerPage } from './CustomerScreenUI'
-import { ensureConversation, fetchMessages, sendCustomerMessage, ensureGuestConversation, fetchGuestMessages, sendGuestMessage, getGuestToken } from '@/data/customerActivity'
-import type { Conversation, Message } from '@/data/customerActivity'
+import { ensureConversation, fetchMessages, sendCustomerMessage, ensureGuestConversation, fetchGuestMessages, sendGuestMessage, getGuestToken, fetchCustomerMessageRefs } from '@/data/customerActivity'
+import type { Conversation, Message, MessageRef } from '@/data/customerActivity'
 import { getCurrentCustomer } from '@/data/customerAuth'
+import { fetchCustomerOrderById, fetchOrderByPublicId } from '@/data/customerOrders'
+import type { CustomerOrder } from '@/data/customerOrders'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { supabase } from '@/lib/supabase'
@@ -38,6 +40,12 @@ export function C12Chat() {
 
   const [isGuest, setIsGuest] = useState(false)
   const [guestToken, setGuestToken] = useState<string | null>(null)
+  const [searchParams] = useSearchParams()
+  const orderParam = searchParams.get('order')
+  const [orderRef, setOrderRef] = useState<{ id: number; code: string } | null>(null)
+  const [messageRefs, setMessageRefs] = useState<MessageRef[]>([])
+  const [orderDetails, setOrderDetails] = useState<Record<number, CustomerOrder | null>>({})
+  const fetchedOrdersRef = useRef<Set<number>>(new Set())
 
   function dismissGuestNotice() {
     setGuestNoticeHidden(true)
@@ -69,7 +77,13 @@ export function C12Chat() {
       setGuestToken(null)
       const conv = await ensureConversation()
       setConversation(conv)
-      setMessages(await fetchMessages(conv.id))
+      const msgs = await fetchMessages(conv.id)
+      setMessages(msgs)
+      try {
+        setMessageRefs(await fetchCustomerMessageRefs(conv.id))
+      } catch {
+        setMessageRefs([])
+      }
       setState('ready')
     } catch (err) {
       { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
@@ -86,6 +100,49 @@ export function C12Chat() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!orderParam) {
+      setOrderRef(null)
+      return
+    }
+    let cancelled = false
+    fetchOrderByPublicId(orderParam)
+      .then((order) => {
+        if (cancelled || !order) return
+        setOrderRef({ id: order.id, code: order.code })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [orderParam])
+
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(messageRefs.map((r) => r.order_id).filter((id): id is number => id != null)),
+    )
+    const missing = ids.filter((id) => !fetchedOrdersRef.current.has(id))
+    if (missing.length === 0) return
+    for (const id of missing) {
+      fetchedOrdersRef.current.add(id)
+      fetchCustomerOrderById(id)
+        .then((order) => {
+          if (!order) return
+          setOrderDetails((prev) => ({ ...prev, [id]: order }))
+        })
+        .catch(() => {
+          setOrderDetails((prev) => ({ ...prev, [id]: null }))
+        })
+    }
+  }, [messageRefs])
+
+  useEffect(() => {
+    if (!conversation || isGuest) return
+    fetchCustomerMessageRefs(conversation.id)
+      .then(setMessageRefs)
+      .catch(() => {})
+  }, [conversation, messages, isGuest])
 
   // Polling cho vãng lai (Realtime không hoạt động vì RLS chặn anon).
   useEffect(() => {
@@ -142,7 +199,7 @@ export function C12Chat() {
         await sendGuestMessage(guestToken, text)
         setMessages(await fetchGuestMessages(guestToken))
       } else {
-        await sendCustomerMessage(conversation.id, text)
+        await sendCustomerMessage(conversation.id, text, orderRef?.id ?? undefined)
         setDraft('')
         setMessages(await fetchMessages(conversation.id))
       }
@@ -215,7 +272,9 @@ export function C12Chat() {
               <p>Nhắn cho quán nếu bạn cần hỗ trợ về món hoặc đơn hàng.</p>
             </div>
           ) : (
-            messages.map((message) => (
+            messages.map((message) => {
+              const refs = messageRefs.filter((r) => r.message_id === message.id)
+              return (
               <article
                 className={`customer-message customer-message--${message.sender === 'customer' ? 'guest' : 'shop'}${message.kind === 'proposal' ? ' customer-message--proposal' : ''}`}
                 key={message.id}
@@ -236,13 +295,74 @@ export function C12Chat() {
                 ) : (
                   <p>{message.body}</p>
                 )}
+                {refs.length > 0 ? (
+                  <div style={{ marginTop: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    {refs.map((ref) => {
+                      const order = ref.order_id != null ? orderDetails[ref.order_id] : null
+                      if (ref.order_id != null) {
+                        return (
+                          <div
+                            key={ref.id}
+                            style={{
+                              padding: '0.4rem 0.5rem',
+                              borderRadius: '8px',
+                              background: 'var(--color-surface-muted)',
+                              border: '1px solid var(--color-border)',
+                              fontSize: '0.75rem',
+                            }}
+                          >
+                            <div style={{ fontWeight: 600 }}>
+                              Đơn #{order?.code ?? ref.order_id}
+                              {order?.status ? ` · ${order.status}` : ''}
+                            </div>
+                            {order ? (
+                              <>
+                                {order.items?.length ? (
+                                  <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1rem', listStyle: 'disc' }}>
+                                    {order.items.map((it) => (
+                                      <li key={it.id}>
+                                        {it.quantity}× {it.productName}
+                                        {' — '}
+                                        {Number(it.lineTotal ?? 0).toLocaleString('vi-VN')}đ
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : null}
+                                {order.note ? (
+                                  <div style={{ marginTop: '0.25rem' }}>Ghi chú: {order.note}</div>
+                                ) : null}
+                                {order.total != null ? (
+                                  <div style={{ marginTop: '0.25rem', fontWeight: 600 }}>
+                                    Tổng: {Number(order.total).toLocaleString('vi-VN')}đ
+                                  </div>
+                                ) : null}
+                              </>
+                            ) : (
+                              <div style={{ marginTop: '0.25rem', opacity: 0.7 }}>Đang tải chi tiết đơn…</div>
+                            )}
+                            {ref.note ? (
+                              <div style={{ marginTop: '0.25rem', fontStyle: 'italic' }}>{ref.note}</div>
+                            ) : null}
+                          </div>
+                        )
+                      }
+                      return null
+                    })}
+                  </div>
+                ) : null}
                 <time>{formatTime(message.created_at)}</time>
               </article>
-            ))
+              )
+            })
           )}
           <div ref={endRef} />
         </div>
 
+        {orderRef ? (
+          <div style={{ padding: '0.25rem 1rem', fontSize: '0.8rem', color: '#2563eb' }}>
+            Về đơn #{orderRef.code}
+          </div>
+        ) : null}
         <form className="customer-chat__composer" onSubmit={send}>
           <label className="sr-only" htmlFor="customer-chat-message">Tin nhắn của bạn</label>
           <textarea

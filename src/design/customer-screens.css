@@ -289,6 +289,26 @@
   .customer-chat { min-height: min(68dvh, 760px); }
 }
 
+/* C-12: chat chiếm trọn vùng nội dung ở mọi kích thước (giống admin), để ô soạn tin
+ * nằm sát đáy thay vì để lại dải trống bên dưới khung chat. */
+.app-shell--customer .app-shell__main:has(.customer-chat) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.customer-feature-page:has(.customer-chat) {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+  padding-bottom: 0;
+}
+
+.customer-feature-page > .customer-chat {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 @media (max-width: 767px) {
   .app-shell--customer input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
   .app-shell--customer textarea,
@@ -305,25 +325,7 @@
     font-size: var(--text-md);
   }
 
-  /* C-12: chat chiếm trọn vùng nội dung trên mobile; ô soạn tin nằm sát bottom
-   * nav thay vì để lại dải trống bên dưới khung chat. */
-  .app-shell--customer .app-shell__main:has(.customer-chat) {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .customer-feature-page:has(.customer-chat) {
-    flex: 1 1 auto;
-    min-height: 0;
-    gap: 0;
-    padding-bottom: 0;
-  }
-
-  .customer-feature-page > .customer-chat {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
+  /* Mobile: ô soạn tin chừa chỗ cho bottom nav. */
 }
 
 @media (max-width: 479px) {

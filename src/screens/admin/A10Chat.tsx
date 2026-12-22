@@ -5,7 +5,8 @@ import { friendlyDataError } from '@/lib/errors'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { supabase } from '@/lib/supabase'
-import { adminMarkConversationRead, adminReply } from '@/data/orders'
+import { adminMarkConversationRead, adminReply, fetchOrder } from '@/data/orders'
+import type { OrderDetail } from '@/data/orders'
 import { formatDateTime } from '@/lib/datetime'
 import { playNewOrderSound } from '@/features/admin/useAdminRealtime'
 import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
@@ -62,13 +63,18 @@ export function A10Chat() {
   const [searchParams] = useSearchParams()
   /** A-09 mở thẳng một hội thoại bằng `/admin/chat?c=<id>`. */
   const requestedConversation = Number(searchParams.get('c')) || null
+  /** A-03 "Nhắn khách": mở chat kèm tham chiếu đơn `/admin/chat?order=<id>`. */
+  const requestedOrder = Number(searchParams.get('order')) || null
   const [state, setState] = useState<'loading' | 'error' | 'empty' | 'success'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
   const [view, setView] = useState<'list' | 'conversation'>('list')
+  const [pendingOrderRef, setPendingOrderRef] = useState<{ id: number; code: string } | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [messageRefs, setMessageRefs] = useState<MessageRef[]>([])
+  const [orderDetails, setOrderDetails] = useState<Record<number, OrderDetail | null>>({})
+  const fetchedOrdersRef = useRef<Set<number>>(new Set())
   const [loadedFor, setLoadedFor] = useState<{ id: number; key: number } | null>(null)
   const [loadError, setLoadError] = useState<{ id: number; key: number; message: string } | null>(null)
   const [sendError, setSendError] = useState<{ id: number; message: string } | null>(null)
@@ -88,17 +94,35 @@ export function A10Chat() {
   useEffect(() => {
     let cancelled = false
     fetchConversations()
-      .then((data) => {
+      .then(async (data) => {
         if (cancelled) return
         setConversations(data)
         setState(data.length === 0 ? 'empty' : 'success')
-        if (data.length > 0 && activeId === null) {
-          // Mở từ A-09 (?c=<id>) thì chọn đúng hội thoại đó, không chọn hội thoại đầu.
-          const requested = requestedConversation
-            ? data.find((conv) => conv.id === requestedConversation)?.id
-            : undefined
-          setActiveId(requested ?? data[0]?.id ?? null)
-          if (requested) setView('conversation')
+        if (activeId === null) {
+          let nextActive: number | null = null
+          // A-03 "Nhắn khách": mở chat kèm tham chiếu đơn, chọn hội thoại của khách đó.
+          if (requestedOrder) {
+            try {
+              const order = await fetchOrder(requestedOrder)
+              if (!cancelled) setPendingOrderRef({ id: requestedOrder, code: order?.code ?? String(requestedOrder) })
+              if (order?.customer_id && data.length > 0) {
+                const conv = data.find((c) => c.customer_id === order.customer_id)
+                if (conv) nextActive = conv.id
+              }
+            } catch {
+              if (!cancelled) setPendingOrderRef({ id: requestedOrder, code: String(requestedOrder) })
+            }
+          }
+          if (nextActive === null && requestedConversation && data.length > 0) {
+            nextActive = data.find((conv) => conv.id === requestedConversation)?.id ?? null
+          }
+          if (nextActive === null && !requestedOrder && data.length > 0) {
+            nextActive = data[0]?.id ?? null
+          }
+          if (nextActive !== null) {
+            setActiveId(nextActive)
+            if (requestedOrder || requestedConversation) setView('conversation')
+          }
         }
       })
       .catch((err: unknown) => {
@@ -190,6 +214,25 @@ export function A10Chat() {
     return () => { cancelled = true }
   }, [activeId, reloadKey])
 
+  // Tải chi tiết các đơn được tham chiếu trong tin nhắn, để hiện ngay trong chat.
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(messageRefs.map((r) => r.order_id).filter((id): id is number => id != null)),
+    )
+    const missing = ids.filter((id) => !fetchedOrdersRef.current.has(id))
+    if (missing.length === 0) return
+    for (const id of missing) {
+      fetchedOrdersRef.current.add(id)
+      fetchOrder(id)
+        .then((order) => {
+          setOrderDetails((prev) => ({ ...prev, [id]: order }))
+        })
+        .catch(() => {
+          setOrderDetails((prev) => ({ ...prev, [id]: null }))
+        })
+    }
+  }, [messageRefs])
+
   // Realtime: lắng nghe tin nhắn mới trong hội thoại đang xem
   useEffect(() => {
     if (activeId === null) return
@@ -248,8 +291,11 @@ export function A10Chat() {
     setSendError(null)
     setSending(true)
     try {
-      await adminReply(activeId, body.trim())
+      await adminReply(activeId, body.trim(), {
+        orderId: pendingOrderRef?.id,
+      })
       setBody('')
+      setPendingOrderRef(null)
       // Realtime sẽ tự thêm tin mới; không cần reload
     } catch (err) {
       setSendError({ id: activeId, message: friendlyDataError(err) })
@@ -271,6 +317,7 @@ export function A10Chat() {
   function openConversation(id: number) {
     setActiveId(id)
     setView('conversation')
+    setPendingOrderRef(null)
   }
 
   return (
@@ -402,14 +449,66 @@ export function A10Chat() {
                               </div>
                               <div>{message.body}</div>
                               {refs.length > 0 ? (
-                                <div style={{ marginTop: '0.25rem', fontSize: '0.75rem', opacity: 0.8 }}>
-                                  {refs.map((ref) => (
-                                    <span key={ref.id} style={{ marginRight: '0.25rem' }}>
-                                      {ref.order_id ? `Đơn #${ref.order_id}` : ''}
-                                      {ref.product_id ? `Món #${ref.product_id}` : ''}
-                                      {ref.note ? ` — ${ref.note}` : ''}
-                                    </span>
-                                  ))}
+                                <div style={{ marginTop: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                  {refs.map((ref) => {
+                                    const order = ref.order_id != null ? orderDetails[ref.order_id] : null
+                                    if (ref.order_id != null) {
+                                      return (
+                                        <div
+                                          key={ref.id}
+                                          style={{
+                                            padding: '0.4rem 0.5rem',
+                                            borderRadius: '8px',
+                                            background: 'rgba(255,255,255,0.18)',
+                                            border: '1px solid rgba(255,255,255,0.28)',
+                                            fontSize: '0.75rem',
+                                          }}
+                                        >
+                                          <div style={{ fontWeight: 600 }}>
+                                            Đơn #{order?.code ?? ref.order_id}
+                                            {order?.status ? ` · ${order.status}` : ''}
+                                          </div>
+                                          {order ? (
+                                            <>
+                                              {order.items?.length ? (
+                                                <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1rem', listStyle: 'disc' }}>
+                                                  {order.items.map((it) => (
+                                                    <li key={it.id}>
+                                                      {it.quantity}× {it.product_name}
+                                                      {it.variants?.length
+                                                        ? ` (${it.variants.map((v) => `${v.group_name}: ${v.choice_name}`).join(', ')})`
+                                                        : ''}
+                                                      {' — '}
+                                                      {Number(it.line_total ?? 0).toLocaleString('vi-VN')}đ
+                                                    </li>
+                                                  ))}
+                                                </ul>
+                                              ) : null}
+                                              {order.note ? (
+                                                <div style={{ marginTop: '0.25rem' }}>Ghi chú: {order.note}</div>
+                                              ) : null}
+                                              {order.total != null ? (
+                                                <div style={{ marginTop: '0.25rem', fontWeight: 600 }}>
+                                                  Tổng: {Number(order.total).toLocaleString('vi-VN')}đ
+                                                </div>
+                                              ) : null}
+                                            </>
+                                          ) : (
+                                            <div style={{ marginTop: '0.25rem', opacity: 0.7 }}>Đang tải chi tiết đơn…</div>
+                                          )}
+                                          {ref.note ? (
+                                            <div style={{ marginTop: '0.25rem', fontStyle: 'italic' }}>{ref.note}</div>
+                                          ) : null}
+                                        </div>
+                                      )
+                                    }
+                                    return (
+                                      <span key={ref.id} style={{ marginRight: '0.25rem' }}>
+                                        {ref.product_id ? `Món #${ref.product_id}` : ''}
+                                        {ref.note ? ` — ${ref.note}` : ''}
+                                      </span>
+                                    )
+                                  })}
                                 </div>
                               ) : null}
                             </div>
@@ -423,6 +522,11 @@ export function A10Chat() {
 
               {/* Ô soạn tin: input và nút gửi cùng một hàng, nút là icon. */}
               <div className="admin-chat-thread__composer">
+                {pendingOrderRef ? (
+                  <div style={{ fontSize: '0.75rem', color: '#2563eb', marginBottom: '0.25rem' }}>
+                    Tham chiếu đơn #{pendingOrderRef.code}
+                  </div>
+                ) : null}
                 <textarea
                   className="admin-input admin-textarea--short"
                   value={body}
@@ -454,6 +558,10 @@ export function A10Chat() {
                 </button>
               </div>
             </>
+          ) : pendingOrderRef ? (
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', padding: '1rem' }}>
+              Chưa có hội thoại với khách của đơn #{pendingOrderRef.code}. Khách cần nhắn tin trước.
+            </div>
           ) : (
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
               Chọn một hội thoại để xem tin nhắn

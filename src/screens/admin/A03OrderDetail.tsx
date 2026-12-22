@@ -115,9 +115,19 @@ export function A03OrderDetail() {
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
         actions={
-          <Link className="button button--ghost" to="/admin">
-            ← Về hàng đợi
-          </Link>
+          <>
+            {order ? (
+              <Link
+                className="button button--secondary"
+                to={`/admin/chat?order=${order.id}`}
+              >
+                Nhắn khách
+              </Link>
+            ) : null}
+            <Link className="button button--ghost" to="/admin">
+              ← Về hàng đợi
+            </Link>
+          </>
         }
       />
 

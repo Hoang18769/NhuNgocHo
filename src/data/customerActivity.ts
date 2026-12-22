@@ -6,6 +6,7 @@ export type Favorite = Database['public']['Tables']['customer_favorites']['Row']
 export type Notification = Database['public']['Tables']['notifications']['Row']
 export type Conversation = Database['public']['Tables']['conversations']['Row']
 export type Message = Database['public']['Tables']['messages']['Row']
+export type MessageRef = Database['public']['Tables']['message_refs']['Row']
 export type Feedback = Database['public']['Tables']['feedback']['Row']
 
 export type FavoriteProduct = {
@@ -125,18 +126,40 @@ export async function fetchMessages(conversationId: number): Promise<Message[]> 
     .select('*')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: true })
-    .limit(300)
+    .limit(200)
   if (error) throw new Error(error.message)
   return data ?? []
 }
 
-export async function sendCustomerMessage(conversationId: number, body: string): Promise<void> {
+/** Đọc tham chiếu (đơn/món) của các tin trong hội thoại (khách đọc được refs của chính mình). */
+export async function fetchCustomerMessageRefs(conversationId: number): Promise<MessageRef[]> {
+  const { data: msgs } = await supabase
+    .from('messages')
+    .select('id')
+    .eq('conversation_id', conversationId)
+  const ids = (msgs ?? []).map((m: { id: number }) => m.id)
+  if (ids.length === 0) return []
+  const { data, error } = await supabase
+    .from('message_refs')
+    .select('*')
+    .in('message_id', ids)
+  if (error) throw new Error(error.message)
+  return (data ?? []) as MessageRef[]
+}
+
+export async function sendCustomerMessage(
+  conversationId: number,
+  body: string,
+  orderId?: number,
+): Promise<void> {
   const text = body.trim()
   if (!text) throw new Error('EMPTY_MESSAGE')
 
-  const { error } = await supabase
-    .from('messages')
-    .insert({ conversation_id: conversationId, sender: 'customer', body: text })
+  const { error } = await supabase.rpc('customer_send_message', {
+    p_conversation_id: conversationId,
+    p_body: text,
+    p_order_id: orderId ?? undefined,
+  })
   if (error) throw new Error(error.message)
 }
 

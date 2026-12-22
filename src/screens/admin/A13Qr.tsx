@@ -3,63 +3,40 @@ import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
-import { supabase } from '@/lib/supabase'
 import { formatDateTime } from '@/lib/datetime'
-import type { Database } from '@/types/database'
-
-type QrRow = Pick<
-  Database['public']['Tables']['qr_codes']['Row'],
-  'id' | 'purpose' | 'is_active' | 'created_at'
->
-
-/** Danh sách mã; KHÔNG đọc token của mã đã thay (NFR-06). */
-async function fetchQrCodes(): Promise<QrRow[]> {
-  const { data, error } = await supabase
-    .from('qr_codes')
-    .select('id, purpose, is_active, created_at')
-    .eq('purpose', 'shop')
-    .order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
-  return data ?? []
-}
-
-/** Token của mã đang bật; không có thì null. */
-async function fetchActiveToken(): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('qr_codes')
-    .select('token')
-    .eq('purpose', 'shop')
-    .eq('is_active', true)
-    .maybeSingle()
-  if (error) throw new Error(error.message)
-  return data?.token ?? null
-}
+import {
+  fetchActiveShopQrToken,
+  fetchQrKeyHistory,
+  rotateShopQr,
+} from '@/data/qr'
+import type { QrKeyHistoryRow } from '@/data/qr'
 
 /**
  * A-13 — QR (/admin/qr).
  *
- * Mô hình đã chốt 2026-12-07: QR cố định, quán tạo – in – dán. Không token phiên,
- * không tự hết hạn. Bấm "Đổi sang mã mới" thì mã cũ KHÔNG quét được nữa ngay lập
- * tức. Token sinh ở server (RPC) để client không tự đặt được.
+ * Mô hình đã chốt (D-28, D-50): QR cố định, quán tạo – in – dán. Không token
+ * phiên, không tự hết hạn. Bấm "Đổi sang mã mới" thì token cũ bị xoá ngay và
+ * không quét được nữa; lịch sử chỉ lưu thời điểm + người đổi, không lưu khoá cũ.
  */
 export function A13Qr() {
   const [state, setState] = useState<'loading' | 'error' | 'empty' | 'success'>('loading')
   const [error, setError] = useState<string | null>(null)
-  const [rows, setRows] = useState<QrRow[]>([])
+  const [history, setHistory] = useState<QrKeyHistoryRow[]>([])
   const [activeToken, setActiveToken] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [qrImageState, setQrImageState] = useState<'loading' | 'loaded' | 'error'>('loading')
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchQrCodes(), fetchActiveToken()])
-      .then(([list, token]) => {
+    Promise.all([fetchActiveShopQrToken(), fetchQrKeyHistory()])
+      .then(([token, rows]) => {
         if (cancelled) return
-        setRows(list)
         setActiveToken(token)
-        setState(list.length === 0 ? 'empty' : 'success')
+        setHistory(rows)
+        setState(token ? 'success' : 'empty')
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -76,12 +53,13 @@ export function A13Qr() {
     setQrImageState('loading')
     setBusy(true)
     try {
-      // Server tắt mã cũ và tạo mã mới trong MỘT transaction.
-      const { error: rpcError } = await supabase.rpc('admin_create_shop_qr')
-      if (rpcError) throw new Error(rpcError.message)
+      // Server xoá token cũ, tạo mã mới và ghi lịch sử trong MỘT transaction.
+      await rotateShopQr()
       setReloadKey((key) => key + 1)
     } catch (err) {
-      { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
+      const msg = friendlyDataError(err)
+      setActionError(msg)
+      notifyError(msg)
     } finally {
       setBusy(false)
     }
@@ -92,6 +70,30 @@ export function A13Qr() {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(shopUrl)}`
     : null
 
+  /** Tải ảnh QR về máy; ảnh từ miền khác nên phải fetch blob thay vì thuộc tính download. */
+  async function downloadQrImage() {
+    if (!qrImage) return
+    setDownloading(true)
+    try {
+      const response = await fetch(qrImage)
+      if (!response.ok) throw new Error('QR_DOWNLOAD_FAILED')
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = 'qr-nhung-ngoc-ho.png'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(objectUrl)
+    } catch {
+      window.open(qrImage, '_blank', 'noopener,noreferrer')
+      notifyError('Không tải được ảnh QR, đã mở ảnh trong tab mới.')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   const rotateButton = (
     <button
       type="button"
@@ -100,7 +102,7 @@ export function A13Qr() {
       onClick={() => {
         if (
           !activeToken ||
-          window.confirm('Mã mới sẽ thay mã đang dùng: mã cũ không quét được nữa. Tiếp tục?')
+          window.confirm('Mã mới sẽ thay mã đang dùng: mã cũ bị xoá và không quét được nữa. Tiếp tục?')
         ) {
           void createToken()
         }
@@ -114,8 +116,8 @@ export function A13Qr() {
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader actions={rotateButton}>
         <span className="admin-field__hint">
-          Khách quét mã để vào đặt món tại quán. Mã không tự hết hạn; đổi mã thì mã cũ mất hiệu
-          lực ngay, nhớ in lại.
+          Khách quét mã để vào đặt món tại quán. Mã không tự hết hạn; đổi mã thì mã cũ bị xoá
+          ngay, nhớ in lại.
         </span>
       </AdminPageHeader>
 
@@ -135,7 +137,9 @@ export function A13Qr() {
             <div className="admin-qr-preview" aria-live="polite">
               {qrImageState === 'loading' ? <p role="status">Đang tải mã QR…</p> : null}
               {qrImageState === 'error' ? (
-                <p className="admin-error" role="alert">Không tải được ảnh QR. Bạn vẫn có thể mở liên kết để thử lại.</p>
+                <p className="admin-error" role="alert">
+                  Không tải được ảnh QR. Bạn vẫn có thể mở liên kết để thử lại.
+                </p>
               ) : null}
               <img
                 src={qrImage}
@@ -150,30 +154,43 @@ export function A13Qr() {
             <p className="admin-field__hint" style={{ wordBreak: 'break-all' }}>
               {shopUrl}
             </p>
-            <a className="button button--secondary" href={qrImage} target="_blank" rel="noreferrer">
-              Mở ảnh để in
-            </a>
+            <div className="admin-toolbar" style={{ flexWrap: 'wrap', overflowX: 'visible' }}>
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={downloading}
+                onClick={() => void downloadQrImage()}
+              >
+                {downloading ? 'Đang tải…' : 'Tải ảnh QR'}
+              </button>
+              <a className="button button--secondary" href={qrImage} target="_blank" rel="noreferrer">
+                Mở ảnh để in
+              </a>
+            </div>
           </div>
         ) : (
           <div className="admin-toolbar">{rotateButton}</div>
         )}
 
-        <p className="admin-subheading">Lịch sử mã</p>
-        <div className="admin-list">
-          {rows.map((row) => (
-            <div
-              className={row.is_active ? 'admin-row' : 'admin-row admin-row--muted'}
-              key={row.id}
-            >
-              <div className="admin-row__main">
-                <span className="admin-row__title">
-                  Mã #{row.id} {row.is_active ? '· đang dùng' : '· đã thay'}
-                </span>
-                <span className="admin-row__meta">tạo {formatDateTime(row.created_at)}</span>
+        <p className="admin-subheading">Lịch sử đổi khoá</p>
+        {history.length === 0 ? (
+          <p className="admin-field__hint">Chưa có lần đổi khoá nào.</p>
+        ) : (
+          <div className="admin-list">
+            {history.map((row) => (
+              <div className="admin-row" key={row.id}>
+                <div className="admin-row__main">
+                  <span className="admin-row__title">
+                    {row.action === 'create' ? 'Tạo mã' : 'Đổi khoá'}
+                  </span>
+                  <span className="admin-row__meta">
+                    {formatDateTime(row.changed_at)} · {row.changed_by_name}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </ScreenState>
     </section>
   )

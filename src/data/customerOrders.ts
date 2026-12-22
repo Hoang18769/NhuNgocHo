@@ -172,6 +172,18 @@ export async function fetchOrderByPublicId(publicId: string): Promise<CustomerOr
   return toCustomerOrder(data as RawOrder)
 }
 
+/** Đọc đơn của chính khách theo id số (RLS own_select). Dùng cho tham chiếu đơn trong chat. */
+export async function fetchCustomerOrderById(orderId: number): Promise<CustomerOrder | null> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, items:order_items(*, variants:order_item_variants(group_name, choice_name))')
+    .eq('id', orderId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  return toCustomerOrder(data as unknown as RawOrder)
+}
+
 /**
  * FR-12: danh sách đơn của khách đang đăng nhập.
  *
