@@ -21,7 +21,13 @@ import {
 } from './adminRoutes'
 import { getCurrentAdmin, signOutAdmin, type CurrentAdmin } from '@/data/auth'
 import { supabase } from '@/lib/supabase'
-import { toast } from 'sonner'
+import { adminNotificationTarget, notificationTitle } from '@/lib/notificationText'
+import {
+  showInAppNotification,
+  subscribeServiceWorkerPush,
+  useNotificationAudioUnlock,
+} from '@/features/notificationCenter'
+import { PushOptInPrompt, usePushOptIn } from '@/features/PushOptIn'
 
 const SIDEBAR_KEY = 'nhungocho.adminSidebarExpanded'
 
@@ -58,6 +64,10 @@ export function AdminLayout() {
   const title = adminPageTitle(location.pathname)
   const ready = state === 'success' && admin !== null
   const MoreIcon = ADMIN_MORE.icon
+  const pathnameRef = useRef(location.pathname)
+  pathnameRef.current = location.pathname
+  useNotificationAudioUnlock()
+  const pushOptIn = usePushOptIn('admin', ready)
 
   useEffect(() => {
     let cancelled = false
@@ -97,129 +107,120 @@ export function AdminLayout() {
     }
   }, [])
 
-  // Thông báo global cho admin: hoạt động trên mọi route (không chỉ /admin/chat).
-  // Khi đang ở màn chat, A10Chat xử lý riêng để tránh trùng.
+  // Thông báo in-app + âm thanh cho quán trên mọi route, không dựng lại kênh
+  // khi đổi route (dùng pathnameRef để biết đang ở chat hay không).
+  // - Route /admin/chat: chỉ in-app (không âm thanh).
+  // - Route khác (tab visible): in-app + âm thanh thông báo.
+  // - Tab ẩn/đóng: service worker hiện OS push; ở đây bỏ qua để không trùng.
   useEffect(() => {
     if (!ready) return
-    const autoSub = async () => {
-      const m = await import('@/data/push')
-      if (await m.isAdminPushSubscribed()) return
-      await m.subscribeAdminPush()
-    }
-    if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission().then((p) => {
-        if (p === 'granted') void autoSub()
-      })
-    } else if ('Notification' in window && Notification.permission === 'granted') {
-      void autoSub()
-    }
-
-    const lastNotified = new Map<number, number>()
-    // Coalesce nhiều tin nhắn mới trong cùng hội thoại thành 1 toast.
-    const pending = new Map<number, { count: number; latest: string; timer: ReturnType<typeof setTimeout> | null }>()
+    const timers = new Set<ReturnType<typeof setTimeout>>()
+    const pending = new Map<number, { count: number; latest: string; timer: ReturnType<typeof setTimeout> }>()
     const channels: ReturnType<typeof supabase.channel>[] = []
 
-    const routeTag = location.pathname.replace(/\W/g, '_')
+    const notify = (
+      key: string,
+      title: string,
+      body: string,
+      target: string,
+    ) => {
+      if (document.hidden) return
+      const inChat = pathnameRef.current === '/admin/chat'
+      showInAppNotification({
+        key,
+        title,
+        body,
+        sound: !inChat,
+        dedupeMs: key.startsWith('chat-') ? 4000 : 60_000,
+        onClick: () => navigate(target),
+      })
+    }
+
+    const unsubSw = subscribeServiceWorkerPush((payload) => {
+      if (!payload.url || !/^\/admin(\/|$)/.test(payload.url)) return
+      const key = payload.tag || `admin-push-${payload.notification_id ?? Date.now()}`
+      notify(
+        key,
+        payload.title || notificationTitle(payload.type),
+        payload.body || 'Bạn có thông báo mới.',
+        payload.url,
+      )
+    })
+
     const msgChannel = supabase
-      .channel(`admin-global-messages-${routeTag}`)
+      .channel('admin-global-messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
         const msg = payload.new as { id: number; conversation_id: number; sender: string; body: string }
         if (msg.sender !== 'customer') return
         const convId = msg.conversation_id
         const activeConv = (window as unknown as { __adminActiveConvId?: number | null }).__adminActiveConvId
-        if (activeConv === convId && !document.hidden) return
-        const now = Date.now()
-        const last = lastNotified.get(convId) ?? 0
-        if (now - last < 2000 && pending.has(convId)) {
-          // Đang trong cửa sổ coalesce → chỉ cập nhật.
-          const entry = pending.get(convId)!
-          entry.count += 1
-          entry.latest = msg.body
-          return
+        if (pathnameRef.current === '/admin/chat' && activeConv === convId && !document.hidden) return
+        if (document.hidden) return
+        const existing = pending.get(convId)
+        if (existing) {
+          existing.count += 1
+          existing.latest = msg.body
+          clearTimeout(existing.timer)
+          timers.delete(existing.timer)
         }
-        // Bắt đầu cửa sổ mới.
-        const entry = { count: 1, latest: msg.body, timer: null as ReturnType<typeof setTimeout> | null }
-        pending.set(convId, entry)
-        const flush = () => {
-          const e = pending.get(convId)
-          if (!e) return
+        const entry = existing ?? { count: 1, latest: msg.body, timer: setTimeout(() => {}, 0) }
+        entry.timer = setTimeout(() => {
           pending.delete(convId)
-          lastNotified.set(convId, Date.now())
-          const desc = e.count > 1
-            ? `${e.count} tin nhắn mới · ${e.latest.slice(0, 60)}`
-            : `Khách: ${e.latest.slice(0, 80)}`
-          toast.custom((t) => (
-            <div
-              onClick={() => { navigate(`/admin/chat?c=${convId}`); toast.dismiss(t) }}
-              style={{
-                background: 'var(--color-surface, #fff)',
-                color: 'var(--color-text, #1f1a14)',
-                border: '1px solid var(--color-border, #e5e0d8)',
-                borderRadius: '12px',
-                padding: '10px 14px',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-                cursor: 'pointer',
-                minWidth: '240px',
-                maxWidth: '360px',
-              }}
-            >
-              <div style={{ fontWeight: 700, marginBottom: 2 }}>Tin nhắn mới</div>
-              <div style={{ fontSize: 13, opacity: 0.85 }}>{desc}</div>
-            </div>
-          ), { id: 'admin-new-message', duration: 5000 })
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('Tin nhắn mới', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg', tag: `chat-${convId}` })
-          }
-        }
-        entry.timer = setTimeout(flush, 1200)
+          timers.delete(entry.timer)
+          const desc = entry.count > 1
+            ? `${entry.count} tin nhắn mới · ${entry.latest.slice(0, 60)}`
+            : `Khách: ${entry.latest.slice(0, 80)}`
+          notify(`chat-${convId}`, 'Tin nhắn mới', desc, adminNotificationTarget('message', convId))
+        }, 1200)
+        timers.add(entry.timer)
+        pending.set(convId, entry)
       })
       .subscribe()
     channels.push(msgChannel)
 
     const convChannel = supabase
-      .channel(`admin-global-conversations-${routeTag}`)
+      .channel('admin-global-conversations')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, (payload) => {
         const conv = payload.new as { id: number; customer_id: number | null }
         const desc = conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai'
-        toast.custom((t) => (
-          <div onClick={() => { navigate('/admin/chat'); toast.dismiss(t) }} style={{ background:'var(--color-surface,#fff)', color:'var(--color-text,#1f1a14)', border:'1px solid var(--color-border,#e5e0d8)', borderRadius:12, padding:'10px 14px', boxShadow:'0 4px 12px rgba(0,0,0,0.12)', cursor:'pointer', minWidth:240, maxWidth:360 }}>
-            <div style={{ fontWeight:700, marginBottom:2 }}>Hội thoại mới</div>
-            <div style={{ fontSize:13, opacity:0.85 }}>{desc}</div>
-          </div>
-        ), { id: 'admin-new-conv', duration: 5000 })
-        if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('Hội thoại mới', { body: desc, icon: '/icons/icon.svg' })
-        }
+        notify(`conversation-${conv.id}`, 'Hội thoại mới', desc, adminNotificationTarget('conversation'))
       })
       .subscribe()
     channels.push(convChannel)
 
-    // Đơn mới trên route khác dashboard (dashboard đã có listener riêng).
-    if (location.pathname !== '/admin') {
-      const orderChannel = supabase
-        .channel(`admin-global-orders-${routeTag}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
-          const order = payload.new as { id: number; status: string }
-          if (order.status !== 'new' && order.status !== 'request') return
-          const desc = `Đơn #${order.id}`
-          toast.custom((t) => (
-            <div onClick={() => { navigate('/admin'); toast.dismiss(t) }} style={{ background:'var(--color-surface,#fff)', color:'var(--color-text,#1f1a14)', border:'1px solid var(--color-border,#e5e0d8)', borderRadius:12, padding:'10px 14px', boxShadow:'0 4px 12px rgba(0,0,0,0.12)', cursor:'pointer', minWidth:240, maxWidth:360 }}>
-              <div style={{ fontWeight:700, marginBottom:2 }}>Đơn mới</div>
-              <div style={{ fontSize:13, opacity:0.85 }}>{desc}</div>
-            </div>
-          ), { id: 'admin-new-order', duration: 5000 })
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('Đơn mới', { body: desc, icon: '/icons/icon.svg' })
-          }
-        })
-        .subscribe()
-      channels.push(orderChannel)
-    }
+    const orderChannel = supabase
+      .channel('admin-global-orders')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
+        const order = payload.new as { id: number; status: string; code?: string }
+        if (order.status !== 'new' && order.status !== 'request') return
+        const code = order.code ?? String(order.id)
+        notify(`order-${order.id}`, 'Đơn mới', `Đơn #${code} vừa được đặt.`, adminNotificationTarget('order'))
+      })
+      .subscribe()
+    channels.push(orderChannel)
+
+    const eventChannel = supabase
+      .channel('admin-global-order-events')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_events' }, (payload) => {
+        const ev = payload.new as { order_id: number; event: string; data?: { reminder_count?: number } | null }
+        if (ev.event === 'proposal_accepted') {
+          notify(`proposal-${ev.order_id}`, 'Khách đồng ý đề xuất', `Đơn #${ev.order_id} đã đồng ý đề xuất.`, adminNotificationTarget('proposal', ev.order_id))
+        } else if (ev.event === 'proposal_rejected') {
+          notify(`proposal-${ev.order_id}`, 'Khách từ chối đề xuất', `Đơn #${ev.order_id} đã từ chối đề xuất và bị huỷ.`, adminNotificationTarget('proposal', ev.order_id))
+        } else if (ev.event === 'reminder_sent') {
+          const count = ev.data?.reminder_count ?? Date.now()
+          notify(`reminder-${ev.order_id}-${count}`, 'Nhắc đơn chưa duyệt', `Đơn #${ev.order_id} vẫn chưa được duyệt.`, adminNotificationTarget('order'))
+        }
+      })
+      .subscribe()
+    channels.push(eventChannel)
 
     return () => {
+      unsubSw()
+      for (const timer of timers) clearTimeout(timer)
       channels.forEach((ch) => { void supabase.removeChannel(ch) })
     }
-  }, [ready, location.pathname, navigate])
+  }, [ready, navigate])
 
   // (Fallback polling đã bỏ để tránh trùng thông báo với realtime.)
 
@@ -449,6 +450,15 @@ export function AdminLayout() {
             </nav>
           </div>
         ) : null}
+
+        <PushOptInPrompt
+          open={pushOptIn.open}
+          busy={pushOptIn.busy}
+          message={pushOptIn.message}
+          onEnable={() => void pushOptIn.enable()}
+          onDismiss={pushOptIn.dismiss}
+          audience="admin"
+        />
       </div>
     </AdminChromeContext.Provider>
   )

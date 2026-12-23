@@ -35,7 +35,7 @@ import type { OrderWithItems } from '@/data/orders'
 import { formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
 import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
-import { isOverdue, nextReminderAt } from '@/features/admin/reminders'
+import { isOverdue } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 
 type View = 'queue' | 'prep' | 'recent'
@@ -75,7 +75,6 @@ export function A02Dashboard() {
   const [reloadKey, setReloadKey] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
-  const soundOn = true
   const [prepOpen, setPrepOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const filterDialogRef = useRef<HTMLDivElement>(null)
@@ -92,10 +91,6 @@ export function A02Dashboard() {
   })
 
 
-  const knownIds = useRef<Set<number>>(new Set())
-  const firstLoad = useRef(true)
-  const lastRemindedAt = useRef<number | null>(null)
-  const reminderTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { status: realtimeStatus } = useRealtime({
     onChange: () => setReloadKey((key) => key + 1),
   })
@@ -118,14 +113,6 @@ export function A02Dashboard() {
         }
         if (cancelled) return
 
-        // FR-30: reo khi có đơn mới, không reo ở lần tải đầu.
-        const incoming = data.filter((order) => !knownIds.current.has(order.id))
-        for (const order of data) knownIds.current.add(order.id)
-        if (!firstLoad.current && incoming.length > 0 && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification('Đơn mới', { body: `${incoming.length} đơn mới cần xử lý`, icon: '/icons/icon.svg' })
-        }
-        firstLoad.current = false
-
         setOrders(data)
         setState(data.length === 0 ? 'empty' : 'success')
       } catch (err) {
@@ -138,38 +125,11 @@ export function A02Dashboard() {
     return () => {
       cancelled = true
     }
-  }, [view, reloadKey, soundOn])
+  }, [view, reloadKey])
 
   // (FR-28 pause toggle moved to A-08 settings.)
-
-  // FR-30/FR-45: nhắc quán mỗi 10 phút khi còn request chưa duyệt.
-  useEffect(() => {
-    if (reminderTimer.current) {
-      clearTimeout(reminderTimer.current)
-      reminderTimer.current = null
-    }
-    const remindable = orders.map((o) => ({
-      status: o.status,
-      awaiting_customer: o.awaiting_customer,
-      request_expires_at: o.request_expires_at,
-    }))
-    const next = nextReminderAt(remindable, lastRemindedAt.current)
-    if (next === null) return
-    const delay = Math.max(0, next - Date.now())
-    reminderTimer.current = setTimeout(() => {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('Nhắc đơn chưa duyệt', { body: 'Còn request chưa được xử lý.', icon: '/icons/icon.svg' })
-      }
-      lastRemindedAt.current = Date.now()
-      setReloadKey((key) => key + 1)
-    }, delay)
-    return () => {
-      if (reminderTimer.current) {
-        clearTimeout(reminderTimer.current)
-        reminderTimer.current = null
-      }
-    }
-  }, [orders, soundOn])
+  // FR-30/FR-45: nhắc request mỗi 10 phút do job_expire_requests (DB) gửi push
+  // + AdminLayout nhận order_events reminder_sent để hiện in-app, tránh trùng.
 
   const run = useCallback(async (orderId: number, action: () => Promise<void>) => {
     setActionError(null)

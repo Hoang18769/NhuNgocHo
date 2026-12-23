@@ -130,6 +130,8 @@ export async function changeCustomerPin(currentPin: string, newPin: string): Pro
 }
 
 export async function signOutCustomer(): Promise<void> {
+  const { cleanupCustomerPush } = await import('./push')
+  await cleanupCustomerPush()
   const { error } = await supabase.auth.signOut()
   if (error) throw new Error(error.message)
   clearPersonalCache()

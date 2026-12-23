@@ -94,12 +94,6 @@ export function C12Chat() {
   }, [])
 
   useEffect(() => {
-    if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission()
-    }
-  }, [])
-
-  useEffect(() => {
     void load()
   }, [load])
 
@@ -170,7 +164,7 @@ export function C12Chat() {
         (payload) => {
           const row = payload.new as Message
           setMessages((rows) => (rows.some((item) => item.id === row.id) ? rows : [...rows, row]))
-          // Thông báo native do CustomerLayout xử lý global, tránh trùng.
+          // Thông báo (in-app/sound hoặc OS push) do CustomerLayout xử lý global.
         },
       )
       .subscribe()

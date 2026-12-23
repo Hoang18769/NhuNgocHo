@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
   MessageSquareText,
@@ -14,9 +14,16 @@ import { ReceiptPanel } from '@/features/ReceiptPanel'
 import { NotificationPanel } from '@/features/NotificationPanel'
 import { useCart } from '@/features/cart'
 import { supabase } from '@/lib/supabase'
-import { toast } from 'sonner'
 import { getCurrentCustomer } from '@/data/customerAuth'
-import { ensureConversation } from '@/data/customerActivity'
+import { ensureConversation, fetchUnreadNotificationCount } from '@/data/customerActivity'
+import type { Notification } from '@/data/customerActivity'
+import { customerNotificationTarget, notificationTitle } from '@/lib/notificationText'
+import {
+  showInAppNotification,
+  subscribeServiceWorkerPush,
+  useNotificationAudioUnlock,
+} from '@/features/notificationCenter'
+import { PushOptInPrompt, usePushOptIn } from '@/features/PushOptIn'
 import {
   CUSTOMER_MORE_ICON,
   CUSTOMER_MORE_NAV,
@@ -53,9 +60,53 @@ export function CustomerLayout() {
   const moreOpen = morePath === location.pathname
   const [notifOpen, setNotifOpen] = useState(false)
   const [chatChromeHidden, setChatChromeHidden] = useState(false)
+  const [customerId, setCustomerId] = useState<number | null>(null)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const pathnameRef = useRef(location.pathname)
+  pathnameRef.current = location.pathname
 
   const moreActive = useMemo(() => isMoreRoute(location.pathname), [location.pathname])
   const MoreIcon = CUSTOMER_MORE_ICON
+  useNotificationAudioUnlock()
+  const pushOptIn = usePushOptIn('customer', customerId !== null)
+
+  // Theo dõi phiên đăng nhập khách để bật nhắc quyền + realtime thông báo.
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const customer = await getCurrentCustomer()
+        if (!cancelled) setCustomerId(customer?.id ?? null)
+      } catch {
+        if (!cancelled) setCustomerId(null)
+      }
+    }
+    void load()
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      void load()
+    })
+    return () => {
+      cancelled = true
+      data.subscription.unsubscribe()
+    }
+  }, [])
+
+  const refreshUnread = useMemo(
+    () => () => {
+      if (customerId === null) {
+        setUnreadCount(0)
+        return
+      }
+      void fetchUnreadNotificationCount()
+        .then((n) => setUnreadCount(n))
+        .catch(() => {})
+    },
+    [customerId],
+  )
+
+  useEffect(() => {
+    refreshUnread()
+  }, [refreshUnread, location.pathname])
 
   useEffect(() => {
     try {
@@ -65,85 +116,72 @@ export function CustomerLayout() {
     }
   }, [expanded])
 
-  // Thông báo global cho khách: hoạt động trên mọi route (không chỉ /chat).
+  // Thông báo in-app + âm thanh cho khách, không phụ thuộc route đang mở.
+  // - Route /chat: chỉ in-app (không âm thanh).
+  // - Route khác (tab visible): in-app + âm thanh thông báo.
+  // - Tab ẩn/đóng: service worker hiện OS push; ở đây bỏ qua để không trùng.
   useEffect(() => {
-    const autoSub = async () => {
-      const m = await import('@/data/push')
-      if (await m.isPushSubscribed()) return
-      await m.subscribePush()
-    }
-    if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission().then((p) => {
-        if (p === 'granted') void autoSub()
-      })
-    } else if ('Notification' in window && Notification.permission === 'granted') {
-      void autoSub()
-    }
+    if (customerId === null) return
     let cancelled = false
     let channel: ReturnType<typeof supabase.channel> | null = null
-    let pendingCustomer: { count: number; latest: string; timer: ReturnType<typeof setTimeout> | null } | null = null
+
+    const showNotification = (key: string, title: string, body: string, target: string) => {
+      if (document.hidden) return
+      const inChat = pathnameRef.current === '/chat'
+      showInAppNotification({
+        key,
+        title,
+        body,
+        sound: !inChat,
+        dedupeMs: key.startsWith('notification-') ? 60_000 : 4000,
+        onClick: () => navigate(target),
+      })
+    }
+
+    const unsubSw = subscribeServiceWorkerPush((payload) => {
+      if (payload.url && /^\/admin(\/|$)/.test(payload.url)) return
+      const key = payload.tag
+        || (payload.notification_id ? `notification-${payload.notification_id}` : `push-${Date.now()}`)
+      showNotification(
+        key,
+        payload.title || notificationTitle(payload.type),
+        payload.body || 'Bạn có thông báo mới.',
+        payload.url || customerNotificationTarget(payload.type),
+      )
+    })
+
     void (async () => {
       try {
-        const customer = await getCurrentCustomer()
-        if (cancelled || !customer) return
-        const conv = await ensureConversation()
+        await ensureConversation()
         if (cancelled) return
-        const convId = conv.id
         channel = supabase
-          .channel(`customer-global-chat-${convId}`)
-          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${convId}` }, (payload) => {
-            const row = payload.new as { id: number; sender: string; body: string }
-            if (row.sender !== 'staff') return
-            const onChatVisible = location.pathname === '/chat' && !document.hidden
-            if (onChatVisible) return
-            // Coalesce: gom nhiều tin nhắn mới thành 1 toast.
-            if (!pendingCustomer) {
-              pendingCustomer = { count: 0, latest: '', timer: null }
-            }
-            pendingCustomer.count += 1
-            pendingCustomer.latest = row.body
-            if (pendingCustomer.timer) clearTimeout(pendingCustomer.timer)
-            pendingCustomer.timer = setTimeout(() => {
-              const e = pendingCustomer
-              if (!e) return
-              const desc = e.count > 1
-                ? `${e.count} tin nhắn mới · ${e.latest.slice(0, 60)}`
-                : e.latest.slice(0, 80)
-              toast.custom((t) => (
-                <div
-                  onClick={() => { navigate('/chat'); toast.dismiss(t) }}
-                  style={{
-                    background: 'var(--color-surface, #fff)',
-                    color: 'var(--color-text, #1f1a14)',
-                    border: '1px solid var(--color-border, #e5e0d8)',
-                    borderRadius: '12px',
-                    padding: '10px 14px',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-                    cursor: 'pointer',
-                    minWidth: '240px',
-                    maxWidth: '360px',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, marginBottom: 2 }}>Quán trả lời</div>
-                  <div style={{ fontSize: 13, opacity: 0.85 }}>{desc}</div>
-                </div>
-              ), { id: 'customer-new-message', duration: 5000 })
-              if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('Quán trả lời', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg' })
-              }
-              pendingCustomer = null
-            }, 1200)
-          })
+          .channel(`customer-notifications-${customerId}`)
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${customerId}` },
+            (payload) => {
+              const row = payload.new as Notification
+              if (row.read_at === null) setUnreadCount((count) => count + 1)
+              showNotification(
+                `notification-${row.id}`,
+                notificationTitle(row.type),
+                row.body,
+                customerNotificationTarget(row.type, row.order_id),
+              )
+            },
+          )
           .subscribe()
       } catch {
         // Bỏ qua; không chặn render.
       }
     })()
+
     return () => {
       cancelled = true
+      unsubSw()
       if (channel) void supabase.removeChannel(channel)
     }
-  }, [location.pathname, navigate])
+  }, [customerId, navigate])
 
   // Reset ẩn header/bottom-nav khi rời trang chat.
   useEffect(() => {
@@ -184,6 +222,9 @@ export function CustomerLayout() {
             onClick={() => setNotifOpen(true)}
           >
             <Bell />
+            {unreadCount > 0 ? (
+              <span className="icon-button__badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -330,7 +371,22 @@ export function CustomerLayout() {
       </button>
 
       <ReceiptPanel open={isOpen} onClose={close} />
-      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
+      <NotificationPanel
+        open={notifOpen}
+        onClose={() => {
+          setNotifOpen(false)
+          refreshUnread()
+        }}
+        onChanged={refreshUnread}
+      />
+      <PushOptInPrompt
+        open={pushOptIn.open}
+        busy={pushOptIn.busy}
+        message={pushOptIn.message}
+        onEnable={() => void pushOptIn.enable()}
+        onDismiss={pushOptIn.dismiss}
+        audience="customer"
+      />
     </div>
   )
 }

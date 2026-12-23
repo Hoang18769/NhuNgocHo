@@ -80,6 +80,15 @@ export async function fetchNotifications(): Promise<Notification[]> {
   return data ?? []
 }
 
+export async function fetchUnreadNotificationCount(): Promise<number> {
+  const { count, error } = await supabase
+    .from('notifications')
+    .select('id', { count: 'exact', head: true })
+    .is('read_at', null)
+  if (error) throw new Error(error.message)
+  return count ?? 0
+}
+
 export async function markNotificationRead(id: number): Promise<void> {
   const { error } = await supabase
     .from('notifications')

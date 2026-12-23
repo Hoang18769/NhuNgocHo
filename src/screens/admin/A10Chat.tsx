@@ -82,13 +82,6 @@ export function A10Chat() {
   const messagesRef = useRef<HTMLDivElement>(null)
   const stickToBottomRef = useRef(true)
 
-  // Xin quyền thông báo khi mở trang chat
-  useEffect(() => {
-    if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission()
-    }
-  }, [])
-
   // Tải danh sách hội thoại
   useEffect(() => {
     let cancelled = false
@@ -178,6 +171,9 @@ export function A10Chat() {
   // Đồng bộ active conversation id cho AdminLayout (để không thông báo trùng).
   useEffect(() => {
     ;(window as unknown as { __adminActiveConvId?: number | null }).__adminActiveConvId = activeId
+    return () => {
+      ;(window as unknown as { __adminActiveConvId?: number | null }).__adminActiveConvId = null
+    }
   }, [activeId])
 
   // Realtime: lắng nghe tin nhắn mới trong hội thoại đang xem
@@ -194,14 +190,7 @@ export function A10Chat() {
             if (prev.some((m) => m.id === newMsg.id)) return prev
             return [...prev, newMsg]
           })
-          // Hiện thông báo nếu tab không focus
-          if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-            new Notification('Tin nhắn mới', {
-              body: newMsg.body.slice(0, 100),
-              icon: '/icons/icon.svg',
-              tag: `chat-${activeId}`,
-            })
-          }
+          // Thông báo (in-app/sound hoặc OS push) do AdminLayout xử lý.
         },
       )
       .subscribe()
@@ -301,9 +290,6 @@ export function A10Chat() {
       <div className="admin-panel admin-chat-panel" data-view={view}>
         {/* Danh sách hội thoại (trái) */}
         <div className="admin-chat-list">
-          <p className="admin-field__hint" style={{ padding: '0.5rem 0.75rem', margin: 0 }}>
-            Thông báo in-app (toast/sound) hoạt động khi trang admin đang mở. Không có thông báo đẩy OS cho admin.
-          </p>
           <ScreenState
             state={state}
             errorMessage={error ?? 'Không tải được hội thoại.'}

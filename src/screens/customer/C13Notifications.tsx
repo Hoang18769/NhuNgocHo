@@ -14,6 +14,7 @@ import { notifyError } from '@/lib/notify'
 import { formatDateTime } from '@/lib/datetime'
 import { isPushSupported, isPushSubscribed, subscribePush, unsubscribePush } from '@/data/push'
 import { supabase } from '@/lib/supabase'
+import { customerNotificationTarget, notificationTitle } from '@/lib/notificationText'
 
 const ICONS = { order: PackageCheck, ready: Truck, offer: Tag } as const
 
@@ -195,7 +196,7 @@ export function C13Notifications() {
                   <span className="customer-notification__icon"><Icon aria-hidden="true" /></span>
                   <div className="customer-notification__body">
                     <div className="customer-notification__heading">
-                      <strong>{notice.type}</strong>
+                      <strong>{notificationTitle(notice.type)}</strong>
                       {isUnread ? <span aria-label="Chưa đọc" /> : null}
                     </div>
                     <p>{notice.body}</p>
@@ -205,7 +206,8 @@ export function C13Notifications() {
                     type="button"
                     onClick={() => {
                       void markRead(notice.id)
-                      if (notice.order_id) navigate(`/orders`)
+                      const target = customerNotificationTarget(notice.type, notice.order_id)
+                      if (target !== '/notifications') navigate(target)
                     }}
                     className="customer-notification__link"
                     aria-label={isUnread ? 'Đánh dấu đã đọc' : 'Xem đơn'}
@@ -219,7 +221,7 @@ export function C13Notifications() {
         )}
       </CustomerPanel>
 
-      <CustomerPanel title="Thông báo trên thiết bị" description="Bật quyền trong trình duyệt để nhận cập nhật khi không mở trang.">
+      <CustomerPanel title="Thông báo trên thiết bị" description="Chỉ cần cấp quyền thông báo: trong ứng dụng sẽ hiện thông báo, khi không mở ứng dụng điện thoại sẽ nhận thông báo đẩy.">
         {pushSupported ? (
           <div className="customer-push-toggle">
             <button
@@ -233,8 +235,8 @@ export function C13Notifications() {
             {pushMessage ? <p className="customer-form-message" role="status">{pushMessage}</p> : null}
             <p className="customer-inline-note">
               {pushSubscribed
-                ? 'Bạn sẽ nhận thông báo khi đơn hàng thay đổi trạng thái.'
-                : 'Bật để nhận thông báo ngay cả khi không mở trang.'}
+                ? 'Bạn sẽ nhận thông báo đơn hàng và tin nhắn từ quán cả khi không mở ứng dụng.'
+                : 'Bật một lần để nhận thông báo khi đóng ứng dụng hoặc tắt màn hình.'}
             </p>
           </div>
         ) : (
@@ -254,10 +256,10 @@ export function C13Notifications() {
 
       <CustomerPanel title="Điều kiện nhận thông báo" description="Để biết khi nào bạn sẽ nhận được thông báo.">
         <ul className="customer-inline-note" style={{ paddingLeft: '1.25rem', margin: 0 }}>
-          <li><strong>Thông báo đẩy (OS):</strong> hoạt động kể cả khi đóng tab/cửa sổ, miễn là đã bật "Bật thông báo đẩy" và trình duyệt cho phép. Áp dụng cho cập nhật đơn hàng và tin nhắn mới từ quán.</li>
-          <li><strong>Trong ứng dụng:</strong> chỉ khi đang mở trang web; nếu tab ẩn, trình duyệt vẫn hiện thông báo native (nếu đã cấp quyền).</li>
-          <li><strong>Chat:</strong> tin nhắn mới từ quán → thông báo đẩy (nếu đã bật) + cập nhật live khi mở trang Chat. Hội thoại vãng lai (chưa đăng nhập) không có thông báo đẩy.</li>
-          <li><strong>Đơn hàng:</strong> khi quán duyệt/hủy đơn hoặc món sẵn sàng → thông báo đẩy.</li>
+          <li><strong>Khi đang mở ứng dụng:</strong> thông báo hiện trong app kèm âm thanh thông báo. Riêng khi đang ở trang Chat thì chỉ hiện thông báo trong app, không phát âm thanh.</li>
+          <li><strong>Khi không mở tab hoặc đóng ứng dụng:</strong> điện thoại nhận thông báo đẩy (OS), miễn là đã cấp quyền thông báo cho trình duyệt/ứng dụng.</li>
+          <li><strong>Chat:</strong> tin nhắn mới từ quán hiện ngay trong app; khi đóng ứng dụng sẽ nhận thông báo đẩy. Hội thoại vãng lai (chưa đăng nhập) không có thông báo đẩy.</li>
+          <li><strong>Đơn hàng:</strong> khi quán duyệt, huỷ, gửi đề xuất, cộng thời gian hoặc món sẵn sàng sẽ có thông báo.</li>
         </ul>
       </CustomerPanel>
     </CustomerPage>

@@ -20,6 +20,17 @@ interface PushPayload {
   url?: string
   tag?: string
   icon?: string
+  notification_id?: number
+  type?: string
+}
+
+function targetIsAdmin(url: string): boolean {
+  try {
+    const parsed = new URL(url, self.location.origin)
+    return parsed.pathname === '/admin' || parsed.pathname.startsWith('/admin/')
+  } catch {
+    return url.startsWith('/admin')
+  }
 }
 
 self.addEventListener('push', (event: PushEvent) => {
@@ -30,17 +41,41 @@ self.addEventListener('push', (event: PushEvent) => {
     payload = { body: event.data?.text() ?? '' }
   }
 
+  const targetUrl = payload.url || '/'
+  const wantAdmin = targetIsAdmin(targetUrl)
   const title = payload.title || 'Như Ngọc Hồ'
   const options: NotificationOptions = {
     body: payload.body || 'Bạn có thông báo mới.',
     icon: payload.icon || '/icons/icon.svg',
     badge: '/icons/icon.svg',
     tag: payload.tag || 'nhungocho-notification',
-    data: { url: payload.url || '/' },
+    data: { url: targetUrl, notification_id: payload.notification_id, type: payload.type },
     requireInteraction: false,
   }
 
-  event.waitUntil(self.registration.showNotification(title, options))
+  event.waitUntil(
+    (async () => {
+      // Nếu app đang mở và tab đang hiển thị đúng vai trò (quán/khách) thì để
+      // client tự hiện thông báo in-app + âm thanh; không bắn thêm OS notification.
+      // Tab ẩn hoặc đã đóng → hiện OS notification để điện thoại vẫn báo.
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const target = clients.find((client) => {
+        if (client.visibilityState !== 'visible') return false
+        try {
+          const path = new URL(client.url).pathname
+          const isAdminClient = path === '/admin' || path.startsWith('/admin/')
+          return isAdminClient === wantAdmin
+        } catch {
+          return false
+        }
+      })
+      if (target) {
+        target.postMessage({ type: 'nhungocho-push', payload })
+        return
+      }
+      await self.registration.showNotification(title, options)
+    })(),
+  )
 })
 
 self.addEventListener('notificationclick', (event: NotificationEvent) => {

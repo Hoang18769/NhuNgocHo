@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { playNotificationSound } from '@/features/notificationCenter'
 
 export type RealtimeStatus = 'connecting' | 'live' | 'lost'
 
@@ -131,25 +132,7 @@ export function useWakeLock(): { active: boolean; error: string | null } {
   return { active, error }
 }
 
-/** Ảnh reo: một tiếng bíp ngắn, không cần file âm thanh. */
+/** Giữ tên cũ cho C-07; dùng chung âm báo kiểu notification. */
 export function playNewOrderSound(): void {
-  if (typeof window === 'undefined') return
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!Ctor) return
-  try {
-    const ctx = new Ctor()
-    const oscillator = ctx.createOscillator()
-    const gain = ctx.createGain()
-    oscillator.type = 'sine'
-    oscillator.frequency.setValueAtTime(880, ctx.currentTime)
-    gain.gain.setValueAtTime(0.15, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
-    oscillator.connect(gain)
-    gain.connect(ctx.destination)
-    oscillator.start()
-    oscillator.stop(ctx.currentTime + 0.4)
-    oscillator.onended = () => void ctx.close()
-  } catch {
-    // Trình duyệt chặn âm thanh trước khi người dùng chạm trang: bỏ qua.
-  }
+  playNotificationSound()
 }

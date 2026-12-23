@@ -50,6 +50,8 @@ export async function signInAdmin(email: string, password: string): Promise<Curr
 }
 
 export async function signOutAdmin(): Promise<void> {
+  const { cleanupAdminPush } = await import('./push')
+  await cleanupAdminPush()
   const { error } = await supabase.auth.signOut()
   if (error) throw new Error(error.message)
 }

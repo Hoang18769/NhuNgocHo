@@ -1,9 +1,13 @@
 // FR-20: Web Push client — bật/tắt thông báo đẩy.
 //
-// Sử dụng VAPID public key từ env (VITE_VAPID_PUBLIC_KEY).
-// Subscription lưu vào DB qua RPC upsert_push_subscription / delete_push_subscription.
+// Sử dụng VAPID public key từ env (VITE_VAPID_PUBLIC_KEY) hoặc lấy từ send-push.
+// Subscription lưu vào DB qua RPC upsert_push_subscription /
+// upsert_admin_push_subscription. Mỗi endpoint chỉ thuộc một vai trò.
 
 import { supabase } from '@/lib/supabase'
+
+export type PushRole = 'customer' | 'admin'
+export type PushResult = { ok: boolean; error?: string }
 
 /** Chuyển base64url → Uint8Array (cho applicationServerKey). */
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -13,6 +17,11 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const arr = new Uint8Array(raw.length)
   for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i)
   return arr
+}
+
+function keyToBase64(key: ArrayBuffer | null): string | null {
+  if (!key) return null
+  return btoa(String.fromCharCode(...new Uint8Array(key)))
 }
 
 /** Trình duyệt có hỗ trợ Web Push không. */
@@ -31,7 +40,7 @@ export function getPushPermission(): NotificationPermission {
   return Notification.permission
 }
 
-/** Kiểm tra đã subscribe chưa. */
+/** Kiểm tra đã subscribe chưa (trên trình duyệt). */
 export async function isPushSubscribed(): Promise<boolean> {
   if (!isPushSupported()) return false
   try {
@@ -63,37 +72,47 @@ async function getVapidPublicKey(): Promise<string | null> {
   }
 }
 
-/** Bật thông báo đẩy: xin quyền → subscribe → lưu vào DB. */
-export async function subscribePush(): Promise<{ ok: boolean; error?: string }> {
+/**
+ * Lấy (hoặc tạo) subscription và lưu vào bảng đúng vai trò.
+ * `prompt`: true khi người dùng vừa bấm nút (được gọi requestPermission);
+ * false khi quyền đã cấp sẵn (đồng bộ lại subscription không hiện popup).
+ */
+async function saveSubscription(role: PushRole, prompt: boolean): Promise<PushResult> {
   if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
 
   const vapidKey = await getVapidPublicKey()
   if (!vapidKey) return { ok: false, error: 'VAPID_KEY_MISSING' }
 
   try {
-    const permission = await Notification.requestPermission()
-    if (permission !== 'granted') return { ok: false, error: 'PERMISSION_DENIED' }
+    if (Notification.permission === 'default') {
+      if (!prompt) return { ok: false, error: 'PERMISSION_DENIED' }
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') return { ok: false, error: 'PERMISSION_DENIED' }
+    } else if (Notification.permission !== 'granted') {
+      return { ok: false, error: 'PERMISSION_DENIED' }
+    }
 
     const reg = await navigator.serviceWorker.ready
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
-    })
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+      })
+    }
 
-    const p256dh = btoa(String.fromCharCode(...new Uint8Array(sub.getKey('p256dh')!)))
-    const auth = btoa(String.fromCharCode(...new Uint8Array(sub.getKey('auth')!)))
+    const p256dh = keyToBase64(sub.getKey('p256dh'))
+    const auth = keyToBase64(sub.getKey('auth'))
+    if (!p256dh || !auth) return { ok: false, error: 'SUBSCRIBE_FAILED' }
 
-    const { error } = await supabase.rpc('upsert_push_subscription', {
+    const rpcName = role === 'admin' ? 'upsert_admin_push_subscription' : 'upsert_push_subscription'
+    const { error } = await supabase.rpc(rpcName, {
       p_endpoint: sub.endpoint,
       p_p256dh: p256dh,
       p_auth: auth,
       p_user_agent: navigator.userAgent,
     })
-    if (error) {
-      // Huỷ subscription nếu lưu DB thất bại
-      await sub.unsubscribe()
-      return { ok: false, error: error.message }
-    }
+    if (error) return { ok: false, error: error.message }
 
     return { ok: true }
   } catch (err) {
@@ -101,10 +120,22 @@ export async function subscribePush(): Promise<{ ok: boolean; error?: string }> 
   }
 }
 
-/** Tắt thông báo đẩy: huỷ subscription → xoá khỏi DB. */
-export async function unsubscribePush(): Promise<{ ok: boolean; error?: string }> {
-  if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
+/** Bật thông báo đẩy cho khách: xin quyền (nếu cần) → subscribe → lưu DB. */
+export async function subscribePush(): Promise<PushResult> {
+  return saveSubscription('customer', true)
+}
 
+/** Đồng bộ subscription khách khi quyền đã được cấp (không hiện popup). */
+export async function ensurePushSubscription(): Promise<PushResult> {
+  if (!isPushSupported() || Notification.permission !== 'granted') {
+    return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
+  }
+  return saveSubscription('customer', false)
+}
+
+/** Tắt thông báo đẩy khách: xoá DB → huỷ subscription trình duyệt. */
+export async function unsubscribePush(): Promise<PushResult> {
+  if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
   try {
     const reg = await navigator.serviceWorker.ready
     const sub = await reg.pushManager.getSubscription()
@@ -115,6 +146,19 @@ export async function unsubscribePush(): Promise<{ ok: boolean; error?: string }
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'UNSUBSCRIBE_FAILED' }
+  }
+}
+
+/** Dọn push khách khi đăng xuất (gọi trước signOut để RPC còn quyền). */
+export async function cleanupCustomerPush(): Promise<void> {
+  if (!isPushSupported()) return
+  try {
+    const reg = await navigator.serviceWorker.ready
+    const sub = await reg.pushManager.getSubscription()
+    if (!sub) return
+    await supabase.rpc('delete_push_subscription', { p_endpoint: sub.endpoint })
+  } catch {
+    // Bỏ qua lỗi mạng; upsert lần sau sẽ ghi đè chủ sở hữu endpoint.
   }
 }
 
@@ -133,43 +177,20 @@ export async function isAdminPushSubscribed(): Promise<boolean> {
 }
 
 /** Bật thông báo đẩy cho admin. */
-export async function subscribeAdminPush(): Promise<{ ok: boolean; error?: string }> {
-  if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
+export async function subscribeAdminPush(): Promise<PushResult> {
+  return saveSubscription('admin', true)
+}
 
-  const vapidKey = await getVapidPublicKey()
-  if (!vapidKey) return { ok: false, error: 'VAPID_KEY_MISSING' }
-
-  try {
-    const permission = await Notification.requestPermission()
-    if (permission !== 'granted') return { ok: false, error: 'PERMISSION_DENIED' }
-
-    const reg = await navigator.serviceWorker.ready
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
-    })
-
-    const p256dh = btoa(String.fromCharCode(...new Uint8Array(sub.getKey('p256dh')!)))
-    const auth = btoa(String.fromCharCode(...new Uint8Array(sub.getKey('auth')!)))
-
-    const { error } = await supabase.rpc('upsert_admin_push_subscription', {
-      p_endpoint: sub.endpoint,
-      p_p256dh: p256dh,
-      p_auth: auth,
-      p_user_agent: navigator.userAgent,
-    })
-    if (error) {
-      await sub.unsubscribe()
-      return { ok: false, error: error.message }
-    }
-    return { ok: true }
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'SUBSCRIBE_FAILED' }
+/** Đồng bộ subscription admin khi quyền đã được cấp (không hiện popup). */
+export async function ensureAdminPushSubscription(): Promise<PushResult> {
+  if (!isPushSupported() || Notification.permission !== 'granted') {
+    return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
   }
+  return saveSubscription('admin', false)
 }
 
 /** Tắt thông báo đẩy cho admin. */
-export async function unsubscribeAdminPush(): Promise<{ ok: boolean; error?: string }> {
+export async function unsubscribeAdminPush(): Promise<PushResult> {
   if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
   try {
     const reg = await navigator.serviceWorker.ready
@@ -181,5 +202,18 @@ export async function unsubscribeAdminPush(): Promise<{ ok: boolean; error?: str
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'UNSUBSCRIBE_FAILED' }
+  }
+}
+
+/** Dọn push admin khi đăng xuất (gọi trước signOutAdmin để RPC còn quyền). */
+export async function cleanupAdminPush(): Promise<void> {
+  if (!isPushSupported()) return
+  try {
+    const reg = await navigator.serviceWorker.ready
+    const sub = await reg.pushManager.getSubscription()
+    if (!sub) return
+    await supabase.rpc('delete_admin_push_subscription', { p_endpoint: sub.endpoint })
+  } catch {
+    // Bỏ qua lỗi mạng.
   }
 }
