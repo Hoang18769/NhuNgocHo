@@ -17,7 +17,7 @@ function getAudioCtor(): typeof AudioContext | null {
 }
 
 function getAudioContext(): AudioContext | null {
-  if (audioCtx) return audioCtx
+  if (audioCtx && audioCtx.state !== 'closed') return audioCtx
   const Ctor = getAudioCtor()
   if (!Ctor) return null
   try {
@@ -28,56 +28,95 @@ function getAudioContext(): AudioContext | null {
   return audioCtx
 }
 
+/** Phát một mẫu im lặng để mở khoá Web Audio trên iOS/Safari trong cử chỉ đầu. */
+function primeAudioContext(ctx: AudioContext): void {
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(ctx.destination)
+    source.start(0)
+  } catch {
+    // Không quan trọng; resume() vẫn là đường chính.
+  }
+}
+
+function unlockAudio(): void {
+  const ctx = getAudioContext()
+  if (!ctx) return
+  primeAudioContext(ctx)
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+}
+
 /** Mở khoá AudioContext theo cử chỉ người dùng đầu tiên (chính sách autoplay). */
 export function installNotificationAudioUnlock(): () => void {
   if (typeof window === 'undefined' || unlockInstalled) return () => {}
   unlockInstalled = true
-  const unlock = () => {
+  // capture=true để không bị phần tử nào chặn sự kiện trước khi tới window.
+  const onVisible = () => {
+    if (document.visibilityState !== 'visible') return
     const ctx = getAudioContext()
     if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
   }
-  window.addEventListener('pointerdown', unlock, { passive: true })
-  window.addEventListener('keydown', unlock)
-  window.addEventListener('touchstart', unlock, { passive: true })
+  window.addEventListener('pointerdown', unlockAudio, { passive: true, capture: true })
+  window.addEventListener('keydown', unlockAudio, { capture: true })
+  window.addEventListener('touchstart', unlockAudio, { passive: true, capture: true })
+  document.addEventListener('visibilitychange', onVisible)
   return () => {
-    window.removeEventListener('pointerdown', unlock)
-    window.removeEventListener('keydown', unlock)
-    window.removeEventListener('touchstart', unlock)
+    window.removeEventListener('pointerdown', unlockAudio, { capture: true })
+    window.removeEventListener('keydown', unlockAudio, { capture: true })
+    window.removeEventListener('touchstart', unlockAudio, { capture: true })
+    document.removeEventListener('visibilitychange', onVisible)
     unlockInstalled = false
   }
 }
 
+function scheduleNotificationTone(ctx: AudioContext): void {
+  const now = ctx.currentTime + 0.01
+  const master = ctx.createGain()
+  master.gain.setValueAtTime(0.0001, now)
+  master.gain.exponentialRampToValueAtTime(0.22, now + 0.02)
+  master.gain.exponentialRampToValueAtTime(0.22, now + 0.2)
+  master.gain.exponentialRampToValueAtTime(0.0001, now + 0.55)
+  master.connect(ctx.destination)
+
+  const first = ctx.createOscillator()
+  first.type = 'sine'
+  first.frequency.setValueAtTime(880, now)
+  first.connect(master)
+  first.start(now)
+  first.stop(now + 0.2)
+
+  const second = ctx.createOscillator()
+  second.type = 'sine'
+  second.frequency.setValueAtTime(1318.5, now + 0.18)
+  second.connect(master)
+  second.start(now + 0.18)
+  second.stop(now + 0.55)
+}
+
 /**
- * Phát âm thanh thông báo: hai nốt ngắn (cuối 5 xuống 3? không — đi lên nhẹ)
- * để phân biệt với âm thanh phát media. Không ném lỗi nếu trình duyệt chặn.
+ * Phát âm thanh thông báo: hai nốt ngắn đi lên để phân biệt với âm thanh media.
+ * Nếu AudioContext còn suspended thì đợi resume() xong mới phát; không ném lỗi.
  */
 export function playNotificationSound(): void {
   const ctx = getAudioContext()
   if (!ctx) return
+  const play = () => {
+    try {
+      if (ctx.state === 'running') scheduleNotificationTone(ctx)
+    } catch {
+      // Trình duyệt chặn âm thanh: bỏ qua.
+    }
+  }
+  if (ctx.state === 'running') {
+    play()
+    return
+  }
   try {
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
-    const now = ctx.currentTime
-    const gain = ctx.createGain()
-    gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45)
-    gain.connect(ctx.destination)
-
-    const first = ctx.createOscillator()
-    first.type = 'sine'
-    first.frequency.setValueAtTime(880, now)
-    const second = ctx.createOscillator()
-    second.type = 'sine'
-    second.frequency.setValueAtTime(1318.5, now + 0.14)
-
-    first.connect(gain)
-    second.connect(gain)
-    first.start(now)
-    first.stop(now + 0.16)
-    second.start(now + 0.14)
-    second.stop(now + 0.45)
+    void ctx.resume().then(play).catch(() => {})
   } catch {
-    // Trình duyệt chặn âm thanh: bỏ qua.
+    // Bỏ qua.
   }
 }
 

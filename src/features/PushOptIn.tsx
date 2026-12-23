@@ -4,12 +4,14 @@ import {
   ensurePushSubscription,
   getPushPermission,
   isPushSupported,
+  prefetchVapidPublicKey,
   subscribeAdminPush,
   subscribePush,
   type PushRole,
 } from '@/data/push'
 
 const DISMISS_KEY_PREFIX = 'nhungocho.pushOptInDismissed.'
+const lastSyncedAt: Partial<Record<PushRole, number>> = {}
 
 function dismissKey(role: PushRole): string {
   return `${DISMISS_KEY_PREFIX}${role}`
@@ -21,6 +23,10 @@ function wasDismissed(role: PushRole): boolean {
   } catch {
     return false
   }
+}
+
+function ensureForRole(role: PushRole) {
+  return role === 'admin' ? ensureAdminPushSubscription() : ensurePushSubscription()
 }
 
 export type PushOptInState = {
@@ -48,17 +54,50 @@ export function usePushOptIn(role: PushRole, active: boolean): PushOptInState {
       return
     }
     if (!isPushSupported()) return
+    prefetchVapidPublicKey()
+    let cancelled = false
 
-    const permission = getPushPermission()
-    if (permission === 'granted') {
-      setOpen(false)
-      void (role === 'admin' ? ensureAdminPushSubscription() : ensurePushSubscription())
-      return
+    const syncGranted = (force: boolean) => {
+      const now = Date.now()
+      const last = lastSyncedAt[role]
+      if (!force && last && now - last < 60_000) return
+      void ensureForRole(role).then((result) => {
+        if (cancelled) return
+        if (result.ok) {
+          lastSyncedAt[role] = Date.now()
+          setMessage(null)
+        } else {
+          setMessage('Chưa đồng bộ được thông báo đẩy trên thiết bị này. Hãy thử lại.')
+        }
+      })
     }
-    if (permission === 'default' && !wasDismissed(role)) {
-      setOpen(true)
-    } else {
-      setOpen(false)
+
+    const check = () => {
+      if (cancelled || !isPushSupported()) return
+      const permission = getPushPermission()
+      if (permission === 'granted') {
+        setOpen(false)
+        syncGranted(false)
+        return
+      }
+      if (permission === 'default' && !wasDismissed(role)) {
+        setOpen(true)
+      } else {
+        setOpen(false)
+      }
+    }
+
+    check()
+    // Quay lại app sau khi cấp quyền trong cài đặt trình duyệt → tự đồng bộ.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
     }
   }, [role, active])
 
@@ -68,6 +107,7 @@ export function usePushOptIn(role: PushRole, active: boolean): PushOptInState {
     try {
       const result = await (role === 'admin' ? subscribeAdminPush() : subscribePush())
       if (result.ok) {
+        lastSyncedAt[role] = Date.now()
         setOpen(false)
         return
       }
@@ -136,10 +176,13 @@ export function PushOptInPrompt({
       }}
     >
       {message ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <p style={{ margin: 0, fontSize: 13, flex: 1 }} role="status">{message}</p>
           <button type="button" className="button button--ghost button--sm" onClick={onDismiss}>
             Đóng
+          </button>
+          <button type="button" className="button button--primary button--sm" onClick={onEnable} disabled={busy}>
+            {busy ? 'Đang thử…' : 'Thử lại'}
           </button>
         </div>
       ) : (

@@ -39,6 +39,8 @@ export function C12Chat() {
   const endRef = useRef<HTMLDivElement | null>(null)
   const messagesRef = useRef<HTMLDivElement | null>(null)
   const stickToBottomRef = useRef(true)
+  // Bỏ qua scroll do chính layout đổi (ẩn/hiện header) hoặc auto-scroll gây ra.
+  const suppressChromeUntilRef = useRef(0)
 
   const [isGuest, setIsGuest] = useState(false)
   const [guestToken, setGuestToken] = useState<string | null>(null)
@@ -175,10 +177,12 @@ export function C12Chat() {
 
   useEffect(() => {
     if (!stickToBottomRef.current) return
-    const node = endRef.current
-    if (!node) return
+    const el = messagesRef.current
+    if (!el) return
     const frame = requestAnimationFrame(() => {
-      node.scrollIntoView({ behavior: 'auto', block: 'end' })
+      suppressChromeUntilRef.current = performance.now() + 400
+      // Chỉ cuộn khung tin nhắn, không dùng scrollIntoView (tránh cuộn cả trang).
+      el.scrollTop = el.scrollHeight
     })
     return () => cancelAnimationFrame(frame)
   }, [messages])
@@ -200,26 +204,47 @@ export function C12Chat() {
     const el = messagesRef.current
     if (!el) return
     let lastY = el.scrollTop
+    let hidden = false
     let ticking = false
+    const emit = (next: boolean) => {
+      if (next === hidden) return
+      hidden = next
+      // Header có transition 220ms làm đổi chiều cao khung chat; chốt cửa sổ
+      // bỏ qua để scroll sinh ra từ layout không kích hoạt ẩn/hiện vòng lặp.
+      suppressChromeUntilRef.current = performance.now() + 450
+      window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: next } }))
+    }
     const onScroll = () => {
       if (ticking) return
       ticking = true
       requestAnimationFrame(() => {
+        ticking = false
         const y = el.scrollTop
+        if (performance.now() < suppressChromeUntilRef.current) {
+          lastY = y
+          return
+        }
+        if (el.scrollHeight <= el.clientHeight + 4) {
+          lastY = y
+          emit(false)
+          return
+        }
         const delta = y - lastY
         if (y <= 4) {
-          window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: false } }))
-        } else if (delta > 8) {
-          window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: true } }))
-        } else if (delta < -8) {
-          window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: false } }))
+          emit(false)
+        } else if (delta > 24 && y > 48) {
+          emit(true)
+        } else if (delta < -16) {
+          emit(false)
         }
         lastY = y
-        ticking = false
       })
     }
     el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: false } }))
+    }
   }, [])
 
   async function send(event?: FormEvent<HTMLFormElement>) {

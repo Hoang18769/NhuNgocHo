@@ -52,23 +52,66 @@ export async function isPushSubscribed(): Promise<boolean> {
   }
 }
 
-/** Lấy VAPID public key: ưu tiên env build-time, nếu trống thì fetch từ Edge Function. */
-async function getVapidPublicKey(): Promise<string | null> {
-  const fromEnv = import.meta.env.VITE_VAPID_PUBLIC_KEY
-  if (fromEnv && fromEnv.trim()) return fromEnv.trim()
+let cachedVapidKey: string | null = null
+let vapidKeyPromise: Promise<string | null> | null = null
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-  if (!supabaseUrl) return null
+/** Lấy VAPID public key: ưu tiên Edge Function (khớp private key đang chạy), fallback env. */
+async function getVapidPublicKey(): Promise<string | null> {
+  if (cachedVapidKey) return cachedVapidKey
+  if (vapidKeyPromise) return vapidKeyPromise
+
+  vapidKeyPromise = (async () => {
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+    if (supabaseUrl) {
+      try {
+        const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/functions/v1/send-push`, {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+        })
+        if (response.ok) {
+          const data = (await response.json()) as { vapidPublicKey?: string | null }
+          const fromServer = data?.vapidPublicKey?.trim()
+          if (fromServer) return fromServer
+        }
+      } catch {
+        // Rơi xuống env bên dưới.
+      }
+    }
+    const fromEnv = import.meta.env.VITE_VAPID_PUBLIC_KEY
+    return fromEnv && fromEnv.trim() ? fromEnv.trim() : null
+  })()
+
+  const key = await vapidKeyPromise
+  vapidKeyPromise = null
+  if (key) cachedVapidKey = key
+  return key
+}
+
+/** Bắt đầu tải VAPID key sớm (gọi khi layout mount) để lúc bấm nút không mất cử chỉ người dùng. */
+export function prefetchVapidPublicKey(): void {
+  void getVapidPublicKey()
+}
+
+function sameKey(sub: PushSubscription, desired: Uint8Array): boolean {
+  const current = sub.options.applicationServerKey
+  if (!current) return false
+  const bytes = new Uint8Array(current)
+  if (bytes.length !== desired.length) return false
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] !== desired[i]) return false
+  }
+  return true
+}
+
+function requestPermission(prompt: boolean): Promise<boolean> {
+  if (Notification.permission === 'granted') return Promise.resolve(true)
+  if (Notification.permission !== 'default' || !prompt) return Promise.resolve(false)
+  // Gọi requestPermission() ngay trong cử chỉ người dùng, trước mọi await khác
+  // (Safari/iOS sẽ từ chối nếu đã qua một lượt chờ mạng).
   try {
-    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/functions/v1/send-push`, {
-      method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
-    })
-    if (!response.ok) return null
-    const data = (await response.json()) as { vapidPublicKey?: string | null }
-    return data?.vapidPublicKey?.trim() || null
+    return Notification.requestPermission().then((permission) => permission === 'granted')
   } catch {
-    return null
+    return Promise.resolve(false)
   }
 }
 
@@ -80,24 +123,27 @@ async function getVapidPublicKey(): Promise<string | null> {
 async function saveSubscription(role: PushRole, prompt: boolean): Promise<PushResult> {
   if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
 
-  const vapidKey = await getVapidPublicKey()
+  // Gọi requestPermission() ngay trong cử chỉ người dùng (đồng thời tải VAPID
+  // key) để Safari/iOS không mất user activation trước khi subscribe.
+  const permissionPromise = requestPermission(prompt)
+  const keyPromise = getVapidPublicKey()
+  const [granted, vapidKey] = await Promise.all([permissionPromise, keyPromise])
+  if (!granted) return { ok: false, error: 'PERMISSION_DENIED' }
   if (!vapidKey) return { ok: false, error: 'VAPID_KEY_MISSING' }
 
   try {
-    if (Notification.permission === 'default') {
-      if (!prompt) return { ok: false, error: 'PERMISSION_DENIED' }
-      const permission = await Notification.requestPermission()
-      if (permission !== 'granted') return { ok: false, error: 'PERMISSION_DENIED' }
-    } else if (Notification.permission !== 'granted') {
-      return { ok: false, error: 'PERMISSION_DENIED' }
-    }
-
+    const keyBytes = urlBase64ToUint8Array(vapidKey)
     const reg = await navigator.serviceWorker.ready
     let sub = await reg.pushManager.getSubscription()
+    // Nếu khoá VAPID đã đổi thì subscription cũ sẽ không nhận được push → tạo lại.
+    if (sub && !sameKey(sub, keyBytes)) {
+      await sub.unsubscribe().catch(() => {})
+      sub = null
+    }
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+        applicationServerKey: keyBytes as BufferSource,
       })
     }
 
@@ -120,6 +166,18 @@ async function saveSubscription(role: PushRole, prompt: boolean): Promise<PushRe
   }
 }
 
+const inFlightSync: Partial<Record<PushRole, Promise<PushResult>>> = {}
+
+function syncSubscription(role: PushRole): Promise<PushResult> {
+  const existing = inFlightSync[role]
+  if (existing) return existing
+  const job = saveSubscription(role, false).finally(() => {
+    if (inFlightSync[role] === job) delete inFlightSync[role]
+  })
+  inFlightSync[role] = job
+  return job
+}
+
 /** Bật thông báo đẩy cho khách: xin quyền (nếu cần) → subscribe → lưu DB. */
 export async function subscribePush(): Promise<PushResult> {
   return saveSubscription('customer', true)
@@ -130,7 +188,7 @@ export async function ensurePushSubscription(): Promise<PushResult> {
   if (!isPushSupported() || Notification.permission !== 'granted') {
     return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
   }
-  return saveSubscription('customer', false)
+  return syncSubscription('customer')
 }
 
 /** Tắt thông báo đẩy khách: xoá DB → huỷ subscription trình duyệt. */
@@ -186,7 +244,7 @@ export async function ensureAdminPushSubscription(): Promise<PushResult> {
   if (!isPushSupported() || Notification.permission !== 'granted') {
     return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
   }
-  return saveSubscription('admin', false)
+  return syncSubscription('admin')
 }
 
 /** Tắt thông báo đẩy cho admin. */

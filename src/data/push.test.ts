@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const rpc = vi.fn()
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: { rpc: (...args: unknown[]) => rpc(...args) },
+}))
+
+import { subscribePush } from './push'
+
+function bytes(length: number, start: number): Uint8Array {
+  return Uint8Array.from({ length }, (_, i) => (start + i) % 256)
+}
+
+function toArrayBuffer(data: Uint8Array): ArrayBuffer {
+  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
+}
+
+function toBase64Url(data: Uint8Array): string {
+  return btoa(String.fromCharCode(...data))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+const KEY_BYTES = bytes(65, 4)
+const VAPID_KEY = toBase64Url(KEY_BYTES)
+
+describe('subscribePush', () => {
+  const requestPermission = vi.fn()
+
+  beforeEach(() => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co')
+    rpc.mockResolvedValue({ error: null })
+    requestPermission.mockReset()
+    requestPermission.mockResolvedValue('granted')
+
+    const NotificationMock = { permission: 'default', requestPermission }
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: NotificationMock,
+    })
+    Object.defineProperty(window, 'PushManager', {
+      configurable: true,
+      value: class PushManager {},
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    rpc.mockReset()
+    delete (window as unknown as { Notification?: unknown }).Notification
+    delete (window as unknown as { PushManager?: unknown }).PushManager
+    delete (navigator as unknown as { serviceWorker?: unknown }).serviceWorker
+  })
+
+  it('gọi xin quyền ngay trong cử chỉ trước khi chờ tải VAPID key, rồi lưu subscription', async () => {
+    const subscription = {
+      endpoint: 'https://push.example/abc',
+      options: { applicationServerKey: toArrayBuffer(KEY_BYTES) },
+      getKey: (name: string) =>
+        name === 'p256dh' ? toArrayBuffer(bytes(65, 1)) : toArrayBuffer(bytes(16, 2)),
+    }
+    const subscribe = vi.fn().mockResolvedValue(subscription)
+    const registration = {
+      pushManager: {
+        getSubscription: vi.fn().mockResolvedValue(null),
+        subscribe,
+      },
+    }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve(registration) },
+    })
+
+    let resolveFetch: (value: unknown) => void = () => {}
+    const fetchMock = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pending = subscribePush()
+
+    // requestPermission phải được gọi đồng bộ ngay khi bấm, trước mọi await.
+    expect(requestPermission).toHaveBeenCalledTimes(1)
+    expect(requestPermission.mock.invocationCallOrder[0]).toBeLessThan(
+      fetchMock.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    )
+
+    resolveFetch({
+      ok: true,
+      json: async () => ({ vapidPublicKey: VAPID_KEY }),
+    })
+
+    await expect(pending).resolves.toEqual({ ok: true })
+    expect(subscribe).toHaveBeenCalledWith({
+      userVisibleOnly: true,
+      applicationServerKey: expect.any(Uint8Array),
+    })
+    expect(rpc).toHaveBeenCalledWith(
+      'upsert_push_subscription',
+      expect.objectContaining({
+        p_endpoint: subscription.endpoint,
+        p_p256dh: expect.any(String),
+        p_auth: expect.any(String),
+      }),
+    )
+  })
+})
