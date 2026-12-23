@@ -20,6 +20,9 @@ import {
   adminPageTitle,
 } from './adminRoutes'
 import { getCurrentAdmin, signOutAdmin, type CurrentAdmin } from '@/data/auth'
+import { supabase } from '@/lib/supabase'
+import { toast } from 'sonner'
+import { playNewOrderSound } from '@/features/admin/useAdminRealtime'
 
 const SIDEBAR_KEY = 'nhungocho.adminSidebarExpanded'
 
@@ -84,6 +87,110 @@ export function AdminLayout() {
       // Bỏ qua nếu trình duyệt chặn sessionStorage.
     }
   }, [expanded])
+
+  // PWA: dùng manifest riêng cho admin (start_url=/admin) để cài đặt PWA admin.
+  useEffect(() => {
+    const link = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null
+    const prev = link?.getAttribute('href') ?? '/manifest.webmanifest'
+    if (link) link.setAttribute('href', '/manifest-admin.webmanifest')
+    return () => {
+      if (link) link.setAttribute('href', prev)
+    }
+  }, [])
+
+  // Thông báo global cho admin: hoạt động trên mọi route (không chỉ /admin/chat).
+  // Khi đang ở màn chat, A10Chat xử lý riêng để tránh trùng.
+  useEffect(() => {
+    if (!ready) return
+    if ('Notification' in window && Notification.permission === 'default') {
+      void Notification.requestPermission()
+    }
+
+    const lastNotified = new Map<number, number>()
+    // Coalesce nhiều tin nhắn mới trong cùng hội thoại thành 1 toast.
+    const pending = new Map<number, { count: number; latest: string; timer: ReturnType<typeof setTimeout> | null }>()
+    const channels: ReturnType<typeof supabase.channel>[] = []
+
+    const routeTag = location.pathname.replace(/\W/g, '_')
+    const msgChannel = supabase
+      .channel(`admin-global-messages-${routeTag}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+        const msg = payload.new as { id: number; conversation_id: number; sender: string; body: string }
+        if (msg.sender !== 'customer') return
+        const convId = msg.conversation_id
+        const activeConv = (window as unknown as { __adminActiveConvId?: number | null }).__adminActiveConvId
+        if (activeConv === convId && !document.hidden) return
+        const now = Date.now()
+        const last = lastNotified.get(convId) ?? 0
+        if (now - last < 2000 && pending.has(convId)) {
+          // Đang trong cửa sổ coalesce → chỉ cập nhật.
+          const entry = pending.get(convId)!
+          entry.count += 1
+          entry.latest = msg.body
+          return
+        }
+        // Bắt đầu cửa sổ mới.
+        const entry = { count: 1, latest: msg.body, timer: null as ReturnType<typeof setTimeout> | null }
+        pending.set(convId, entry)
+        playNewOrderSound()
+        const flush = () => {
+          const e = pending.get(convId)
+          if (!e) return
+          pending.delete(convId)
+          lastNotified.set(convId, Date.now())
+          const desc = e.count > 1
+            ? `${e.count} tin nhắn mới · ${e.latest.slice(0, 60)}`
+            : `Khách: ${e.latest.slice(0, 80)}`
+          toast('Tin nhắn mới', {
+            description: desc,
+            action: { label: 'Xem', onClick: () => navigate(`/admin/chat?c=${convId}`) },
+            duration: 5000,
+          })
+          if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+            new Notification('Tin nhắn mới', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg', tag: `chat-${convId}` })
+          }
+        }
+        entry.timer = setTimeout(flush, 1200)
+      })
+      .subscribe()
+    channels.push(msgChannel)
+
+    const convChannel = supabase
+      .channel(`admin-global-conversations-${routeTag}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, (payload) => {
+        const conv = payload.new as { id: number; customer_id: number | null }
+        playNewOrderSound()
+        toast('Hội thoại mới', {
+          description: conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai',
+          action: { label: 'Xem', onClick: () => navigate('/admin/chat') },
+          duration: 5000,
+        })
+      })
+      .subscribe()
+    channels.push(convChannel)
+
+    // Đơn mới trên route khác dashboard (dashboard đã có listener riêng).
+    if (location.pathname !== '/admin') {
+      const orderChannel = supabase
+        .channel(`admin-global-orders-${routeTag}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
+          const order = payload.new as { id: number; status: string }
+          if (order.status !== 'new' && order.status !== 'request') return
+          playNewOrderSound()
+          toast('Đơn mới', {
+            description: `Đơn #${order.id}`,
+            action: { label: 'Xem', onClick: () => navigate('/admin') },
+            duration: 5000,
+          })
+        })
+        .subscribe()
+      channels.push(orderChannel)
+    }
+
+    return () => {
+      channels.forEach((ch) => { void supabase.removeChannel(ch) })
+    }
+  }, [ready, location.pathname, navigate])
 
   const chrome = useMemo(
     () => ({

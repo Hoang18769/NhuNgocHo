@@ -13,6 +13,10 @@ import { formatVnd } from '@/lib/money'
 import { ReceiptPanel } from '@/features/ReceiptPanel'
 import { NotificationPanel } from '@/features/NotificationPanel'
 import { useCart } from '@/features/cart'
+import { supabase } from '@/lib/supabase'
+import { toast } from 'sonner'
+import { getCurrentCustomer } from '@/data/customerAuth'
+import { ensureConversation } from '@/data/customerActivity'
 import {
   CUSTOMER_MORE_ICON,
   CUSTOMER_MORE_NAV,
@@ -48,6 +52,7 @@ export function CustomerLayout() {
   const [morePath, setMorePath] = useState<string | null>(null)
   const moreOpen = morePath === location.pathname
   const [notifOpen, setNotifOpen] = useState(false)
+  const [chatChromeHidden, setChatChromeHidden] = useState(false)
 
   const moreActive = useMemo(() => isMoreRoute(location.pathname), [location.pathname])
   const MoreIcon = CUSTOMER_MORE_ICON
@@ -60,9 +65,82 @@ export function CustomerLayout() {
     }
   }, [expanded])
 
+  // Thông báo global cho khách: hoạt động trên mọi route (không chỉ /chat).
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      void Notification.requestPermission()
+    }
+    let cancelled = false
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    let pendingCustomer: { count: number; latest: string; timer: ReturnType<typeof setTimeout> | null } | null = null
+    void (async () => {
+      try {
+        const customer = await getCurrentCustomer()
+        if (cancelled || !customer) return
+        const conv = await ensureConversation()
+        if (cancelled) return
+        const convId = conv.id
+        channel = supabase
+          .channel(`customer-global-chat-${convId}`)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${convId}` }, (payload) => {
+            const row = payload.new as { id: number; sender: string; body: string }
+            if (row.sender !== 'staff') return
+            const onChatVisible = location.pathname === '/chat' && !document.hidden
+            if (onChatVisible) return
+            // Coalesce: gom nhiều tin nhắn mới thành 1 toast.
+            if (!pendingCustomer) {
+              pendingCustomer = { count: 0, latest: '', timer: null }
+            }
+            pendingCustomer.count += 1
+            pendingCustomer.latest = row.body
+            if (pendingCustomer.timer) clearTimeout(pendingCustomer.timer)
+            pendingCustomer.timer = setTimeout(() => {
+              const e = pendingCustomer
+              if (!e) return
+              const desc = e.count > 1
+                ? `${e.count} tin nhắn mới · ${e.latest.slice(0, 60)}`
+                : e.latest.slice(0, 80)
+              toast('Quán trả lời', {
+                description: desc,
+                action: { label: 'Xem', onClick: () => navigate('/chat') },
+                duration: 5000,
+              })
+              if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+                new Notification('Quán trả lời', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg' })
+              }
+              pendingCustomer = null
+            }, 1200)
+          })
+          .subscribe()
+      } catch {
+        // Bỏ qua; không chặn render.
+      }
+    })()
+    return () => {
+      cancelled = true
+      if (channel) void supabase.removeChannel(channel)
+    }
+  }, [location.pathname, navigate])
+
+  // Reset ẩn header/bottom-nav khi rời trang chat.
+  useEffect(() => {
+    if (location.pathname !== '/chat') setChatChromeHidden(false)
+  }, [location.pathname])
+
+  // Lắng nghe tín hiệu cuộn từ C12Chat để ẩn/hiện header + bottom-nav (mobile).
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ hidden?: boolean }>).detail
+      setChatChromeHidden(Boolean(detail?.hidden))
+    }
+    window.addEventListener('chat-chrome', handler)
+    return () => window.removeEventListener('chat-chrome', handler)
+  }, [])
+
   const shellClass = cn(
     'app-shell app-shell--customer',
     expanded && 'app-shell--expanded',
+    chatChromeHidden && 'app-shell--chat-chrome-hidden',
   )
 
   return (

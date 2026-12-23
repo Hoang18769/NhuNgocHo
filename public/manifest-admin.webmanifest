@@ -1,0 +1,16 @@
+{
+  "name": "Như Ngọc Hồ — Quản trị",
+  "short_name": "Quản trị",
+  "description": "Bảng điều khiển quản trị quán",
+  "lang": "vi",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8f0",
+  "theme_color": "#fff8f0",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

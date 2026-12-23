@@ -1,0 +1,47 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "transport": "stdio",
+      "enabled": true,
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest"
+      ]
+    },
+    "chrome-devtools": {
+      "transport": "stdio",
+      "enabled": true,
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest"
+      ]
+    },
+    "context7": {
+      "transport": "http",
+      "enabled": true,
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "supabase": {
+      "transport": "http",
+      "enabled": true,
+      "url": "https://mcp.supabase.com/mcp?project_ref=YOUR_PROJECT_REF&read_only=true",
+      "oauth": {
+        "authorizationUrl": "https://api.supabase.com/v1/oauth/authorize",
+        "tokenUrl": "https://api.supabase.com/v1/oauth/token",
+        "clientId": "6e20f51d-6af4-49af-b9ff-8ebf4ca412cb",
+        "scopes": [
+          "organizations:read",
+          "projects:read",
+          "database:read",
+          "analytics:read",
+          "secrets:read",
+          "edge_functions:read",
+          "environment:read",
+          "storage:read"
+        ],
+        "resource": "https://mcp.supabase.com/mcp?project_ref=YOUR_PROJECT_REF&read_only=true"
+      }
+    }
+  }
+}

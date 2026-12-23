@@ -13,6 +13,7 @@ import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { formatDateTime } from '@/lib/datetime'
 import { isPushSupported, isPushSubscribed, subscribePush, unsubscribePush } from '@/data/push'
+import { supabase } from '@/lib/supabase'
 
 const ICONS = { order: PackageCheck, ready: Truck, offer: Tag } as const
 
@@ -31,6 +32,7 @@ function iconFor(type: string) {
 export function C13Notifications() {
   const navigate = useNavigate()
   const [notices, setNotices] = useState<Notification[]>([])
+  const [customerId, setCustomerId] = useState<number | null>(null)
   const [state, setState] = useState<'loading' | 'guest' | 'error' | 'ready'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [pushSupported, setPushSupported] = useState(false)
@@ -42,11 +44,12 @@ export function C13Notifications() {
     setState('loading')
     setError(null)
     try {
-      const customer = await getCurrentCustomer()
+       const customer = await getCurrentCustomer()
       if (!customer) {
         setState('guest')
         return
       }
+      setCustomerId(customer.id)
       setNotices(await fetchNotifications())
       // Kiểm tra trạng thái push
       setPushSupported(isPushSupported())
@@ -63,6 +66,23 @@ export function C13Notifications() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Realtime: nhận thông báo mới live (sau khi migration thêm notifications vào publication).
+  useEffect(() => {
+    if (customerId === null) return
+    const channel = supabase
+      .channel(`notifications-customer-${customerId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${customerId}` },
+        (payload) => {
+          const row = payload.new as Notification
+          setNotices((prev) => (prev.some((n) => n.id === row.id) ? prev : [row, ...prev]))
+        },
+      )
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [customerId])
 
   async function markAllRead() {
     try {
@@ -230,6 +250,15 @@ export function C13Notifications() {
             Thông báo đẩy chỉ hoạt động sau khi cài.
           </p>
         </div>
+      </CustomerPanel>
+
+      <CustomerPanel title="Điều kiện nhận thông báo" description="Để biết khi nào bạn sẽ nhận được thông báo.">
+        <ul className="customer-inline-note" style={{ paddingLeft: '1.25rem', margin: 0 }}>
+          <li><strong>Thông báo đẩy (OS):</strong> hoạt động kể cả khi đóng tab/cửa sổ, miễn là đã bật "Bật thông báo đẩy" và trình duyệt cho phép. Áp dụng cho cập nhật đơn hàng và tin nhắn mới từ quán.</li>
+          <li><strong>Trong ứng dụng:</strong> chỉ khi đang mở trang web; nếu tab ẩn, trình duyệt vẫn hiện thông báo native (nếu đã cấp quyền).</li>
+          <li><strong>Chat:</strong> tin nhắn mới từ quán → thông báo đẩy (nếu đã bật) + cập nhật live khi mở trang Chat. Hội thoại vãng lai (chưa đăng nhập) không có thông báo đẩy.</li>
+          <li><strong>Đơn hàng:</strong> khi quán duyệt/hủy đơn hoặc món sẵn sàng → thông báo đẩy.</li>
+        </ul>
       </CustomerPanel>
     </CustomerPage>
   )

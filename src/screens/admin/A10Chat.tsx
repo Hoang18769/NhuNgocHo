@@ -8,9 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { adminMarkConversationRead, adminReply, fetchOrder } from '@/data/orders'
 import type { OrderDetail } from '@/data/orders'
 import { formatDateTime } from '@/lib/datetime'
-import { playNewOrderSound } from '@/features/admin/useAdminRealtime'
 import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
-import { toast } from 'sonner'
 import type { Database } from '@/types/database'
 
 type Conversation = Database['public']['Tables']['conversations']['Row']
@@ -82,6 +80,7 @@ export function A10Chat() {
   const [sending, setSending] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const messagesRef = useRef<HTMLDivElement>(null)
+  const stickToBottomRef = useRef(true)
 
   // Xin quyền thông báo khi mở trang chat
   useEffect(() => {
@@ -134,64 +133,7 @@ export function A10Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey])
 
-  // Âm thanh + toast khi có tin nhắn ở hội thoại KHÁC hội thoại đang mở.
-  useEffect(() => {
-    const lastNotified = new Map<number, number>()
-    const channel = supabase
-      .channel('admin-chat-global')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload) => {
-          const msg = payload.new as Message
-          if (msg.sender !== 'customer') return
-          const convId = msg.conversation_id
-          if (convId === activeId) return
-          const now = Date.now()
-          const last = lastNotified.get(convId) ?? 0
-          if (now - last < 2000) return
-          lastNotified.set(convId, now)
-          playNewOrderSound()
-          const conv = conversations.find((c) => c.id === convId)
-          const who = conv
-            ? (conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai')
-            : 'Khách'
-          toast('Tin nhắn mới', {
-            description: `${who}: ${msg.body.slice(0, 80)}`,
-            action: {
-              label: 'Xem',
-              onClick: () => {
-                setActiveId(convId)
-                setView('conversation')
-              },
-            },
-            duration: 5000,
-          })
-        },
-      )
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'conversations' },
-        (payload) => {
-          const conv = payload.new as Conversation
-          playNewOrderSound()
-          toast('Hội thoại mới', {
-            description: conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai',
-            action: {
-              label: 'Xem',
-              onClick: () => {
-                setActiveId(conv.id)
-                setView('conversation')
-              },
-            },
-            duration: 5000,
-          })
-          void fetchConversations().then((data) => setConversations(data)).catch(() => {})
-        },
-      )
-      .subscribe()
-    return () => { void supabase.removeChannel(channel) }
-  }, [activeId, conversations])
+  // (Global channel đã chuyển sang AdminLayout để chạy trên mọi route.)
 
   // Tải tin nhắn + refs khi đổi hội thoại. Trạng thái "đang tải" suy ra từ
   // loadedFor nên tin của hội thoại trước không hiện thoáng qua trong lúc chờ.
@@ -232,6 +174,11 @@ export function A10Chat() {
         })
     }
   }, [messageRefs])
+
+  // Đồng bộ active conversation id cho AdminLayout (để không thông báo trùng).
+  useEffect(() => {
+    ;(window as unknown as { __adminActiveConvId?: number | null }).__adminActiveConvId = activeId
+  }, [activeId])
 
   // Realtime: lắng nghe tin nhắn mới trong hội thoại đang xem
   useEffect(() => {
@@ -283,8 +230,26 @@ export function A10Chat() {
   useEffect(() => {
     if (view !== 'conversation') return
     const el = messagesRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (!el) return
+    if (!stickToBottomRef.current) return
+    const frame = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight
+    })
+    return () => cancelAnimationFrame(frame)
   }, [messages, view, activeId])
+
+  // Theo dõi vị trí cuộn để chỉ auto-scroll khi đang ở gần cuối.
+  useEffect(() => {
+    const el = messagesRef.current
+    if (!el) return
+    stickToBottomRef.current = true
+    const onScroll = () => {
+      const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 80
+      stickToBottomRef.current = nearBottom
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [view, activeId])
 
   async function send() {
     if (!body.trim() || activeId === null) return
@@ -336,6 +301,9 @@ export function A10Chat() {
       <div className="admin-panel admin-chat-panel" data-view={view}>
         {/* Danh sách hội thoại (trái) */}
         <div className="admin-chat-list">
+          <p className="admin-field__hint" style={{ padding: '0.5rem 0.75rem', margin: 0 }}>
+            Thông báo in-app (toast/sound) hoạt động khi trang admin đang mở. Không có thông báo đẩy OS cho admin.
+          </p>
           <ScreenState
             state={state}
             errorMessage={error ?? 'Không tải được hội thoại.'}

@@ -37,6 +37,8 @@ export function C12Chat() {
   const [sending, setSending] = useState(false)
   const [guestNoticeHidden, setGuestNoticeHidden] = useState(readGuestNoticeDismissed)
   const endRef = useRef<HTMLDivElement | null>(null)
+  const messagesRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
 
   const [isGuest, setIsGuest] = useState(false)
   const [guestToken, setGuestToken] = useState<string | null>(null)
@@ -155,7 +157,7 @@ export function C12Chat() {
       } catch {
         // Bỏ qua lỗi polling
       }
-    }, 5000)
+    }, 2000)
     return () => clearInterval(interval)
   }, [isGuest, guestToken])
   useEffect(() => {
@@ -168,14 +170,7 @@ export function C12Chat() {
         (payload) => {
           const row = payload.new as Message
           setMessages((rows) => (rows.some((item) => item.id === row.id) ? rows : [...rows, row]))
-          // Hiện thông báo nếu tab không focus và tin từ quán
-          if (row.sender === 'staff' && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-            new Notification('Quán trả lời', {
-              body: row.body.slice(0, 100),
-              icon: '/icons/icon.svg',
-              tag: `chat-${conversation.id}`,
-            })
-          }
+          // Thông báo native do CustomerLayout xử lý global, tránh trùng.
         },
       )
       .subscribe()
@@ -185,8 +180,53 @@ export function C12Chat() {
   }, [conversation, isGuest])
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (!stickToBottomRef.current) return
+    const node = endRef.current
+    if (!node) return
+    const frame = requestAnimationFrame(() => {
+      node.scrollIntoView({ behavior: 'auto', block: 'end' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [messages])
+
+  useEffect(() => {
+    const el = messagesRef.current
+    if (!el) return
+    stickToBottomRef.current = true
+    const onScroll = () => {
+      const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 80
+      stickToBottomRef.current = nearBottom
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // Ẩn header + bottom-nav khi cuộn xuống, hiện lại khi cuộn lên (mobile).
+  useEffect(() => {
+    const el = messagesRef.current
+    if (!el) return
+    let lastY = el.scrollTop
+    let ticking = false
+    const onScroll = () => {
+      if (ticking) return
+      ticking = true
+      requestAnimationFrame(() => {
+        const y = el.scrollTop
+        const delta = y - lastY
+        if (y <= 4) {
+          window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: false } }))
+        } else if (delta > 8) {
+          window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: true } }))
+        } else if (delta < -8) {
+          window.dispatchEvent(new CustomEvent('chat-chrome', { detail: { hidden: false } }))
+        }
+        lastY = y
+        ticking = false
+      })
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [])
 
   async function send(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault()
@@ -239,7 +279,7 @@ export function C12Chat() {
           </div>
         </header>
 
-        <div className="customer-chat__messages" aria-live="polite">
+        <div ref={messagesRef} className="customer-chat__messages" aria-live="polite">
           {isGuest && !guestNoticeHidden ? (
             <div className="customer-chat__guest-note" role="note">
               <p>
