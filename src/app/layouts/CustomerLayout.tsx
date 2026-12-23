@@ -67,8 +67,17 @@ export function CustomerLayout() {
 
   // Thông báo global cho khách: hoạt động trên mọi route (không chỉ /chat).
   useEffect(() => {
+    const autoSub = async () => {
+      const m = await import('@/data/push')
+      if (await m.isPushSubscribed()) return
+      await m.subscribePush()
+    }
     if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission()
+      void Notification.requestPermission().then((p) => {
+        if (p === 'granted') void autoSub()
+      })
+    } else if ('Notification' in window && Notification.permission === 'granted') {
+      void autoSub()
     }
     let cancelled = false
     let channel: ReturnType<typeof supabase.channel> | null = null
@@ -100,11 +109,25 @@ export function CustomerLayout() {
               const desc = e.count > 1
                 ? `${e.count} tin nhắn mới · ${e.latest.slice(0, 60)}`
                 : e.latest.slice(0, 80)
-              toast('Quán trả lời', {
-                description: desc,
-                action: { label: 'Xem', onClick: () => navigate('/chat') },
-                duration: 5000,
-              })
+              toast.custom((t) => (
+                <div
+                  onClick={() => { navigate('/chat'); toast.dismiss(t) }}
+                  style={{
+                    background: 'var(--color-surface, #fff)',
+                    color: 'var(--color-text, #1f1a14)',
+                    border: '1px solid var(--color-border, #e5e0d8)',
+                    borderRadius: '12px',
+                    padding: '10px 14px',
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+                    cursor: 'pointer',
+                    minWidth: '240px',
+                    maxWidth: '360px',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, marginBottom: 2 }}>Quán trả lời</div>
+                  <div style={{ fontSize: 13, opacity: 0.85 }}>{desc}</div>
+                </div>
+              ), { id: 'customer-new-message', duration: 5000 })
               if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
                 new Notification('Quán trả lời', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg' })
               }

@@ -22,7 +22,6 @@ import {
 import { getCurrentAdmin, signOutAdmin, type CurrentAdmin } from '@/data/auth'
 import { supabase } from '@/lib/supabase'
 import { toast } from 'sonner'
-import { playNewOrderSound } from '@/features/admin/useAdminRealtime'
 
 const SIDEBAR_KEY = 'nhungocho.adminSidebarExpanded'
 
@@ -102,8 +101,17 @@ export function AdminLayout() {
   // Khi đang ở màn chat, A10Chat xử lý riêng để tránh trùng.
   useEffect(() => {
     if (!ready) return
+    const autoSub = async () => {
+      const m = await import('@/data/push')
+      if (await m.isAdminPushSubscribed()) return
+      await m.subscribeAdminPush()
+    }
     if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission()
+      void Notification.requestPermission().then((p) => {
+        if (p === 'granted') void autoSub()
+      })
+    } else if ('Notification' in window && Notification.permission === 'granted') {
+      void autoSub()
     }
 
     const lastNotified = new Map<number, number>()
@@ -132,7 +140,6 @@ export function AdminLayout() {
         // Bắt đầu cửa sổ mới.
         const entry = { count: 1, latest: msg.body, timer: null as ReturnType<typeof setTimeout> | null }
         pending.set(convId, entry)
-        playNewOrderSound()
         const flush = () => {
           const e = pending.get(convId)
           if (!e) return
@@ -141,12 +148,26 @@ export function AdminLayout() {
           const desc = e.count > 1
             ? `${e.count} tin nhắn mới · ${e.latest.slice(0, 60)}`
             : `Khách: ${e.latest.slice(0, 80)}`
-          toast('Tin nhắn mới', {
-            description: desc,
-            action: { label: 'Xem', onClick: () => navigate(`/admin/chat?c=${convId}`) },
-            duration: 5000,
-          })
-          if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+          toast.custom((t) => (
+            <div
+              onClick={() => { navigate(`/admin/chat?c=${convId}`); toast.dismiss(t) }}
+              style={{
+                background: 'var(--color-surface, #fff)',
+                color: 'var(--color-text, #1f1a14)',
+                border: '1px solid var(--color-border, #e5e0d8)',
+                borderRadius: '12px',
+                padding: '10px 14px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+                cursor: 'pointer',
+                minWidth: '240px',
+                maxWidth: '360px',
+              }}
+            >
+              <div style={{ fontWeight: 700, marginBottom: 2 }}>Tin nhắn mới</div>
+              <div style={{ fontSize: 13, opacity: 0.85 }}>{desc}</div>
+            </div>
+          ), { id: 'admin-new-message', duration: 5000 })
+          if ('Notification' in window && Notification.permission === 'granted') {
             new Notification('Tin nhắn mới', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg', tag: `chat-${convId}` })
           }
         }
@@ -159,12 +180,16 @@ export function AdminLayout() {
       .channel(`admin-global-conversations-${routeTag}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, (payload) => {
         const conv = payload.new as { id: number; customer_id: number | null }
-        playNewOrderSound()
-        toast('Hội thoại mới', {
-          description: conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai',
-          action: { label: 'Xem', onClick: () => navigate('/admin/chat') },
-          duration: 5000,
-        })
+        const desc = conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai'
+        toast.custom((t) => (
+          <div onClick={() => { navigate('/admin/chat'); toast.dismiss(t) }} style={{ background:'var(--color-surface,#fff)', color:'var(--color-text,#1f1a14)', border:'1px solid var(--color-border,#e5e0d8)', borderRadius:12, padding:'10px 14px', boxShadow:'0 4px 12px rgba(0,0,0,0.12)', cursor:'pointer', minWidth:240, maxWidth:360 }}>
+            <div style={{ fontWeight:700, marginBottom:2 }}>Hội thoại mới</div>
+            <div style={{ fontSize:13, opacity:0.85 }}>{desc}</div>
+          </div>
+        ), { id: 'admin-new-conv', duration: 5000 })
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Hội thoại mới', { body: desc, icon: '/icons/icon.svg' })
+        }
       })
       .subscribe()
     channels.push(convChannel)
@@ -176,12 +201,16 @@ export function AdminLayout() {
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
           const order = payload.new as { id: number; status: string }
           if (order.status !== 'new' && order.status !== 'request') return
-          playNewOrderSound()
-          toast('Đơn mới', {
-            description: `Đơn #${order.id}`,
-            action: { label: 'Xem', onClick: () => navigate('/admin') },
-            duration: 5000,
-          })
+          const desc = `Đơn #${order.id}`
+          toast.custom((t) => (
+            <div onClick={() => { navigate('/admin'); toast.dismiss(t) }} style={{ background:'var(--color-surface,#fff)', color:'var(--color-text,#1f1a14)', border:'1px solid var(--color-border,#e5e0d8)', borderRadius:12, padding:'10px 14px', boxShadow:'0 4px 12px rgba(0,0,0,0.12)', cursor:'pointer', minWidth:240, maxWidth:360 }}>
+              <div style={{ fontWeight:700, marginBottom:2 }}>Đơn mới</div>
+              <div style={{ fontSize:13, opacity:0.85 }}>{desc}</div>
+            </div>
+          ), { id: 'admin-new-order', duration: 5000 })
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('Đơn mới', { body: desc, icon: '/icons/icon.svg' })
+          }
         })
         .subscribe()
       channels.push(orderChannel)

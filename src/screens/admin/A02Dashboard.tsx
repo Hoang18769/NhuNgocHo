@@ -34,7 +34,7 @@ import {
 import type { OrderWithItems } from '@/data/orders'
 import { formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
-import { playNewOrderSound, useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
+import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
 import { isOverdue, nextReminderAt } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 
@@ -121,7 +121,9 @@ export function A02Dashboard() {
         // FR-30: reo khi có đơn mới, không reo ở lần tải đầu.
         const incoming = data.filter((order) => !knownIds.current.has(order.id))
         for (const order of data) knownIds.current.add(order.id)
-        if (!firstLoad.current && soundOn && incoming.length > 0) playNewOrderSound()
+        if (!firstLoad.current && incoming.length > 0 && 'Notification' in window && Notification.permission === 'granted') {
+          new Notification('Đơn mới', { body: `${incoming.length} đơn mới cần xử lý`, icon: '/icons/icon.svg' })
+        }
         firstLoad.current = false
 
         setOrders(data)
@@ -155,7 +157,9 @@ export function A02Dashboard() {
     if (next === null) return
     const delay = Math.max(0, next - Date.now())
     reminderTimer.current = setTimeout(() => {
-      if (soundOn) playNewOrderSound()
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Nhắc đơn chưa duyệt', { body: 'Còn request chưa được xử lý.', icon: '/icons/icon.svg' })
+      }
       lastRemindedAt.current = Date.now()
       setReloadKey((key) => key + 1)
     }, delay)
