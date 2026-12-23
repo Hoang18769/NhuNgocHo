@@ -221,6 +221,8 @@ export function AdminLayout() {
     }
   }, [ready, location.pathname, navigate])
 
+  // (Fallback polling đã bỏ để tránh trùng thông báo với realtime.)
+
   const chrome = useMemo(
     () => ({
       openNav: () => {

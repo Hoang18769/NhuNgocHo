@@ -742,7 +742,7 @@ function OrderCard({
           {/* Cờ cần chú ý: bật/tắt ngay trên dashboard. */}
           <button
             type="button"
-            className="button button--ghost button--sm"
+            className="button button--ghost button--sm admin-order-card__attention"
             aria-label={order.needs_attention ? 'Bỏ đánh dấu đơn cần chú ý' : 'Đánh dấu đơn cần chú ý'}
             disabled={busy}
             onClick={() => {

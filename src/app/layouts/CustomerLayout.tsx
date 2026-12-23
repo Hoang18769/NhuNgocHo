@@ -128,7 +128,7 @@ export function CustomerLayout() {
                   <div style={{ fontSize: 13, opacity: 0.85 }}>{desc}</div>
                 </div>
               ), { id: 'customer-new-message', duration: 5000 })
-              if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+              if ('Notification' in window && Notification.permission === 'granted') {
                 new Notification('Quán trả lời', { body: e.latest.slice(0, 100), icon: '/icons/icon.svg' })
               }
               pendingCustomer = null
