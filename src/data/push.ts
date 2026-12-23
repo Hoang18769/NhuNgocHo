@@ -64,9 +64,11 @@ async function getVapidPublicKey(): Promise<string | null> {
     const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
     if (supabaseUrl) {
       try {
+        // Không gửi header Content-Type trên GET: header đó khiến trình duyệt
+        // gửi CORS preflight OPTIONS, mà send-push chưa cho phép header nên
+        // preflight fail và client không lấy được VAPID key.
         const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/functions/v1/send-push`, {
           method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
         })
         if (response.ok) {
           const data = (await response.json()) as { vapidPublicKey?: string | null }
@@ -168,10 +170,14 @@ async function saveSubscription(role: PushRole, prompt: boolean): Promise<PushRe
 
 const inFlightSync: Partial<Record<PushRole, Promise<PushResult>>> = {}
 
-function syncSubscription(role: PushRole): Promise<PushResult> {
+/**
+ * Gộp các lần subscribe/ensure đang chạy cho cùng vai trò để tránh gọi
+ * pushManager.subscribe / RPC trùng khi vừa bấm nút vừa có sự kiện focus.
+ */
+function syncSubscription(role: PushRole, prompt: boolean): Promise<PushResult> {
   const existing = inFlightSync[role]
   if (existing) return existing
-  const job = saveSubscription(role, false).finally(() => {
+  const job = saveSubscription(role, prompt).finally(() => {
     if (inFlightSync[role] === job) delete inFlightSync[role]
   })
   inFlightSync[role] = job
@@ -180,7 +186,7 @@ function syncSubscription(role: PushRole): Promise<PushResult> {
 
 /** Bật thông báo đẩy cho khách: xin quyền (nếu cần) → subscribe → lưu DB. */
 export async function subscribePush(): Promise<PushResult> {
-  return saveSubscription('customer', true)
+  return syncSubscription('customer', true)
 }
 
 /** Đồng bộ subscription khách khi quyền đã được cấp (không hiện popup). */
@@ -188,7 +194,7 @@ export async function ensurePushSubscription(): Promise<PushResult> {
   if (!isPushSupported() || Notification.permission !== 'granted') {
     return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
   }
-  return syncSubscription('customer')
+  return syncSubscription('customer', false)
 }
 
 /** Tắt thông báo đẩy khách: xoá DB → huỷ subscription trình duyệt. */
@@ -236,7 +242,7 @@ export async function isAdminPushSubscribed(): Promise<boolean> {
 
 /** Bật thông báo đẩy cho admin. */
 export async function subscribeAdminPush(): Promise<PushResult> {
-  return saveSubscription('admin', true)
+  return syncSubscription('admin', true)
 }
 
 /** Đồng bộ subscription admin khi quyền đã được cấp (không hiện popup). */
@@ -244,7 +250,7 @@ export async function ensureAdminPushSubscription(): Promise<PushResult> {
   if (!isPushSupported() || Notification.permission !== 'granted') {
     return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
   }
-  return syncSubscription('admin')
+  return syncSubscription('admin', false)
 }
 
 /** Tắt thông báo đẩy cho admin. */

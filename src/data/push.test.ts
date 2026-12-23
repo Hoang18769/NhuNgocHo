@@ -77,8 +77,8 @@ describe('subscribePush', () => {
 
     let resolveFetch: (value: unknown) => void = () => {}
     const fetchMock = vi.fn(
-      () =>
-        new Promise((resolve) => {
+      (_url: string, _init?: RequestInit) =>
+        new Promise<unknown>((resolve) => {
           resolveFetch = resolve
         }),
     )
@@ -91,6 +91,13 @@ describe('subscribePush', () => {
     expect(requestPermission.mock.invocationCallOrder[0]).toBeLessThan(
       fetchMock.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
     )
+    const firstCall = fetchMock.mock.calls[0]
+    expect(firstCall).toBeDefined()
+    const [fetchUrl, fetchInit] = firstCall ?? ['', undefined]
+    expect(fetchUrl).toBe('https://test.supabase.co/functions/v1/send-push')
+    expect(fetchInit?.method).toBe('GET')
+    // Không có header tuỳ chỉnh để trình duyệt không gửi CORS preflight OPTIONS.
+    expect(fetchInit?.headers).toBeUndefined()
 
     resolveFetch({
       ok: true,

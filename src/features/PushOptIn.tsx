@@ -29,6 +29,27 @@ function ensureForRole(role: PushRole) {
   return role === 'admin' ? ensureAdminPushSubscription() : ensurePushSubscription()
 }
 
+function describePushError(error?: string): string {
+  switch (error) {
+    case 'PERMISSION_DENIED':
+      return 'Bạn đã từ chối quyền thông báo. Có thể bật lại trong cài đặt trình duyệt.'
+    case 'PERMISSION_NOT_GRANTED':
+      return 'Trình duyệt chưa cấp quyền thông báo cho trang này.'
+    case 'NOT_SUPPORTED':
+      return 'Thiết bị này không hỗ trợ thông báo đẩy.'
+    case 'VAPID_KEY_MISSING':
+      return 'Không tải được cấu hình thông báo đẩy. Kiểm tra mạng rồi thử lại.'
+    case 'LOGIN_REQUIRED':
+      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+    case 'NOT_ADMIN':
+      return 'Tài khoản này không có quyền quản trị.'
+    default:
+      return error
+        ? `Chưa bật được thông báo (${error.slice(0, 120)}). Vui lòng thử lại.`
+        : 'Chưa bật được thông báo. Vui lòng thử lại.'
+  }
+}
+
 export type PushOptInState = {
   open: boolean
   busy: boolean
@@ -67,7 +88,9 @@ export function usePushOptIn(role: PushRole, active: boolean): PushOptInState {
           lastSyncedAt[role] = Date.now()
           setMessage(null)
         } else {
-          setMessage('Chưa đồng bộ được thông báo đẩy trên thiết bị này. Hãy thử lại.')
+          setMessage(
+            `Chưa đồng bộ được thông báo đẩy trên thiết bị này: ${describePushError(result.error)}`,
+          )
         }
       })
     }
@@ -103,21 +126,15 @@ export function usePushOptIn(role: PushRole, active: boolean): PushOptInState {
 
   const enable = useCallback(async () => {
     setBusy(true)
-    setMessage(null)
     try {
       const result = await (role === 'admin' ? subscribeAdminPush() : subscribePush())
       if (result.ok) {
         lastSyncedAt[role] = Date.now()
+        setMessage(null)
         setOpen(false)
         return
       }
-      if (result.error === 'PERMISSION_DENIED') {
-        setMessage('Bạn đã từ chối quyền thông báo. Có thể bật lại trong cài đặt trình duyệt.')
-      } else if (result.error === 'NOT_SUPPORTED') {
-        setMessage('Thiết bị này không hỗ trợ thông báo đẩy.')
-      } else {
-        setMessage('Chưa bật được thông báo. Vui lòng thử lại.')
-      }
+      setMessage(describePushError(result.error))
       setOpen(false)
     } finally {
       setBusy(false)
