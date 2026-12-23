@@ -117,3 +117,69 @@ export async function unsubscribePush(): Promise<{ ok: boolean; error?: string }
     return { ok: false, error: err instanceof Error ? err.message : 'UNSUBSCRIBE_FAILED' }
   }
 }
+
+// ---------------- Admin push ----------------
+
+/** Kiểm tra admin đã subscribe push chưa. */
+export async function isAdminPushSubscribed(): Promise<boolean> {
+  if (!isPushSupported()) return false
+  try {
+    const { data, error } = await supabase.rpc('is_admin_push_subscribed')
+    if (error) return false
+    return Boolean(data)
+  } catch {
+    return false
+  }
+}
+
+/** Bật thông báo đẩy cho admin. */
+export async function subscribeAdminPush(): Promise<{ ok: boolean; error?: string }> {
+  if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
+
+  const vapidKey = await getVapidPublicKey()
+  if (!vapidKey) return { ok: false, error: 'VAPID_KEY_MISSING' }
+
+  try {
+    const permission = await Notification.requestPermission()
+    if (permission !== 'granted') return { ok: false, error: 'PERMISSION_DENIED' }
+
+    const reg = await navigator.serviceWorker.ready
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+    })
+
+    const p256dh = btoa(String.fromCharCode(...new Uint8Array(sub.getKey('p256dh')!)))
+    const auth = btoa(String.fromCharCode(...new Uint8Array(sub.getKey('auth')!)))
+
+    const { error } = await supabase.rpc('upsert_admin_push_subscription', {
+      p_endpoint: sub.endpoint,
+      p_p256dh: p256dh,
+      p_auth: auth,
+      p_user_agent: navigator.userAgent,
+    })
+    if (error) {
+      await sub.unsubscribe()
+      return { ok: false, error: error.message }
+    }
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'SUBSCRIBE_FAILED' }
+  }
+}
+
+/** Tắt thông báo đẩy cho admin. */
+export async function unsubscribeAdminPush(): Promise<{ ok: boolean; error?: string }> {
+  if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
+  try {
+    const reg = await navigator.serviceWorker.ready
+    const sub = await reg.pushManager.getSubscription()
+    if (sub) {
+      await supabase.rpc('delete_admin_push_subscription', { p_endpoint: sub.endpoint })
+      await sub.unsubscribe()
+    }
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'UNSUBSCRIBE_FAILED' }
+  }
+}

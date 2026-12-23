@@ -12,6 +12,7 @@ import {
   saveSettingValue,
 } from '@/data/settings'
 import { uploadProductImage } from '@/data/storage'
+import { isPushSupported, isAdminPushSubscribed, subscribeAdminPush, unsubscribeAdminPush } from '@/data/push'
 import { ImageInput } from '@/features/admin/ImageInput'
 import { OperationsPanel } from '@/features/admin/OperationsPanel'
 import type { OpeningHour, SettingField, SettingRow } from '@/data/settings'
@@ -56,6 +57,10 @@ export function A08Settings() {
   const [message, setMessage] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [hoursOpen, setHoursOpen] = useState(false)
+  const [adminPushSupported, setAdminPushSupported] = useState(false)
+  const [adminPushSubscribed, setAdminPushSubscribed] = useState(false)
+  const [adminPushBusy, setAdminPushBusy] = useState(false)
+  const [adminPushMessage, setAdminPushMessage] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -83,6 +88,10 @@ export function A08Settings() {
           ),
         )
         setState('success')
+        setAdminPushSupported(isPushSupported())
+        if (isPushSupported()) {
+          void isAdminPushSubscribed().then((v) => { if (!cancelled) setAdminPushSubscribed(v) })
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -131,6 +140,28 @@ export function A08Settings() {
       notifyError(msg)
     } finally {
       setSavingKey(null)
+    }
+  }
+
+  async function toggleAdminPush() {
+    setAdminPushBusy(true)
+    setAdminPushMessage(null)
+    try {
+      if (adminPushSubscribed) {
+        const r = await unsubscribeAdminPush()
+        if (r.ok) { setAdminPushSubscribed(false); setAdminPushMessage('Đã tắt thông báo đẩy.') }
+        else setAdminPushMessage(r.error ?? 'Không tắt được.')
+      } else {
+        const r = await subscribeAdminPush()
+        if (r.ok) { setAdminPushSubscribed(true); setAdminPushMessage('Đã bật thông báo đẩy.') }
+        else if (r.error === 'PERMISSION_DENIED') setAdminPushMessage('Bạn đã từ chối quyền thông báo. Bật lại trong cài đặt trình duyệt.')
+        else if (r.error === 'NOT_SUPPORTED') setAdminPushMessage('Thiết bị không hỗ trợ thông báo đẩy.')
+        else setAdminPushMessage(r.error ?? 'Không bật được.')
+      }
+    } catch (err) {
+      setAdminPushMessage(err instanceof Error ? err.message : 'Lỗi không xác định.')
+    } finally {
+      setAdminPushBusy(false)
     }
   }
 
@@ -216,6 +247,28 @@ export function A08Settings() {
                 </div>
               )
             })}
+          </div>
+
+          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+            <p className="admin-subheading">Thông báo đẩy (admin)</p>
+            <p className="admin-field__hint">
+              Bật để nhận thông báo hệ thống (Android) khi có đơn mới hoặc tin nhắn mới, kể cả khi đóng tab.
+            </p>
+            {adminPushSupported ? (
+              <div className="admin-field-row">
+                <button
+                  type="button"
+                  className={`button ${adminPushSubscribed ? 'button--secondary' : 'button--primary'}`}
+                  onClick={() => void toggleAdminPush()}
+                  disabled={adminPushBusy}
+                >
+                  {adminPushBusy ? 'Đang xử lý…' : adminPushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
+                </button>
+                {adminPushMessage ? <p className="admin-form-message" role="status">{adminPushMessage}</p> : null}
+              </div>
+            ) : (
+              <p className="admin-field__hint">Thiết bị/trình duyệt không hỗ trợ thông báo đẩy.</p>
+            )}
           </div>
 
           {SETTING_GROUPS.map((group) => {

@@ -266,7 +266,8 @@
   }
 
   .admin-page-header__filters > .admin-input--grow {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+    min-width: 8rem;
   }
 
   /* Co theo nội dung để nhãn không bị cắt chữ oan; cỡ chữ nhỏ hơn để filter,

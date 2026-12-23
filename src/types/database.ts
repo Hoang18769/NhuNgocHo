@@ -27,7 +27,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "admins": {
+            "admin_push_subscriptions": {
+                  Row: {
+                    "auth": string,"auth_user_id": string,"created_at": string,"endpoint": string,"id": number,"p256dh": string,"user_agent": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth": string,"auth_user_id": string,"created_at"?: string,"endpoint": string,"id"?: number,"p256dh": string,"user_agent"?: string | null
+                  }
+                  Update: {
+                    "auth"?: string,"auth_user_id"?: string,"created_at"?: string,"endpoint"?: string,"id"?: number,"p256dh"?: string,"user_agent"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"admins": {
                   Row: {
                     "auth_user_id": string,"created_at": string,"display_name": string | null
                   }
@@ -912,6 +926,9 @@ isOneToOne: false
 "customer_send_message":
 { Args: { "p_body": string,"p_conversation_id": number,"p_order_id"?: number }; Returns: number
                            },
+"delete_admin_push_subscription":
+{ Args: { "p_endpoint": string }; Returns: undefined
+                           },
 "delete_push_subscription":
 { Args: { "p_endpoint": string }; Returns: undefined
                            },
@@ -947,6 +964,9 @@ isOneToOne: false
 { Args: { "p_body": string,"p_guest_token": string }; Returns: undefined
                            },
 "is_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"is_admin_push_subscribed":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "is_open_at":
@@ -986,6 +1006,9 @@ isOneToOne: false
                            },
 "slot_load":
 { Args: { "p_from": string,"p_to": string }; Returns: number
+                           },
+"upsert_admin_push_subscription":
+{ Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string,"p_user_agent": string }; Returns: undefined
                            },
 "upsert_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string,"p_user_agent"?: string }; Returns: undefined
