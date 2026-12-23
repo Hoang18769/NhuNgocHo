@@ -18,6 +18,14 @@
     <title>Đặt món</title>
   </head>
   <body>
+    <script>
+      (function () {
+        if (location.pathname.indexOf('/admin') === 0) {
+          var l = document.querySelector('link[rel="manifest"]');
+          if (l) l.setAttribute('href', '/manifest-admin.webmanifest');
+        }
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
