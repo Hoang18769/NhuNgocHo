@@ -45,14 +45,29 @@ body,
   overflow: hidden;
 }
 
-.app-shell--chat-chrome-hidden .app-shell__header {
-  max-height: 0;
-  min-height: 0;
-  opacity: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-bottom-color: transparent;
-  pointer-events: none;
+/* Header khách cao cố định (44px nội dung + viền 1px + safe-area) để hàng grid
+ * co lại thật khi ẩn ở /chat, trả chiều cao cho vùng chat thay vì chỉ ẩn mờ. */
+.app-shell--customer {
+  grid-template-rows: calc(var(--layout-header-height) + var(--safe-top) + 1px) minmax(0, 1fr);
+  transition: grid-template-rows 0.24s var(--ease-standard);
+}
+
+.app-shell--customer .app-shell__header {
+  height: calc(var(--layout-header-height) + var(--safe-top) + 1px);
+  transition: transform 0.24s var(--ease-standard), opacity 0.18s ease;
+  will-change: transform, opacity;
+}
+
+@media (max-width: 767px) {
+  .app-shell--customer.app-shell--chat-chrome-hidden {
+    grid-template-rows: 0px minmax(0, 1fr);
+  }
+
+  .app-shell--customer.app-shell--chat-chrome-hidden .app-shell__header {
+    transform: translateY(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 /* ---------- Thân: sidebar + nội dung ---------- */
@@ -98,10 +113,11 @@ body,
   padding-bottom: var(--safe-bottom);
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  transition: transform 0.22s ease, opacity 0.22s ease;
+  transition: transform 0.24s var(--ease-standard), opacity 0.18s ease;
 }
 
-.app-shell--chat-chrome-hidden .app-shell__bottom-nav {
+.app-shell--chat-chrome-hidden .app-shell__bottom-nav,
+.app-shell--admin-chat-nav-hidden .app-shell__bottom-nav {
   transform: translateY(100%) !important;
   opacity: 0;
   pointer-events: none;

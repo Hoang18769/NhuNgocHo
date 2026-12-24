@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { ChevronLeft, Send } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { friendlyDataError } from '@/lib/errors'
@@ -26,14 +26,16 @@ async function fetchConversations(): Promise<Conversation[]> {
 }
 
 async function fetchMessages(conversationId: number): Promise<Message[]> {
+  // Lấy 200 tin MỚI NHẤT (giảm dần rồi đảo lại thành cũ → mới để hiển thị).
   const { data, error } = await supabase
     .from('messages')
     .select('*')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(200)
   if (error) throw new Error(error.message)
-  return data ?? []
+  return (data ?? []).slice().reverse()
 }
 
 async function fetchMessageRefs(conversationId: number): Promise<MessageRef[]> {
@@ -54,6 +56,11 @@ async function fetchMessageRefs(conversationId: number): Promise<MessageRef[]> {
 function isUnread(conv: Conversation): boolean {
   if (!conv.admin_last_read_at) return true
   return new Date(conv.last_message_at) > new Date(conv.admin_last_read_at)
+}
+
+function conversationLabel(conv: Conversation): string {
+  const name = conv.customer_id ? `Khách #${conv.customer_id}` : 'Vãng lai'
+  return conv.guest_token ? `${name} (tạm 24 giờ)` : name
 }
 
 /** A-10 — Chat (/admin/chat). Messenger-style: danh sách hội thoại + hội thoại đang chọn. */
@@ -81,6 +88,10 @@ export function A10Chat() {
   const [reloadKey, setReloadKey] = useState(0)
   const messagesRef = useRef<HTMLDivElement>(null)
   const stickToBottomRef = useRef(true)
+  // Bỏ qua scroll do chính layout đổi (ẩn/hiện navbar) hoặc auto-scroll gây ra.
+  const suppressChromeUntilRef = useRef(0)
+  // Hội thoại vừa mở/chuyển: luôn cuộn xuống tin mới nhất thay vì giữ vị trí cũ.
+  const lastScrollContextRef = useRef('')
 
   // Tải danh sách hội thoại
   useEffect(() => {
@@ -213,19 +224,27 @@ export function A10Chat() {
     return () => { void supabase.removeChannel(channel) }
   }, [])
 
-  // Cuộn xuống tin mới nhất khi mở hội thoại hoặc có tin mới. Cuộn thẳng
-  // container (không dùng scrollIntoView mượt) để không bị huỷ khi khung đổi
-  // kích thước lúc chuyển từ danh sách sang hội thoại.
-  useEffect(() => {
-    if (view !== 'conversation') return
+  // Cuộn xuống tin mới nhất khi mở/chuyển hội thoại hoặc có tin mới. Dùng
+  // layout effect + cuộn thẳng container (không scrollIntoView mượt) để tin mới
+  // nhất hiện ngay ở đáy trước khi paint, không chớp lên đầu danh sách.
+  useLayoutEffect(() => {
+    if (view !== 'conversation' || activeId === null) {
+      lastScrollContextRef.current = ''
+      return
+    }
+    const loaded = loadedFor?.id === activeId && loadedFor.key === reloadKey
+    if (!loaded) return
     const el = messagesRef.current
     if (!el) return
+    const contextKey = `${activeId}:${reloadKey}`
+    if (lastScrollContextRef.current !== contextKey) {
+      lastScrollContextRef.current = contextKey
+      stickToBottomRef.current = true
+    }
     if (!stickToBottomRef.current) return
-    const frame = requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [messages, view, activeId])
+    suppressChromeUntilRef.current = performance.now() + 400
+    el.scrollTop = el.scrollHeight
+  }, [messages, loadedFor, view, activeId, reloadKey])
 
   // Theo dõi vị trí cuộn để chỉ auto-scroll khi đang ở gần cuối.
   useEffect(() => {
@@ -238,6 +257,56 @@ export function A10Chat() {
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
+  }, [view, activeId])
+
+  // Mobile /admin/chat: ẩn bottom-nav khi cuộn xuống, hiện lại khi cuộn lên.
+  // Header admin đã được CSS ẩn sẵn trên route chat mobile.
+  useEffect(() => {
+    if (view !== 'conversation' || activeId === null) return
+    const el = messagesRef.current
+    if (!el) return
+    let lastY = el.scrollTop
+    let hidden = false
+    let ticking = false
+    const emit = (next: boolean) => {
+      if (next === hidden) return
+      hidden = next
+      // Navbar có transition 240ms làm đổi chiều cao khung chat; chốt cửa sổ
+      // bỏ qua để scroll sinh ra từ layout không kích hoạt ẩn/hiện vòng lặp.
+      suppressChromeUntilRef.current = performance.now() + 450
+      window.dispatchEvent(new CustomEvent('admin-chat-nav', { detail: { hidden: next } }))
+    }
+    const onScroll = () => {
+      if (ticking) return
+      ticking = true
+      requestAnimationFrame(() => {
+        ticking = false
+        const y = el.scrollTop
+        if (performance.now() < suppressChromeUntilRef.current) {
+          lastY = y
+          return
+        }
+        if (el.scrollHeight <= el.clientHeight + 4) {
+          lastY = y
+          emit(false)
+          return
+        }
+        const delta = y - lastY
+        if (y <= 4) {
+          emit(false)
+        } else if (delta > 24 && y > 48) {
+          emit(true)
+        } else if (delta < -16) {
+          emit(false)
+        }
+        lastY = y
+      })
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      window.dispatchEvent(new CustomEvent('admin-chat-nav', { detail: { hidden: false } }))
+    }
   }, [view, activeId])
 
   async function send() {
@@ -279,10 +348,7 @@ export function A10Chat() {
       <AdminPageHeader
         title={
           view === 'conversation' && activeConv ? (
-            <span>
-              {activeConv.customer_id ? `Khách #${activeConv.customer_id}` : 'Vãng lai'}
-              {activeConv.guest_token ? ' (tạm 24 giờ)' : ''}
-            </span>
+            <span>{conversationLabel(activeConv)}</span>
           ) : undefined
         }
       />
@@ -313,8 +379,7 @@ export function A10Chat() {
               >
                 <span className="admin-row__main">
                   <span className="admin-row__title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    {conversation.customer_id ? `Khách #${conversation.customer_id}` : 'Vãng lai'}
-                    {conversation.guest_token ? ' (tạm 24 giờ)' : ''}
+                    {conversationLabel(conversation)}
                     {isUnread(conversation) ? (
                       <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} />
                     ) : null}
@@ -364,6 +429,9 @@ export function A10Chat() {
                   </button>
                 ))}
               </div>
+
+              {/* Mobile: tên khách gọn thay cho header chung đã ẩn, nằm dưới dải chọn chat ngang. */}
+              <h2 className="admin-chat-customer">{conversationLabel(activeConv)}</h2>
 
               {/* Tin nhắn */}
               <div className="admin-chat-thread__messages" ref={messagesRef} aria-busy={messagesLoading}>

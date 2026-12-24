@@ -56,6 +56,8 @@ export function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [expanded, setExpanded] = useState(readSidebarExpanded)
   const [drawerPath, setDrawerPath] = useState(location.pathname)
+  // Mobile /admin/chat: ẩn bottom-nav khi cuộn xuống, hiện lại khi cuộn lên.
+  const [chatNavHidden, setChatNavHidden] = useState(false)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const [filtersSlot, setFiltersSlot] = useState<HTMLElement | null>(null)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
@@ -224,6 +226,21 @@ export function AdminLayout() {
 
   // (Fallback polling đã bỏ để tránh trùng thông báo với realtime.)
 
+  // Reset ẩn navbar khi rời trang chat.
+  useEffect(() => {
+    if (location.pathname !== '/admin/chat') setChatNavHidden(false)
+  }, [location.pathname])
+
+  // Lắng nghe tín hiệu cuộn từ A10Chat để ẩn/hiện bottom-nav (mobile).
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ hidden?: boolean }>).detail
+      setChatNavHidden(Boolean(detail?.hidden))
+    }
+    window.addEventListener('admin-chat-nav', handler)
+    return () => window.removeEventListener('admin-chat-nav', handler)
+  }, [])
+
   const chrome = useMemo(
     () => ({
       openNav: () => {
@@ -263,6 +280,7 @@ export function AdminLayout() {
         className={cn(
           'app-shell app-shell--admin app-shell--no-header',
           expanded && 'app-shell--expanded',
+          chatNavHidden && 'app-shell--admin-chat-nav-hidden',
         )}
       >
         {drawerVisible ? (

@@ -295,6 +295,15 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transition: padding-bottom 0.24s var(--ease-standard);
+}
+
+/* Mobile /chat: khi ẩn bottom-nav thì trả luôn khoảng đệm chừa chỗ cho nav,
+ * để khung chat giãn xuống sát đáy (chỉ còn safe-area + lề chuẩn). */
+@media (max-width: 767px) {
+  .app-shell--customer.app-shell--chat-chrome-hidden .app-shell__main:has(.customer-chat) {
+    padding-bottom: calc(var(--safe-bottom) + var(--space-4));
+  }
 }
 
 .customer-feature-page:has(.customer-chat) {

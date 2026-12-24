@@ -1401,23 +1401,48 @@
   overflow: hidden;
 }
 
-/* Mobile: chat full màn hình, bỏ toàn bộ padding/gap ngoài; composer tự chừa chỗ cho nav */
+/* Tên khách gọn trên mobile (thay header chung đã ẩn); desktop ẩn vì header còn. */
+.admin-chat-customer { display: none; }
+
+/* Mobile: chat full màn hình, bỏ padding/gap ngoài; header chung ẩn sẵn từ khi vào
+ * route chat (chỉ giữ safe-top), dải chọn chat ngang lên đầu trang và tên khách
+ * gọn nằm ngay dưới dải đó; composer tự chừa chỗ cho nav tới khi nav ẩn. */
 @media (max-width: 767px) {
   .app-shell--no-header .app-shell__main:has(.admin-chat-panel) {
-    padding: 0 !important;
+    padding: var(--safe-top) 0 0 !important;
   }
-  /* Nền header tràn viền nhưng chữ vẫn có lề: bỏ margin âm của topbar. */
   .app-shell--no-header .app-shell__main:has(.admin-chat-panel) .admin-page-topbar {
-    margin-inline: 0;
+    display: none;
   }
   .admin-panel.admin-chat-panel {
     margin: 0 !important;
+  }
+  .admin-chat-customer {
+    display: flex;
+    align-items: center;
+    flex: none;
+    min-height: 34px;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* Ô soạn tin chừa đúng chỗ cho bottom nav, không thêm khoảng trống. */
   .admin-chat-thread__composer {
     padding-bottom: calc(
       var(--layout-bottom-nav-height, 64px) + var(--safe-bottom, 0px) + var(--space-2, 8px)
     ) !important;
+    transition: padding-bottom 0.24s var(--ease-standard);
+  }
+  .app-shell--admin-chat-nav-hidden .admin-chat-thread__composer {
+    padding-bottom: calc(var(--safe-bottom, 0px) + var(--space-2, 8px)) !important;
   }
 }
 .admin-chat-recent__back {
@@ -1614,6 +1639,10 @@
     min-width: 0;
     max-height: none;
     border-right: 0;
+    /* Danh sách chừa chỗ cho bottom-nav để hàng cuối không bị nav che. */
+    padding-bottom: calc(
+      var(--layout-bottom-nav-height, 64px) + var(--safe-bottom, 0px) + var(--space-4)
+    );
   }
 
   .admin-chat-thread {
