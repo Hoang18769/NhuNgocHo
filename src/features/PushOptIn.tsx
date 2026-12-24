@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   ensureAdminPushSubscription,
+  ensureGuestPushSubscription,
   ensurePushSubscription,
   getPushPermission,
   isPushSupported,
   prefetchVapidPublicKey,
   subscribeAdminPush,
+  subscribeGuestPush,
   subscribePush,
   type PushRole,
 } from '@/data/push'
+import { describePushError } from '@/lib/pushErrors'
 
 const DISMISS_KEY_PREFIX = 'nhungocho.pushOptInDismissed.'
 const lastSyncedAt: Partial<Record<PushRole, number>> = {}
@@ -26,28 +29,15 @@ function wasDismissed(role: PushRole): boolean {
 }
 
 function ensureForRole(role: PushRole) {
-  return role === 'admin' ? ensureAdminPushSubscription() : ensurePushSubscription()
+  if (role === 'admin') return ensureAdminPushSubscription()
+  if (role === 'guest') return ensureGuestPushSubscription()
+  return ensurePushSubscription()
 }
 
-function describePushError(error?: string): string {
-  switch (error) {
-    case 'PERMISSION_DENIED':
-      return 'Bạn đã từ chối quyền thông báo. Có thể bật lại trong cài đặt trình duyệt.'
-    case 'PERMISSION_NOT_GRANTED':
-      return 'Trình duyệt chưa cấp quyền thông báo cho trang này.'
-    case 'NOT_SUPPORTED':
-      return 'Thiết bị này không hỗ trợ thông báo đẩy.'
-    case 'VAPID_KEY_MISSING':
-      return 'Không tải được cấu hình thông báo đẩy. Kiểm tra mạng rồi thử lại.'
-    case 'LOGIN_REQUIRED':
-      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-    case 'NOT_ADMIN':
-      return 'Tài khoản này không có quyền quản trị.'
-    default:
-      return error
-        ? `Chưa bật được thông báo (${error.slice(0, 120)}). Vui lòng thử lại.`
-        : 'Chưa bật được thông báo. Vui lòng thử lại.'
-  }
+function subscribeForRole(role: PushRole) {
+  if (role === 'admin') return subscribeAdminPush()
+  if (role === 'guest') return subscribeGuestPush()
+  return subscribePush()
 }
 
 export type PushOptInState = {
@@ -59,9 +49,10 @@ export type PushOptInState = {
 }
 
 /**
- * Sau khi đăng nhập: nếu quyền thông báo đang ở trạng thái `default` thì mời
- * người dùng bật một lần (có giải thích, nhớ "Để sau"). Nếu đã cấp quyền thì
- * tự đồng bộ subscription không hỏi lại — đúng yêu cầu "chỉ cần cấp quyền".
+ * Sau khi xác định vai trò (khách đăng nhập, khách vãng lai hoặc quán): nếu
+ * quyền thông báo đang ở trạng thái `default` thì mời bật một lần (có giải
+ * thích, nhớ "Để sau"). Nếu đã cấp quyền thì tự đồng bộ subscription không hỏi
+ * lại — đúng yêu cầu "chỉ cần cấp quyền".
  */
 export function usePushOptIn(role: PushRole, active: boolean): PushOptInState {
   const [open, setOpen] = useState(false)
@@ -127,7 +118,7 @@ export function usePushOptIn(role: PushRole, active: boolean): PushOptInState {
   const enable = useCallback(async () => {
     setBusy(true)
     try {
-      const result = await (role === 'admin' ? subscribeAdminPush() : subscribePush())
+      const result = await subscribeForRole(role)
       if (result.ok) {
         lastSyncedAt[role] = Date.now()
         setMessage(null)
@@ -168,7 +159,7 @@ export function PushOptInPrompt({
   message: string | null
   onEnable: () => void
   onDismiss: () => void
-  audience: 'customer' | 'admin'
+  audience: 'customer' | 'admin' | 'guest'
 }) {
   if (!open && !message) return null
   return (
@@ -208,7 +199,9 @@ export function PushOptInPrompt({
           <p style={{ margin: '0 0 10px', fontSize: 13, opacity: 0.85 }}>
             {audience === 'admin'
               ? 'Nhận báo đơn mới, tin nhắn khách và nhắc duyệt đơn ngay trên thiết bị này, kể cả khi không mở ứng dụng.'
-              : 'Nhận cập nhật đơn hàng và tin nhắn từ quán trên thiết bị này, kể cả khi không mở ứng dụng.'}
+              : audience === 'guest'
+                ? 'Nhận tin quán trả lời chat và cập nhật đơn hàng trên thiết bị này, kể cả khi không mở ứng dụng. Không cần đăng nhập.'
+                : 'Nhận cập nhật đơn hàng và tin nhắn từ quán trên thiết bị này, kể cả khi không mở ứng dụng.'}
           </p>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button type="button" className="button button--ghost button--sm" onClick={onDismiss} disabled={busy}>

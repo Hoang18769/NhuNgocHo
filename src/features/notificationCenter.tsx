@@ -196,13 +196,40 @@ export type PushMessagePayload = {
   type?: string
 }
 
-/** Nghe message `nhungocho-push` do service worker gửi khi tab đang visible. */
+type PushMessageData = {
+  type?: string
+  payload?: PushMessagePayload
+  deliveryId?: string
+}
+
+/**
+ * Nghe message `nhungocho-push` do service worker gửi khi tab đang visible.
+ * Gửi ack lại cho SW để SW biết in-app đã hiện; SW chỉ bỏ OS notification khi
+ * nhận ack từ tab đang focus (nếu không nhận được, SW vẫn hiện OS notification).
+ */
 export function subscribeServiceWorkerPush(handler: (payload: PushMessagePayload) => void): () => void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => {}
   const onMessage = (event: MessageEvent) => {
-    const data = event.data as { type?: string; payload?: PushMessagePayload } | null
+    const data = event.data as PushMessageData | null
     if (!data || data.type !== 'nhungocho-push') return
-    handler(data.payload ?? {})
+    let focused = false
+    try {
+      focused = document.visibilityState === 'visible' && document.hasFocus()
+    } catch {
+      focused = false
+    }
+    try {
+      handler(data.payload ?? {})
+    } finally {
+      const port = event.ports?.[0]
+      if (port && data.deliveryId) {
+        port.postMessage({
+          type: 'nhungocho-push-ack',
+          deliveryId: data.deliveryId,
+          focused,
+        })
+      }
+    }
   }
   navigator.serviceWorker.addEventListener('message', onMessage)
   return () => navigator.serviceWorker.removeEventListener('message', onMessage)

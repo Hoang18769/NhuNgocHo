@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { toRpcItems, newIdempotencyKey } from './checkout'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const rpc = vi.fn()
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: { rpc: (...args: unknown[]) => rpc(...args) },
+}))
+vi.mock('./cache', () => ({ bumpTable: vi.fn() }))
+
+import { toRpcItems, newIdempotencyKey, placeOrder } from './checkout'
 import type { CartLine } from '@/features/cartModel'
 
 function line(overrides: Partial<CartLine> = {}): CartLine {
@@ -79,5 +87,67 @@ describe('newIdempotencyKey (FR-10)', () => {
     const b = newIdempotencyKey()
     expect(a).not.toBe(b)
     expect(a.length).toBeGreaterThan(10)
+  })
+})
+
+describe('placeOrder — gắn guest_token cho đơn vãng lai (D-52)', () => {
+  const placedRow = {
+    order_id: 7,
+    public_id: '11111111-1111-1111-1111-111111111111',
+    code: 'A1',
+    status: 'request',
+    total: 30000,
+    estimated_ready_at: null,
+    request_reasons: null,
+  }
+  const baseInput = {
+    type: 'pickup_now' as const,
+    lines: [line()],
+    paymentMethod: 'cash' as const,
+    expectedTotal: 30000,
+    idempotencyKey: 'idem-1',
+  }
+
+  beforeEach(() => {
+    rpc.mockReset()
+  })
+
+  it('có guestToken thì gọi guest_attach_order_token sau place_order', async () => {
+    rpc.mockResolvedValueOnce({ data: placedRow, error: null })
+    rpc.mockResolvedValueOnce({ data: null, error: null })
+
+    const placed = await placeOrder({ ...baseInput, guestToken: 'guest-token-123' })
+
+    expect(placed.orderId).toBe(7)
+    expect(placed.publicId).toBe(placedRow.public_id)
+    expect(rpc).toHaveBeenNthCalledWith(
+      1,
+      'place_order',
+      expect.objectContaining({ p_type: 'pickup_now', p_expected_total: 30000 }),
+    )
+    expect(rpc.mock.calls[0]?.[1]).not.toHaveProperty('p_guest_token')
+    expect(rpc).toHaveBeenNthCalledWith(2, 'guest_attach_order_token', {
+      p_public_id: placedRow.public_id,
+      p_guest_token: 'guest-token-123',
+    })
+  })
+
+  it('không có guestToken (khách đăng nhập) thì không gọi RPC gắn token', async () => {
+    rpc.mockResolvedValueOnce({ data: placedRow, error: null })
+
+    await placeOrder(baseInput)
+
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith('place_order', expect.any(Object))
+  })
+
+  it('gắn token lỗi không làm hỏng đơn đã tạo', async () => {
+    rpc.mockResolvedValueOnce({ data: placedRow, error: null })
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'TOKEN_REQUIRED' } })
+
+    await expect(placeOrder({ ...baseInput, guestToken: 'guest-token-123' })).resolves.toMatchObject({
+      orderId: 7,
+      code: 'A1',
+    })
   })
 })

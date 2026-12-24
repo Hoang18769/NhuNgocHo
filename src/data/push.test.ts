@@ -5,8 +5,11 @@ const rpc = vi.fn()
 vi.mock('@/lib/supabase', () => ({
   supabase: { rpc: (...args: unknown[]) => rpc(...args) },
 }))
+vi.mock('./customerActivity', () => ({
+  getGuestToken: () => 'guest-token-123456',
+}))
 
-import { subscribePush } from './push'
+import { subscribeGuestPush, subscribePush, unsubscribeGuestPush } from './push'
 
 function bytes(length: number, start: number): Uint8Array {
   return Uint8Array.from({ length }, (_, i) => (start + i) % 256)
@@ -117,5 +120,61 @@ describe('subscribePush', () => {
         p_auth: expect.any(String),
       }),
     )
+  })
+
+  it('khách vãng lai lưu subscription qua RPC guest với p_guest_token', async () => {
+    const subscription = {
+      endpoint: 'https://push.example/guest',
+      options: { applicationServerKey: toArrayBuffer(KEY_BYTES) },
+      getKey: (name: string) =>
+        name === 'p256dh' ? toArrayBuffer(bytes(65, 1)) : toArrayBuffer(bytes(16, 2)),
+    }
+    const registration = {
+      pushManager: {
+        getSubscription: vi.fn().mockResolvedValue(null),
+        subscribe: vi.fn().mockResolvedValue(subscription),
+      },
+    }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve(registration) },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ vapidPublicKey: VAPID_KEY }) }),
+    )
+
+    await expect(subscribeGuestPush()).resolves.toEqual({ ok: true })
+    expect(rpc).toHaveBeenCalledWith(
+      'upsert_guest_push_subscription',
+      expect.objectContaining({
+        p_guest_token: 'guest-token-123456',
+        p_endpoint: subscription.endpoint,
+        p_p256dh: expect.any(String),
+        p_auth: expect.any(String),
+      }),
+    )
+  })
+
+  it('khách vãng lai tắt thông báo: xoá theo guest_token rồi huỷ subscription', async () => {
+    const unsubscribe = vi.fn().mockResolvedValue(true)
+    const registration = {
+      pushManager: {
+        getSubscription: vi
+          .fn()
+          .mockResolvedValue({ endpoint: 'https://push.example/guest', unsubscribe }),
+      },
+    }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve(registration) },
+    })
+
+    await expect(unsubscribeGuestPush()).resolves.toEqual({ ok: true })
+    expect(rpc).toHaveBeenCalledWith('delete_guest_push_subscription', {
+      p_guest_token: 'guest-token-123456',
+      p_endpoint: 'https://push.example/guest',
+    })
+    expect(unsubscribe).toHaveBeenCalled()
   })
 })

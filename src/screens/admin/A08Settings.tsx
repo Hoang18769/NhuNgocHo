@@ -13,6 +13,7 @@ import {
 } from '@/data/settings'
 import { uploadProductImage } from '@/data/storage'
 import { isPushSupported, isAdminPushSubscribed, subscribeAdminPush, unsubscribeAdminPush } from '@/data/push'
+import { describePushError } from '@/lib/pushErrors'
 import { ImageInput } from '@/features/admin/ImageInput'
 import { OperationsPanel } from '@/features/admin/OperationsPanel'
 import type { OpeningHour, SettingField, SettingRow } from '@/data/settings'
@@ -154,9 +155,7 @@ export function A08Settings() {
       } else {
         const r = await subscribeAdminPush()
         if (r.ok) { setAdminPushSubscribed(true); setAdminPushMessage('Đã bật thông báo đẩy.') }
-        else if (r.error === 'PERMISSION_DENIED') setAdminPushMessage('Bạn đã từ chối quyền thông báo. Bật lại trong cài đặt trình duyệt.')
-        else if (r.error === 'NOT_SUPPORTED') setAdminPushMessage('Thiết bị không hỗ trợ thông báo đẩy.')
-        else setAdminPushMessage(r.error ?? 'Không bật được.')
+        else setAdminPushMessage(describePushError(r.error))
       }
     } catch (err) {
       setAdminPushMessage(err instanceof Error ? err.message : 'Lỗi không xác định.')

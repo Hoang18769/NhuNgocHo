@@ -61,6 +61,7 @@ export function CustomerLayout() {
   const [notifOpen, setNotifOpen] = useState(false)
   const [chatChromeHidden, setChatChromeHidden] = useState(false)
   const [customerId, setCustomerId] = useState<number | null>(null)
+  const [authLoaded, setAuthLoaded] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const pathnameRef = useRef(location.pathname)
   pathnameRef.current = location.pathname
@@ -68,7 +69,11 @@ export function CustomerLayout() {
   const moreActive = useMemo(() => isMoreRoute(location.pathname), [location.pathname])
   const MoreIcon = CUSTOMER_MORE_ICON
   useNotificationAudioUnlock()
-  const pushOptIn = usePushOptIn('customer', customerId !== null)
+  const isCustomer = authLoaded && customerId !== null
+  const isGuest = authLoaded && customerId === null
+  const customerPushOptIn = usePushOptIn('customer', isCustomer)
+  const guestPushOptIn = usePushOptIn('guest', isGuest)
+  const pushOptIn = isCustomer ? customerPushOptIn : guestPushOptIn
 
   // Theo dõi phiên đăng nhập khách để bật nhắc quyền + realtime thông báo.
   useEffect(() => {
@@ -76,9 +81,15 @@ export function CustomerLayout() {
     const load = async () => {
       try {
         const customer = await getCurrentCustomer()
-        if (!cancelled) setCustomerId(customer?.id ?? null)
+        if (!cancelled) {
+          setCustomerId(customer?.id ?? null)
+          setAuthLoaded(true)
+        }
       } catch {
-        if (!cancelled) setCustomerId(null)
+        if (!cancelled) {
+          setCustomerId(null)
+          setAuthLoaded(true)
+        }
       }
     }
     void load()
@@ -116,14 +127,16 @@ export function CustomerLayout() {
     }
   }, [expanded])
 
-  // Thông báo in-app + âm thanh cho khách, không phụ thuộc route đang mở.
+  // Thông báo in-app + âm thanh cho khách (cả khách vãng lai), không phụ thuộc route đang mở.
   // - Route /chat: chỉ in-app (không âm thanh).
   // - Route khác (tab visible): in-app + âm thanh thông báo.
   // - Tab ẩn/đóng: service worker hiện OS push; ở đây bỏ qua để không trùng.
+  // Khách vãng lai chỉ nghe message từ SW (push chat/đơn), không có bảng notifications.
   useEffect(() => {
-    if (customerId === null) return
+    if (!authLoaded) return
     let cancelled = false
     let channel: ReturnType<typeof supabase.channel> | null = null
+    const activeCustomerId = customerId
 
     const showNotification = (key: string, title: string, body: string, target: string) => {
       if (document.hidden) return
@@ -150,38 +163,40 @@ export function CustomerLayout() {
       )
     })
 
-    void (async () => {
-      try {
-        await ensureConversation()
-        if (cancelled) return
-        channel = supabase
-          .channel(`customer-notifications-${customerId}`)
-          .on(
-            'postgres_changes',
-            { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${customerId}` },
-            (payload) => {
-              const row = payload.new as Notification
-              if (row.read_at === null) setUnreadCount((count) => count + 1)
-              showNotification(
-                `notification-${row.id}`,
-                notificationTitle(row.type),
-                row.body,
-                customerNotificationTarget(row.type, row.order_id),
-              )
-            },
-          )
-          .subscribe()
-      } catch {
-        // Bỏ qua; không chặn render.
-      }
-    })()
+    if (activeCustomerId !== null) {
+      void (async () => {
+        try {
+          await ensureConversation()
+          if (cancelled) return
+          channel = supabase
+            .channel(`customer-notifications-${activeCustomerId}`)
+            .on(
+              'postgres_changes',
+              { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${activeCustomerId}` },
+              (payload) => {
+                const row = payload.new as Notification
+                if (row.read_at === null) setUnreadCount((count) => count + 1)
+                showNotification(
+                  `notification-${row.id}`,
+                  notificationTitle(row.type),
+                  row.body,
+                  customerNotificationTarget(row.type, row.order_id),
+                )
+              },
+            )
+            .subscribe()
+        } catch {
+          // Bỏ qua; không chặn render.
+        }
+      })()
+    }
 
     return () => {
       cancelled = true
       unsubSw()
       if (channel) void supabase.removeChannel(channel)
     }
-  }, [customerId, navigate])
+  }, [authLoaded, customerId, navigate])
 
   // Reset ẩn header/bottom-nav khi rời trang chat.
   useEffect(() => {
@@ -385,7 +400,7 @@ export function CustomerLayout() {
         message={pushOptIn.message}
         onEnable={() => void pushOptIn.enable()}
         onDismiss={pushOptIn.dismiss}
-        audience="customer"
+        audience={isCustomer ? 'customer' : 'guest'}
       />
     </div>
   )

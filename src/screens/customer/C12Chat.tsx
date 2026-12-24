@@ -303,6 +303,7 @@ export function C12Chat() {
             <div className="customer-chat__guest-note" role="note">
               <p>
                 Bạn đang chat với tư cách vãng lai. Tin nhắn tự xoá sau 24 giờ.{' '}
+                <Link to="/notifications">Bật thông báo</Link> để nhận tin quán trả lời khi không mở ứng dụng.{' '}
                 <Link to="/login?returnTo=/chat">Đăng nhập</Link> để giữ lịch sử.
               </p>
               <button

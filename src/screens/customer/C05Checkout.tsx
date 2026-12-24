@@ -7,6 +7,7 @@ import { newIdempotencyKey, placeOrder } from '@/data/checkout'
 import { getRpcErrorCode, friendlyDataError, friendlyErrorMessage } from '@/lib/errors'
 import { formatVnd } from '@/lib/money'
 import { getCurrentCustomer, normalizePhone } from '@/data/customerAuth'
+import { getGuestToken } from '@/data/customerActivity'
 import type { Customer } from '@/data/customerAuth'
 import { addAddress, fetchAddresses } from '@/data/customerProfile'
 import type { AddressInput, CustomerAddress } from '@/data/customerProfile'
@@ -433,6 +434,7 @@ export function C05Checkout() {
             : null,
         expectedTotal: totalAmount,
         idempotencyKey: idempotencyRef.current,
+        guestToken: customer ? undefined : getGuestToken(),
       })
 
       clear()

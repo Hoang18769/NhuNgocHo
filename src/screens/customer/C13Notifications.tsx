@@ -12,7 +12,15 @@ import { getCurrentCustomer } from '@/data/customerAuth'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { formatDateTime } from '@/lib/datetime'
-import { isPushSupported, isPushSubscribed, subscribePush, unsubscribePush } from '@/data/push'
+import {
+  isPushSupported,
+  isPushSubscribed,
+  subscribeGuestPush,
+  subscribePush,
+  unsubscribeGuestPush,
+  unsubscribePush,
+} from '@/data/push'
+import { describePushError } from '@/lib/pushErrors'
 import { supabase } from '@/lib/supabase'
 import { customerNotificationTarget, notificationTitle } from '@/lib/notificationText'
 
@@ -45,18 +53,19 @@ export function C13Notifications() {
     setState('loading')
     setError(null)
     try {
-       const customer = await getCurrentCustomer()
+      const customer = await getCurrentCustomer()
+      // Kiểm tra trạng thái push cho cả khách đăng nhập và khách vãng lai (BR-57).
+      const supported = isPushSupported()
+      setPushSupported(supported)
+      setPushSubscribed(supported ? await isPushSubscribed() : false)
       if (!customer) {
+        setCustomerId(null)
+        setNotices([])
         setState('guest')
         return
       }
       setCustomerId(customer.id)
       setNotices(await fetchNotifications())
-      // Kiểm tra trạng thái push
-      setPushSupported(isPushSupported())
-      if (isPushSupported()) {
-        setPushSubscribed(await isPushSubscribed())
-      }
       setState('ready')
     } catch (err) {
       { const msg = friendlyDataError(err); setError(msg); notifyError(msg) }
@@ -106,13 +115,14 @@ export function C13Notifications() {
   }
 
   const unread = notices.filter((row) => row.read_at === null).length
+  const isGuest = state === 'guest'
 
   async function togglePush() {
     setPushBusy(true)
     setPushMessage(null)
     try {
       if (pushSubscribed) {
-        const result = await unsubscribePush()
+        const result = isGuest ? await unsubscribeGuestPush() : await unsubscribePush()
         if (result.ok) {
           setPushSubscribed(false)
           setPushMessage('Đã tắt thông báo đẩy.')
@@ -120,18 +130,12 @@ export function C13Notifications() {
           setPushMessage(result.error ?? 'Không tắt được thông báo.')
         }
       } else {
-        const result = await subscribePush()
+        const result = isGuest ? await subscribeGuestPush() : await subscribePush()
         if (result.ok) {
           setPushSubscribed(true)
           setPushMessage('Đã bật thông báo đẩy.')
         } else {
-          if (result.error === 'PERMISSION_DENIED') {
-            setPushMessage('Bạn đã từ chối quyền thông báo. Vui lòng bật lại trong cài đặt trình duyệt.')
-          } else if (result.error === 'NOT_SUPPORTED') {
-            setPushMessage('Thiết bị không hỗ trợ thông báo đẩy.')
-          } else {
-            setPushMessage(result.error ?? 'Không bật được thông báo.')
-          }
+          setPushMessage(describePushError(result.error))
         }
       }
     } catch (err) {
@@ -141,17 +145,73 @@ export function C13Notifications() {
     }
   }
 
-  if (state === 'guest') {
+  const pushPanel = (
+    <CustomerPanel title="Thông báo trên thiết bị" description="Chỉ cần cấp quyền thông báo: trong ứng dụng sẽ hiện thông báo, khi không mở ứng dụng điện thoại sẽ nhận thông báo đẩy.">
+      {pushSupported ? (
+        <div className="customer-push-toggle">
+          <button
+            type="button"
+            className={`button ${pushSubscribed ? 'button--secondary' : 'button--primary'}`}
+            onClick={() => void togglePush()}
+            disabled={pushBusy}
+          >
+            {pushBusy ? 'Đang xử lý…' : pushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
+          </button>
+          {pushMessage ? <p className="customer-form-message" role="status">{pushMessage}</p> : null}
+          <p className="customer-inline-note">
+            {pushSubscribed
+              ? isGuest
+                ? 'Bạn sẽ nhận tin quán trả lời chat và cập nhật đơn vãng lai cả khi không mở ứng dụng.'
+                : 'Bạn sẽ nhận thông báo đơn hàng và tin nhắn từ quán cả khi không mở ứng dụng.'
+              : 'Bật một lần để nhận thông báo khi đóng ứng dụng hoặc tắt màn hình.'}
+          </p>
+          {isGuest ? (
+            <p className="customer-inline-note">
+              Không cần đăng nhập: thông báo gắn với thiết bị này cho chat và đơn vãng lai. Tắt thông báo hoặc xoá dữ liệu trình duyệt thì thôi nhận.
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="customer-ios-tip">
+          <strong>Thiết bị không hỗ trợ</strong>
+          <p>Trình duyệt này không hỗ trợ thông báo đẩy. Thử dùng Chrome hoặc Safari trên điện thoại.</p>
+        </div>
+      )}
+      <div className="customer-ios-tip">
+        <strong>Dùng iPhone hoặc iPad?</strong>
+        <p>
+          Mở trang trong Safari, chạm nút Chia sẻ rồi chọn <b>Thêm vào Màn hình chính</b> để cài trang như một ứng dụng.
+          Thông báo đẩy chỉ hoạt động sau khi cài.
+        </p>
+      </div>
+    </CustomerPanel>
+  )
+
+  const conditionsPanel = (
+    <CustomerPanel title="Điều kiện nhận thông báo" description="Để biết khi nào bạn sẽ nhận được thông báo.">
+      <ul className="customer-inline-note" style={{ paddingLeft: '1.25rem', margin: 0 }}>
+        <li><strong>Khi đang mở ứng dụng:</strong> thông báo hiện trong app kèm âm thanh thông báo. Riêng khi đang ở trang Chat thì chỉ hiện thông báo trong app, không phát âm thanh.</li>
+        <li><strong>Khi không mở tab hoặc đóng ứng dụng:</strong> điện thoại nhận thông báo đẩy (OS), miễn là đã cấp quyền thông báo cho trình duyệt/ứng dụng.</li>
+        <li><strong>Chat:</strong> tin nhắn mới từ quán hiện ngay trong app; khi đóng ứng dụng sẽ nhận thông báo đẩy nếu đã bật. Khách vãng lai đã bật thông báo cũng nhận thông báo đẩy khi quán trả lời chat.</li>
+        <li><strong>Đơn hàng:</strong> khi quán duyệt, huỷ, gửi đề xuất, cộng thời gian hoặc món sẵn sàng sẽ có thông báo. Khách vãng lai đã bật thông báo cũng nhận thông báo đẩy cho đơn vãng lai.</li>
+      </ul>
+    </CustomerPanel>
+  )
+
+  if (isGuest) {
     return (
       <CustomerPage title="Thông báo" description="Cập nhật về đơn hàng và những điều mới từ Như Ngọc Hồ.">
+        {error ? <p className="customer-form-message" role="alert">{error}</p> : null}
         <CustomerPanel title="Cần đăng nhập">
           <div className="customer-empty-state">
             <Bell aria-hidden="true" />
-            <strong>Đăng nhập để nhận thông báo</strong>
-            <p>Thông tin đơn hàng sẽ hiển thị tại đây.</p>
+            <strong>Đăng nhập để xem lịch sử thông báo</strong>
+            <p>Thông báo về đơn hàng và tin nhắn sẽ hiển thị tại đây khi bạn đăng nhập. Khách vãng lai vẫn bật được thông báo đẩy trên thiết bị ở mục bên dưới.</p>
             <Link to="/login?returnTo=/notifications" className="button button--primary">Đăng nhập</Link>
           </div>
         </CustomerPanel>
+        {pushPanel}
+        {conditionsPanel}
       </CustomerPage>
     )
   }
@@ -221,47 +281,8 @@ export function C13Notifications() {
         )}
       </CustomerPanel>
 
-      <CustomerPanel title="Thông báo trên thiết bị" description="Chỉ cần cấp quyền thông báo: trong ứng dụng sẽ hiện thông báo, khi không mở ứng dụng điện thoại sẽ nhận thông báo đẩy.">
-        {pushSupported ? (
-          <div className="customer-push-toggle">
-            <button
-              type="button"
-              className={`button ${pushSubscribed ? 'button--secondary' : 'button--primary'}`}
-              onClick={() => void togglePush()}
-              disabled={pushBusy}
-            >
-              {pushBusy ? 'Đang xử lý…' : pushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
-            </button>
-            {pushMessage ? <p className="customer-form-message" role="status">{pushMessage}</p> : null}
-            <p className="customer-inline-note">
-              {pushSubscribed
-                ? 'Bạn sẽ nhận thông báo đơn hàng và tin nhắn từ quán cả khi không mở ứng dụng.'
-                : 'Bật một lần để nhận thông báo khi đóng ứng dụng hoặc tắt màn hình.'}
-            </p>
-          </div>
-        ) : (
-          <div className="customer-ios-tip">
-            <strong>Thiết bị không hỗ trợ</strong>
-            <p>Trình duyệt này không hỗ trợ thông báo đẩy. Thử dùng Chrome hoặc Safari trên điện thoại.</p>
-          </div>
-        )}
-        <div className="customer-ios-tip">
-          <strong>Dùng iPhone hoặc iPad?</strong>
-          <p>
-            Mở trang trong Safari, chạm nút Chia sẻ rồi chọn <b>Thêm vào Màn hình chính</b> để cài trang như một ứng dụng.
-            Thông báo đẩy chỉ hoạt động sau khi cài.
-          </p>
-        </div>
-      </CustomerPanel>
-
-      <CustomerPanel title="Điều kiện nhận thông báo" description="Để biết khi nào bạn sẽ nhận được thông báo.">
-        <ul className="customer-inline-note" style={{ paddingLeft: '1.25rem', margin: 0 }}>
-          <li><strong>Khi đang mở ứng dụng:</strong> thông báo hiện trong app kèm âm thanh thông báo. Riêng khi đang ở trang Chat thì chỉ hiện thông báo trong app, không phát âm thanh.</li>
-          <li><strong>Khi không mở tab hoặc đóng ứng dụng:</strong> điện thoại nhận thông báo đẩy (OS), miễn là đã cấp quyền thông báo cho trình duyệt/ứng dụng.</li>
-          <li><strong>Chat:</strong> tin nhắn mới từ quán hiện ngay trong app; khi đóng ứng dụng sẽ nhận thông báo đẩy. Hội thoại vãng lai (chưa đăng nhập) không có thông báo đẩy.</li>
-          <li><strong>Đơn hàng:</strong> khi quán duyệt, huỷ, gửi đề xuất, cộng thời gian hoặc món sẵn sàng sẽ có thông báo.</li>
-        </ul>
-      </CustomerPanel>
+      {pushPanel}
+      {conditionsPanel}
     </CustomerPage>
   )
 }

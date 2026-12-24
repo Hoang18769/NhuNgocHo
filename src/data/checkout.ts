@@ -30,6 +30,8 @@ export type PlaceOrderInput = {
   expectedTotal: number
   /** Khoá chống gửi trùng cho một lần bấm (FR-10). */
   idempotencyKey: string
+  /** Token thiết bị khách vãng lai: gắn vào đơn sau khi tạo để nhận push (D-52). */
+  guestToken?: string | null
 }
 
 export type PlacedOrder = {
@@ -128,6 +130,19 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
     | null
 
   if (!row) throw new Error('Không nhận được đơn từ máy chủ.')
+
+  // D-52: đơn vãng lai gắn guest_token để trigger gửi push trạng thái đơn.
+  // Lỗi gắn token không làm hỏng đơn đã tạo (khách vẫn theo dõi bằng mã đơn).
+  if (input.guestToken) {
+    try {
+      await supabase.rpc('guest_attach_order_token', {
+        p_public_id: row.public_id,
+        p_guest_token: input.guestToken,
+      })
+    } catch {
+      // Bỏ qua; đơn đã được tạo thành công.
+    }
+  }
 
   // Danh sách đơn của khách đang cache: đơn vừa tạo phải hiện ngay, không chờ realtime.
   bumpTable('orders')

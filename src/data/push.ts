@@ -2,11 +2,13 @@
 //
 // Sử dụng VAPID public key từ env (VITE_VAPID_PUBLIC_KEY) hoặc lấy từ send-push.
 // Subscription lưu vào DB qua RPC upsert_push_subscription /
-// upsert_admin_push_subscription. Mỗi endpoint chỉ thuộc một vai trò.
+// upsert_admin_push_subscription / upsert_guest_push_subscription. Mỗi endpoint
+// chỉ thuộc một vai trò.
 
 import { supabase } from '@/lib/supabase'
+import { getGuestToken } from './customerActivity'
 
-export type PushRole = 'customer' | 'admin'
+export type PushRole = 'customer' | 'admin' | 'guest'
 export type PushResult = { ok: boolean; error?: string }
 
 /** Chuyển base64url → Uint8Array (cho applicationServerKey). */
@@ -153,13 +155,28 @@ async function saveSubscription(role: PushRole, prompt: boolean): Promise<PushRe
     const auth = keyToBase64(sub.getKey('auth'))
     if (!p256dh || !auth) return { ok: false, error: 'SUBSCRIBE_FAILED' }
 
-    const rpcName = role === 'admin' ? 'upsert_admin_push_subscription' : 'upsert_push_subscription'
-    const { error } = await supabase.rpc(rpcName, {
-      p_endpoint: sub.endpoint,
-      p_p256dh: p256dh,
-      p_auth: auth,
-      p_user_agent: navigator.userAgent,
-    })
+    const { error } =
+      role === 'admin'
+        ? await supabase.rpc('upsert_admin_push_subscription', {
+            p_endpoint: sub.endpoint,
+            p_p256dh: p256dh,
+            p_auth: auth,
+            p_user_agent: navigator.userAgent,
+          })
+        : role === 'guest'
+          ? await supabase.rpc('upsert_guest_push_subscription', {
+              p_guest_token: getGuestToken(),
+              p_endpoint: sub.endpoint,
+              p_p256dh: p256dh,
+              p_auth: auth,
+              p_user_agent: navigator.userAgent,
+            })
+          : await supabase.rpc('upsert_push_subscription', {
+              p_endpoint: sub.endpoint,
+              p_p256dh: p256dh,
+              p_auth: auth,
+              p_user_agent: navigator.userAgent,
+            })
     if (error) return { ok: false, error: error.message }
 
     return { ok: true }
@@ -223,6 +240,40 @@ export async function cleanupCustomerPush(): Promise<void> {
     await supabase.rpc('delete_push_subscription', { p_endpoint: sub.endpoint })
   } catch {
     // Bỏ qua lỗi mạng; upsert lần sau sẽ ghi đè chủ sở hữu endpoint.
+  }
+}
+
+// ---------------- Guest push (BR-57, D-52) ----------------
+
+/** Bật thông báo đẩy cho khách vãng lai (không cần đăng nhập). */
+export async function subscribeGuestPush(): Promise<PushResult> {
+  return syncSubscription('guest', true)
+}
+
+/** Đồng bộ subscription vãng lai khi quyền đã được cấp (không hiện popup). */
+export async function ensureGuestPushSubscription(): Promise<PushResult> {
+  if (!isPushSupported() || Notification.permission !== 'granted') {
+    return { ok: false, error: 'PERMISSION_NOT_GRANTED' }
+  }
+  return syncSubscription('guest', false)
+}
+
+/** Tắt thông báo đẩy vãng lai: xoá DB theo guest_token → huỷ subscription trình duyệt. */
+export async function unsubscribeGuestPush(): Promise<PushResult> {
+  if (!isPushSupported()) return { ok: false, error: 'NOT_SUPPORTED' }
+  try {
+    const reg = await navigator.serviceWorker.ready
+    const sub = await reg.pushManager.getSubscription()
+    if (sub) {
+      await supabase.rpc('delete_guest_push_subscription', {
+        p_guest_token: getGuestToken(),
+        p_endpoint: sub.endpoint,
+      })
+      await sub.unsubscribe()
+    }
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'UNSUBSCRIBE_FAILED' }
   }
 }
 

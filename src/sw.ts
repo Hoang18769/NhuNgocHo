@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching'
+import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
+import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { clientsClaim } from 'workbox-core'
 
 declare const self: ServiceWorkerGlobalScope
@@ -8,8 +9,14 @@ declare const self: ServiceWorkerGlobalScope
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
-// Take control of all clients immediately.
-self.skipWaiting()
+// SPA: mọi đường dẫn điều hướng đều trả về index.html đã precache (bản mới nhất
+// sau khi SW cập nhật), không phụ thuộc cache HTTP của trang.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')))
+
+// SW mới kích hoạt ngay, không chờ các tab cũ đóng.
+self.addEventListener('install', (event) => {
+  event.waitUntil(self.skipWaiting())
+})
 clientsClaim()
 
 // ---- FR-20: Web Push handler ----
@@ -24,6 +31,8 @@ interface PushPayload {
   type?: string
 }
 
+type PushDeliveryStatus = 'focused' | 'unfocused' | 'none'
+
 function targetIsAdmin(url: string): boolean {
   try {
     const parsed = new URL(url, self.location.origin)
@@ -31,6 +40,68 @@ function targetIsAdmin(url: string): boolean {
   } catch {
     return url.startsWith('/admin')
   }
+}
+
+function clientIsAdmin(client: WindowClient): boolean {
+  try {
+    const path = new URL(client.url).pathname
+    return path === '/admin' || path.startsWith('/admin/')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Gửi push cho tab đang mở và chờ tab xác nhận đã hiện in-app.
+ * - Chỉ bỏ OS notification khi có tab đang focus xác nhận đã xử lý.
+ * - Tab cũ (bundle cũ không có listener) hoặc cửa sổ đang bị che sẽ không
+ *   xác nhận → vẫn hiện OS notification để không mất thông báo.
+ */
+function deliverPushToClients(
+  clients: readonly WindowClient[],
+  payload: PushPayload,
+): Promise<PushDeliveryStatus> {
+  if (clients.length === 0) return Promise.resolve('none')
+  const deliveryId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+  return new Promise((resolve) => {
+    let settled = false
+    const ports: MessagePort[] = []
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const finish = (status: PushDeliveryStatus) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      for (const port of ports) {
+        try {
+          port.close()
+        } catch {
+          // Bỏ qua.
+        }
+      }
+      resolve(status)
+    }
+
+    timer = setTimeout(() => finish('none'), 900)
+
+    for (const client of clients) {
+      try {
+        const channel = new MessageChannel()
+        ports.push(channel.port1)
+        channel.port1.onmessage = (event: MessageEvent) => {
+          const ack = event.data as
+            | { type?: string; deliveryId?: string; focused?: boolean }
+            | null
+          if (ack?.type !== 'nhungocho-push-ack' || ack.deliveryId !== deliveryId) return
+          finish(ack.focused === true ? 'focused' : 'unfocused')
+        }
+        client.postMessage({ type: 'nhungocho-push', payload, deliveryId }, [channel.port2])
+      } catch {
+        // Tab đã đóng hoặc không nhận message; vẫn thử tab khác.
+      }
+    }
+  })
 }
 
 self.addEventListener('push', (event: PushEvent) => {
@@ -44,35 +115,29 @@ self.addEventListener('push', (event: PushEvent) => {
   const targetUrl = payload.url || '/'
   const wantAdmin = targetIsAdmin(targetUrl)
   const title = payload.title || 'Như Ngọc Hồ'
-  const options: NotificationOptions = {
+  const options: NotificationOptions & { renotify?: boolean; timestamp?: number } = {
     body: payload.body || 'Bạn có thông báo mới.',
     icon: payload.icon || '/icons/icon.svg',
     badge: '/icons/icon.svg',
     tag: payload.tag || 'nhungocho-notification',
+    renotify: true,
+    timestamp: Date.now(),
     data: { url: targetUrl, notification_id: payload.notification_id, type: payload.type },
     requireInteraction: false,
   }
 
   event.waitUntil(
     (async () => {
-      // Nếu app đang mở và tab đang hiển thị đúng vai trò (quán/khách) thì để
+      // Nếu app đang mở, tab visible đúng vai trò và đang được focus thì để
       // client tự hiện thông báo in-app + âm thanh; không bắn thêm OS notification.
-      // Tab ẩn hoặc đã đóng → hiện OS notification để điện thoại vẫn báo.
+      // Còn lại (tab ẩn/đóng, tab cũ không phản hồi, cửa sổ không focus) → OS notification.
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const target = clients.find((client) => {
+      const targets = clients.filter((client) => {
         if (client.visibilityState !== 'visible') return false
-        try {
-          const path = new URL(client.url).pathname
-          const isAdminClient = path === '/admin' || path.startsWith('/admin/')
-          return isAdminClient === wantAdmin
-        } catch {
-          return false
-        }
-      })
-      if (target) {
-        target.postMessage({ type: 'nhungocho-push', payload })
-        return
-      }
+        return clientIsAdmin(client as WindowClient) === wantAdmin
+      }) as WindowClient[]
+      const delivery = await deliverPushToClients(targets, payload)
+      if (delivery === 'focused') return
       await self.registration.showNotification(title, options)
     })(),
   )
