@@ -115,12 +115,27 @@ self.addEventListener('push', (event: PushEvent) => {
   const targetUrl = payload.url || '/'
   const wantAdmin = targetIsAdmin(targetUrl)
   const title = payload.title || 'Như Ngọc Hồ'
-  const options: NotificationOptions & { renotify?: boolean; timestamp?: number } = {
+  // Android xử lý notification cùng tag như "cập nhật" thông báo đang có trong
+  // khay: có thể chỉ rung/âm mà không bật biểu ngữ (heads-up). Push mới dùng
+  // tag duy nhất (trừ notification_id cố định của bảng notifications) để Android
+  // luôn coi là thông báo mới; Topic ở send-push vẫn gộp push chưa giao.
+  const baseTag = payload.tag || 'nhungocho-notification'
+  const uniqueSuffix =
+    payload.notification_id !== undefined
+      ? String(payload.notification_id)
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  const options: NotificationOptions & {
+    renotify?: boolean
+    timestamp?: number
+    vibrate?: number[]
+  } = {
     body: payload.body || 'Bạn có thông báo mới.',
-    icon: payload.icon || '/icons/icon.svg',
-    badge: '/icons/icon.svg',
-    tag: payload.tag || 'nhungocho-notification',
+    icon: payload.icon || '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
+    tag: `${baseTag}-${uniqueSuffix}`,
     renotify: true,
+    silent: false,
+    vibrate: [200, 100, 200],
     timestamp: Date.now(),
     data: { url: targetUrl, notification_id: payload.notification_id, type: payload.type },
     requireInteraction: false,
