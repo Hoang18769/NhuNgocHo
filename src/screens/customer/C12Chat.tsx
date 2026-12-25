@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Loader2, MessageSquareText, Send, Store, X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CustomerPage } from './CustomerScreenUI'
@@ -41,6 +41,8 @@ export function C12Chat() {
   const stickToBottomRef = useRef(true)
   // Bỏ qua scroll do chính layout đổi (ẩn/hiện header) hoặc auto-scroll gây ra.
   const suppressChromeUntilRef = useRef(0)
+  // Hội thoại vừa tải xong: luôn cuộn xuống tin mới nhất thay vì đứng ở tin đầu.
+  const lastScrollContextRef = useRef<number | null>(null)
 
   const [isGuest, setIsGuest] = useState(false)
   const [guestToken, setGuestToken] = useState<string | null>(null)
@@ -175,17 +177,32 @@ export function C12Chat() {
     }
   }, [conversation, isGuest])
 
-  useEffect(() => {
-    if (!stickToBottomRef.current) return
+  // Cuộn xuống tin mới nhất khi tải xong / có tin mới. Dùng layout effect để chạy
+  // trước khi paint, sau khi DOM đã render đủ tin (kể cả lúc state chuyển 'ready'),
+  // tránh trường hợp cuộn lúc còn màn loading rồi đứng ở tin cũ nhất.
+  useLayoutEffect(() => {
+    if (state !== 'ready' || !conversation) {
+      lastScrollContextRef.current = null
+      return
+    }
     const el = messagesRef.current
     if (!el) return
-    const frame = requestAnimationFrame(() => {
-      suppressChromeUntilRef.current = performance.now() + 400
-      // Chỉ cuộn khung tin nhắn, không dùng scrollIntoView (tránh cuộn cả trang).
-      el.scrollTop = el.scrollHeight
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [messages])
+    const contextKey = conversation.id
+    const contextChanged = lastScrollContextRef.current !== contextKey
+    if (contextChanged) {
+      lastScrollContextRef.current = contextKey
+      stickToBottomRef.current = true
+    }
+    if (!stickToBottomRef.current) return
+    const maxTop = el.scrollHeight - el.clientHeight
+    if (maxTop <= 0) return
+    // Polling vãng lai trả lại cùng danh sách: đã ở đáy thì không đụng tới
+    // scroll (tránh mở cửa sổ bỏ qua ẩn/hiện header mỗi 2 giây).
+    if (!contextChanged && el.scrollTop >= maxTop - 1) return
+    suppressChromeUntilRef.current = performance.now() + 400
+    // Chỉ cuộn khung tin nhắn, không dùng scrollIntoView (tránh cuộn cả trang).
+    el.scrollTop = el.scrollHeight
+  }, [messages, state, conversation])
 
   useEffect(() => {
     const el = messagesRef.current

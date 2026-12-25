@@ -130,14 +130,16 @@ export async function ensureConversation(): Promise<Conversation> {
 }
 
 export async function fetchMessages(conversationId: number): Promise<Message[]> {
+  // Lấy 200 tin MỚI NHẤT (giảm dần rồi đảo lại thành cũ → mới để hiển thị).
   const { data, error } = await supabase
     .from('messages')
     .select('*')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(200)
   if (error) throw new Error(error.message)
-  return data ?? []
+  return (data ?? []).slice().reverse()
 }
 
 /** Đọc tham chiếu (đơn/món) của các tin trong hội thoại (khách đọc được refs của chính mình). */
