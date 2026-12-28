@@ -11,6 +11,7 @@ import {
   CART_KEY,
   CART_ORDER_KEY,
   cartLineKey,
+  lineTotal,
   lineUnitPrice,
   readStoredLines,
   type CartLineCheck,
@@ -162,10 +163,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CartValue>(() => {
     const totalQuantity = lines.reduce((sum, line) => sum + line.quantity, 0)
-    const totalAmount = lines.reduce(
-      (sum, line) => sum + lineUnitPrice(line) * line.quantity,
-      0,
-    )
+    const totalAmount = lines.reduce((sum, line) => sum + lineTotal(line), 0)
     return {
       lines,
       totalQuantity,

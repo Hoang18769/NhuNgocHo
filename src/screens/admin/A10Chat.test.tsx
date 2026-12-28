@@ -75,6 +75,31 @@ function renderScreen(initialEntry = '/admin/chat') {
   )
 }
 
+describe('A10Chat — danh sách hội thoại (FR-33)', () => {
+  it('hiện tin nhắn cuối của hội thoại trong danh sách', async () => {
+    supabaseFrom.mockImplementation((table: string) => {
+      if (table === 'conversations') return makeQuery(CONVERSATIONS)
+      if (table === 'messages') {
+        return makeQuery([
+          {
+            id: 77,
+            conversation_id: 10,
+            body: 'Tin nhắn cuối giả E2E',
+            sender: 'customer',
+            created_at: '2026-12-22T10:00:00Z',
+          },
+        ])
+      }
+      return makeQuery([])
+    })
+    renderScreen()
+    await waitFor(() => {
+      const preview = document.querySelector('.admin-chat-list__preview')
+      expect(preview?.textContent).toBe('Tin nhắn cuối giả E2E')
+    })
+  })
+})
+
 describe('A10Chat — mở chat kèm tham chiếu đơn (?order=)', () => {
   it('chọn hội thoại của khách theo đơn và hiện chip tham chiếu', async () => {
     renderScreen('/admin/chat?order=5')

@@ -14,8 +14,9 @@ import { ReceiptPanel } from '@/features/ReceiptPanel'
 import { NotificationPanel } from '@/features/NotificationPanel'
 import { useCart } from '@/features/cart'
 import { supabase } from '@/lib/supabase'
-import { getCurrentCustomer } from '@/data/customerAuth'
+import { CUSTOMER_UPDATED_EVENT, getCurrentCustomer } from '@/data/customerAuth'
 import { ensureConversation, fetchUnreadNotificationCount } from '@/data/customerActivity'
+import { CHANGE_PIN_PATH, isPinChangeLocked } from '@/app/pinGate'
 import type { Notification } from '@/data/customerActivity'
 import { customerNotificationTarget, notificationTitle } from '@/lib/notificationText'
 import {
@@ -61,8 +62,11 @@ export function CustomerLayout() {
   const [notifOpen, setNotifOpen] = useState(false)
   const [chatChromeHidden, setChatChromeHidden] = useState(false)
   const [customerId, setCustomerId] = useState<number | null>(null)
+  const [mustChangePin, setMustChangePin] = useState(false)
   const [authLoaded, setAuthLoaded] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
+  const pinChangeLocked = isPinChangeLocked(mustChangePin, location.pathname)
+  const forcePinChange = authLoaded && customerId !== null && pinChangeLocked
   const pathnameRef = useRef(location.pathname)
   pathnameRef.current = location.pathname
 
@@ -83,24 +87,40 @@ export function CustomerLayout() {
         const customer = await getCurrentCustomer()
         if (!cancelled) {
           setCustomerId(customer?.id ?? null)
+          setMustChangePin(Boolean(customer?.must_change_pin))
           setAuthLoaded(true)
         }
       } catch {
         if (!cancelled) {
           setCustomerId(null)
+          setMustChangePin(false)
           setAuthLoaded(true)
         }
       }
+    }
+    const onCustomerUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ mustChangePin?: boolean }>).detail
+      if (detail && typeof detail.mustChangePin === 'boolean' && !cancelled) {
+        setMustChangePin(detail.mustChangePin)
+      }
+      void load()
     }
     void load()
     const { data } = supabase.auth.onAuthStateChange(() => {
       void load()
     })
+    window.addEventListener(CUSTOMER_UPDATED_EVENT, onCustomerUpdated)
     return () => {
       cancelled = true
       data.subscription.unsubscribe()
+      window.removeEventListener(CUSTOMER_UPDATED_EVENT, onCustomerUpdated)
     }
   }, [])
+
+  // BR-48/Q-36 A: còn must_change_pin thì khoá mọi màn khách, chỉ mở màn đổi PIN.
+  useEffect(() => {
+    if (forcePinChange) navigate(CHANGE_PIN_PATH, { replace: true })
+  }, [forcePinChange, navigate])
 
   const refreshUnread = useMemo(
     () => () => {
@@ -297,7 +317,13 @@ export function CustomerLayout() {
         </nav>
 
         <main className="app-shell__main">
-          <Outlet />
+          {forcePinChange ? (
+            <div className="customer-empty-state" role="status" aria-live="polite">
+              <strong>Đang chuyển tới trang đổi mã PIN…</strong>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 

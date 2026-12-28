@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { signInAdmin } from '@/data/auth'
+import { getCurrentAdmin, signInAdmin } from '@/data/auth'
 
 /** Email đã dùng lần trước, để điền sẵn khi quay lại. Không lưu mật khẩu. */
 const REMEMBER_KEY = 'nhungocho.adminEmail'
@@ -13,14 +13,38 @@ function readRememberedEmail(): string {
   }
 }
 
-/** A-01 — Đăng nhập quán (/admin/login). Email + mật khẩu; chỉ tài khoản trong `admins`. */
+/**
+ * A-01 — Đăng nhập quán (/admin/login). Email + mật khẩu; chỉ tài khoản trong `admins`.
+ * Q-38 B: admin đã đăng nhập mở `/admin/login` thì tự chuyển về `/admin`.
+ */
 export function A01Login() {
   const navigate = useNavigate()
+  const [checking, setChecking] = useState(true)
   const [email, setEmail] = useState(readRememberedEmail)
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(() => readRememberedEmail() !== '')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getCurrentAdmin()
+      .then((admin) => {
+        if (cancelled) return
+        if (admin) {
+          navigate('/admin', { replace: true })
+          return
+        }
+        setChecking(false)
+      })
+      .catch(() => {
+        // Không kiểm được phiên (mạng lỗi…): hiện form để admin đăng nhập lại.
+        if (!cancelled) setChecking(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [navigate])
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -41,6 +65,19 @@ export function A01Login() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  if (checking) {
+    return (
+      <form className="admin-login" aria-busy="true" aria-labelledby="admin-login-title">
+        <h1 className="admin-login__title" id="admin-login-title">
+          Đăng nhập quán
+        </h1>
+        <p className="admin-field__hint" role="status">
+          Đang kiểm tra phiên đăng nhập…
+        </p>
+      </form>
+    )
   }
 
   return (

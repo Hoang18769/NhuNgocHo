@@ -19,3 +19,11 @@ export function notifyWarning(message: string): void {
 export function notifyError(message: string): void {
   toast.error(message, { duration: 5000 })
 }
+
+/** Lưu đơn xong: toast kèm mã đơn + nút mở chi tiết đơn (A-03). */
+export function notifyOrderSaved(message: string, onOpenOrder: () => void): void {
+  toast.success(message, {
+    duration: 6000,
+    action: { label: 'Mở đơn', onClick: onOpenOrder },
+  })
+}

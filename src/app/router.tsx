@@ -17,6 +17,7 @@ import { C13Notifications } from '@/screens/customer/C13Notifications'
 import { C14Feedback } from '@/screens/customer/C14Feedback'
 import { C15Settings } from '@/screens/customer/C15Settings'
 import { C16ShopStatus } from '@/screens/customer/C16ShopStatus'
+import { C18ChangePin } from '@/screens/customer/C18ChangePin'
 
 import { A01Login } from '@/screens/admin/A01Login'
 import { A02Dashboard } from '@/screens/admin/A02Dashboard'
@@ -32,6 +33,7 @@ import { A12Stats } from '@/screens/admin/A12Stats'
 import { A13Qr } from '@/screens/admin/A13Qr'
 import { A14Database } from '@/screens/admin/A14Database'
 import { A15Variants } from '@/screens/admin/A15Variants'
+import { A16OrderEntry } from '@/screens/admin/A16OrderEntry'
 
 const adminNotFound = (
   <section className="admin-page">
@@ -78,6 +80,7 @@ export const router = createBrowserRouter([
       { path: 'orders/:id', element: <C07OrderTracking /> },
       { path: 'o/:publicId', element: <C07OrderTracking /> },
       { path: 'login', element: <C08Login /> },
+      { path: 'change-pin', element: <C18ChangePin /> },
       { path: 'account', element: <C09Account /> },
       { path: 'favorites', element: <C11Favorites /> },
       { path: 'chat', element: <C12Chat /> },
@@ -94,6 +97,7 @@ export const router = createBrowserRouter([
     element: <AdminLayout />,
     children: [
       { index: true, element: <A02Dashboard /> },
+      { path: 'order-entry', element: <A16OrderEntry /> },
       { path: 'orders/:id', element: <A03OrderDetail /> },
       { path: 'categories', element: <A05Categories /> },
       { path: 'variants', element: <A15Variants /> },

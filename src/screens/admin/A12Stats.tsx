@@ -5,18 +5,21 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { Link } from 'react-router-dom'
 import { fetchRows } from '@/data/adminTables'
 import type { RowRecord } from '@/data/adminTables'
+import { todayInShopTimeZone } from '@/data/shopState'
 import { TYPE_LABELS, STATUS_LABELS } from '@/data/orders'
 import type { OrderType } from '@/data/orders'
 import { computeStats } from '@/data/stats'
 import { formatVnd } from '@/lib/money'
 import { RefreshCw } from 'lucide-react'
 
+// Ngày mặc định theo giờ quán (Asia/Ho_Chi_Minh), không theo UTC: lúc 00:00–07:00
+// giờ Việt Nam, ngày UTC vẫn là hôm qua nên đơn vừa bấm bị loại khỏi khoảng mặc định.
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+  return todayInShopTimeZone()
 }
 
 function daysAgoIso(days: number): string {
-  return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+  return todayInShopTimeZone(new Date(Date.now() - days * 86400000))
 }
 
 function formatRate(value: number): string {

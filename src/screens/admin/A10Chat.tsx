@@ -11,7 +11,11 @@ import { formatDateTime } from '@/lib/datetime'
 import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
 import type { Database } from '@/types/database'
 
-type Conversation = Database['public']['Tables']['conversations']['Row']
+type ConversationRow = Database['public']['Tables']['conversations']['Row']
+type Conversation = ConversationRow & {
+  last_message_body?: string | null
+  last_message_sender?: string | null
+}
 type Message = Database['public']['Tables']['messages']['Row']
 type MessageRef = Database['public']['Tables']['message_refs']['Row']
 
@@ -22,7 +26,43 @@ async function fetchConversations(): Promise<Conversation[]> {
     .order('last_message_at', { ascending: false })
     .limit(100)
   if (error) throw new Error(error.message)
-  return data ?? []
+  const conversations = (data ?? []) as Conversation[]
+  if (conversations.length === 0) return conversations
+
+  // FR-33: danh sách cần tin cuối. Lấy một lượt tin gần đây của các hội thoại
+  // đang có rồi giữ tin mới nhất cho từng hội thoại; lỗi phần xem trước không
+  // làm hỏng cả danh sách.
+  try {
+    const ids = conversations.map((conversation) => conversation.id)
+    const { data: recentMessages, error: messageError } = await supabase
+      .from('messages')
+      .select('conversation_id, body, sender, created_at, id')
+      .in('conversation_id', ids)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(2000)
+    if (messageError) return conversations
+    const latest = new Map<number, { body: string; sender: string }>()
+    for (const row of recentMessages ?? []) {
+      const message = row as Pick<Message, 'conversation_id' | 'body' | 'sender'>
+      if (!latest.has(message.conversation_id)) {
+        latest.set(message.conversation_id, {
+          body: message.body,
+          sender: message.sender,
+        })
+      }
+    }
+    return conversations.map((conversation) => {
+      const last = latest.get(conversation.id)
+      return {
+        ...conversation,
+        last_message_body: last?.body ?? null,
+        last_message_sender: last?.sender ?? null,
+      }
+    })
+  } catch {
+    return conversations
+  }
 }
 
 async function fetchMessages(conversationId: number): Promise<Message[]> {
@@ -383,6 +423,11 @@ export function A10Chat() {
                     {isUnread(conversation) ? (
                       <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} />
                     ) : null}
+                  </span>
+                  <span className="admin-row__meta admin-chat-list__preview">
+                    {conversation.last_message_body
+                      ? `${conversation.last_message_sender === 'staff' ? 'Quán: ' : ''}${conversation.last_message_body}`
+                      : 'Chưa có tin nhắn'}
                   </span>
                   <span className="admin-row__meta">
                     {formatDateTime(conversation.last_message_at)}

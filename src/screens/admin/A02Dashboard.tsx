@@ -34,6 +34,7 @@ import {
 import type { OrderWithItems } from '@/data/orders'
 import { formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
+import { paymentMethodLabel } from '@/lib/payment'
 import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
 import { isOverdue } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
@@ -444,6 +445,8 @@ function OrderCard({
             {claimed ? <span className="admin-badge admin-badge--editable">Đã báo chuyển</span> : null}
             {hasCancelRequest ? <span className="admin-badge admin-badge--readonly">Xin huỷ{order.cancel_request_late ? ' muộn' : ''}</span> : null}
             {order.status === 'request' && isOverdue({ request_expires_at: order.request_expires_at }) ? <span className="admin-badge admin-badge--editable">Quá hạn</span> : null}
+            {order.status === 'request' && order.awaiting_customer ? <span className="admin-badge admin-badge--readonly">Chờ khách xác nhận</span> : null}
+            {order.status === 'request' && order.customer_confirmed_at ? <span className="admin-badge admin-badge--editable">Khách đã đồng ý đề xuất</span> : null}
             {order.needs_attention ? <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>Đơn cần chú ý</span> : null}
           </div>
 
@@ -473,7 +476,7 @@ function OrderCard({
 
           <div className="admin-order-card__totals">
             <span className="admin-field__hint">
-              {order.payment_method === 'momo' ? 'MoMo' : 'Tiền mặt'} · Nhận {formatTime(order.scheduled_for ?? order.estimated_ready_at)}
+              {paymentMethodLabel(order.payment_method)} · Nhận {formatTime(order.scheduled_for ?? order.estimated_ready_at)}
             </span>
             <strong className="admin-order-card__total">{formatVnd(order.total)}</strong>
           </div>
@@ -510,7 +513,12 @@ function OrderCard({
               <button
                 type="button"
                 className="button button--primary button--sm"
-                disabled={busy}
+                disabled={
+                  busy ||
+                  order.awaiting_customer ||
+                  ((order.delivery_fee > 0 || order.adjustment_amount !== 0) &&
+                    !order.customer_confirmed_at)
+                }
                 onClick={() => void run(order.id, () => adminApproveRequest(order.id))}
               >
                 Chấp nhận

@@ -152,18 +152,44 @@ export async function fetchRows(
   return data ?? []
 }
 
+const textColumnsCache = new Map<string, string[]>()
+
 /**
- * Cột kiểu chữ của bảng, suy ra từ dữ liệu mẫu.
- * Bảng rỗng thì trả [] — khi đó tìm kiếm được bỏ qua thay vì lỗi.
+ * Cột kiểu chữ của bảng, dò từ dữ liệu mẫu rồi thử `ilike` từng cột.
+ * PostgREST trả cả cột ngày giờ, uuid, enum dưới dạng chuỗi nên không thể chỉ
+ * dựa vào `typeof value === 'string'`; thử từng cột một lần cho chắc rồi nhớ
+ * lại để lần tìm sau không phải dò lại. Bảng rỗng thì trả [] — khi đó tìm kiếm
+ * được bỏ qua thay vì lỗi.
  */
 async function fetchTextColumns(table: string): Promise<string[]> {
-  const { data, error } = await db.from(table).select('*').limit(1)
+  const cached = textColumnsCache.get(table)
+  if (cached) return cached
+  const { data, error } = await db.from(table).select('*').limit(20)
   if (error) return []
-  const sample = data?.[0]
-  if (!sample) return []
-  return Object.entries(sample)
-    .filter(([, value]) => typeof value === 'string')
-    .map(([column]) => column)
+  const sample = data ?? []
+  if (sample.length === 0) {
+    textColumnsCache.set(table, [])
+    return []
+  }
+  const candidates = new Set<string>()
+  for (const row of sample) {
+    for (const [column, value] of Object.entries(row)) {
+      if (value === null || typeof value === 'string') candidates.add(column)
+    }
+  }
+  const probes = await Promise.all(
+    [...candidates].map(async (column) => {
+      const { error: probeError } = await db
+        .from(table)
+        .select(column)
+        .or(`${column}.ilike."%a%"`)
+        .limit(1)
+      return probeError ? null : column
+    }),
+  )
+  const columns = probes.filter((column): column is string => column !== null)
+  textColumnsCache.set(table, columns)
+  return columns
 }
 
 /** Bỏ ký tự có nghĩa trong cú pháp lọc của PostgREST. */

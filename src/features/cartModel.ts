@@ -70,14 +70,31 @@ export type CartValue = {
 export const CART_KEY = 'nhungocho.cart.v1'
 export const CART_ORDER_KEY = 'nhungocho.cartOrder.v1'
 
-/** Giá một đơn vị: giá gốc + tổng chênh lệch lựa chọn (không âm).
- *  Topping có số lượng nên nhân theo `quantity` (mặc định 1). */
-export function lineUnitPrice(line: CartLine | NewCartLine): number {
-  const delta = line.choices.reduce(
-    (sum, choice) => sum + choice.priceDelta * (choice.quantity ?? 1),
-    0,
-  )
+/** Tổng tiền topping của dòng. Topping là dòng con tính riêng một lần
+ *  (BR-01, khớp `place_order`), KHÔNG nhân theo số lượng món. */
+export function lineToppingsTotal(line: CartLine | NewCartLine): number {
+  return line.choices
+    .filter((choice) => choice.kind === 'topping')
+    .reduce((sum, choice) => sum + choice.priceDelta * (choice.quantity ?? 1), 0)
+}
+
+/** Giá gốc + chênh lệch biến thể của MỘT món (không gồm topping). */
+export function lineBaseUnitPrice(line: CartLine | NewCartLine): number {
+  const delta = line.choices
+    .filter((choice) => choice.kind !== 'topping')
+    .reduce((sum, choice) => sum + choice.priceDelta * (choice.quantity ?? 1), 0)
   return Math.max(0, line.basePrice + delta)
+}
+
+/** Giá một đơn vị dùng để đối chiếu `validate_cart`: server cộng biến thể và
+ *  topping (một lần) vào `price`, nên hai bên khớp nhau. */
+export function lineUnitPrice(line: CartLine | NewCartLine): number {
+  return lineBaseUnitPrice(line) + lineToppingsTotal(line)
+}
+
+/** Thành tiền cả dòng, khớp `place_order`: (gốc + biến thể) × số lượng + topping. */
+export function lineTotal(line: CartLine | NewCartLine): number {
+  return lineBaseUnitPrice(line) * line.quantity + lineToppingsTotal(line)
 }
 
 /** Hai dòng gộp được khi cùng món, cùng lựa chọn, cùng ghi chú.

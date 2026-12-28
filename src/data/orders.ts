@@ -5,6 +5,7 @@ export type Order = Database['public']['Tables']['orders']['Row']
 export type OrderItem = Database['public']['Tables']['order_items']['Row']
 export type OrderItemVariant = Database['public']['Tables']['order_item_variants']['Row']
 export type OrderEvent = Database['public']['Tables']['order_events']['Row']
+export type OrderAdjustment = Database['public']['Tables']['order_adjustments']['Row']
 export type OrderStatus = Database['public']['Enums']['order_status']
 export type OrderType = Database['public']['Enums']['order_type']
 
@@ -16,8 +17,15 @@ export type OrderItemWithVariants = OrderItem & {
 
 export type OrderWithItems = Order & { items: OrderItemWithVariants[] }
 
-/** A-03: đơn kèm ghi chú tìm địa chỉ tra từ sổ địa chỉ theo `orders.address_id`. */
-export type OrderDetail = OrderWithItems & { address_locate_note: string | null }
+/**
+ * A-03: đơn kèm ghi chú tìm địa chỉ tra từ sổ địa chỉ theo `orders.address_id`
+ * và các dòng phụ thu/giảm giá (D-57; đơn cũ không có dòng nào thì dùng
+ * `orders.adjustment_amount`/`adjustment_note`).
+ */
+export type OrderDetail = OrderWithItems & {
+  address_locate_note: string | null
+  adjustments: OrderAdjustment[]
+}
 
 /**
  * FR-23: mỗi dòng đơn phải có lựa chọn đã chụp và topping con. Topping là dòng
@@ -104,7 +112,22 @@ export async function fetchOrder(id: number): Promise<OrderDetail> {
       .maybeSingle()
     addressLocateNote = address?.locate_note ?? null
   }
-  return { ...order, address_locate_note: addressLocateNote }
+
+  // D-57: các khoản phụ thu/giảm giá chi tiết của đơn bấm nhanh; đơn cũ
+  // không có dòng nào nên màn chi tiết fallback về adjustment_amount/note.
+  const { data: adjustmentRows, error: adjustmentError } = await supabase
+    .from('order_adjustments')
+    .select('*')
+    .eq('order_id', order.id)
+    .order('sort_order', { ascending: true })
+    .order('id', { ascending: true })
+  if (adjustmentError) throw new Error(adjustmentError.message)
+
+  return {
+    ...order,
+    address_locate_note: addressLocateNote,
+    adjustments: adjustmentRows ?? [],
+  }
 }
 
 export async function fetchOrderEvents(orderId: number): Promise<OrderEvent[]> {

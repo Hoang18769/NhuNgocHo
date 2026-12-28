@@ -8,6 +8,7 @@ import {
   ListChecks,
   MessageSquare,
   MessageSquareText,
+  Plus,
   QrCode,
   Settings,
   Store,
@@ -26,6 +27,7 @@ export type AdminNavItem = {
 /** Toàn bộ mục quản trị — dùng cho sidebar desktop. */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { to: '/admin', label: 'Đơn', icon: ClipboardList, end: true },
+  { to: '/admin/order-entry', label: 'Bấm đơn', icon: Plus },
   { to: '/admin/products', label: 'Món', icon: UtensilsCrossed },
   { to: '/admin/categories', label: 'Danh mục', icon: Tag },
   { to: '/admin/variants', label: 'Nhóm lựa chọn', icon: ListChecks },
@@ -65,6 +67,7 @@ export const ADMIN_MORE_NAV: AdminNavItem[] = ADMIN_NAV_ITEMS.filter(
  */
 const TITLE_RULES: { test: RegExp; title: string }[] = [
   { test: /^\/admin\/database(\/|$)/, title: 'Cơ sở dữ liệu' },
+  { test: /^\/admin\/order-entry\/?$/, title: 'Bấm đơn nhanh' },
   { test: /^\/admin\/orders\/[^/]+$/, title: 'Chi tiết đơn' },
   { test: /^\/admin\/customers\/[^/]+$/, title: 'Chi tiết khách' },
   { test: /^\/admin\/products\/?$/, title: 'Quản lý món' },

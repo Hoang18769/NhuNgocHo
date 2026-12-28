@@ -23,11 +23,15 @@ export async function updateDisplayName(customerId: number, name: string): Promi
   const trimmed = name.trim()
   if (!trimmed) throw new Error('NAME_REQUIRED')
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('customers')
     .update({ display_name: trimmed })
     .eq('id', customerId)
+    .select('id')
+    .maybeSingle()
   if (error) throw new Error(error.message)
+  // RLS chặn UPDATE thì PostgREST trả 0 dòng, không báo lỗi — không được báo thành công giả.
+  if (!data) throw new Error('permission denied: customers update affected 0 rows')
   bumpTable('customers')
 }
 

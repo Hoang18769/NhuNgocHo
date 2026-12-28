@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Eye, EyeOff, LockKeyhole, Phone, UserRound } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { registerCustomer, signInCustomer } from '@/data/customerAuth'
+import { getCurrentCustomer, registerCustomer, signInCustomer } from '@/data/customerAuth'
+import { CHANGE_PIN_PATH } from '@/app/pinGate'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError } from '@/lib/notify'
 import { CustomerPage } from './CustomerScreenUI'
@@ -71,7 +72,21 @@ export function C08Login() {
         await signInCustomer(phone, pin)
       }
       // Quay lại đúng chỗ khách đang dở; `returnTo` do C-05 gắn vào.
-      navigate(returnTo && returnTo.startsWith('/') ? returnTo : '/account', { replace: true })
+      const target = returnTo && returnTo.startsWith('/') ? returnTo : '/account'
+      let mustChangePin = false
+      try {
+        const customer = await getCurrentCustomer()
+        mustChangePin = Boolean(customer?.must_change_pin)
+      } catch {
+        // Không đọc được hồ sơ ngay sau đăng nhập: cứ vào trang đích;
+        // CustomerLayout sẽ kiểm lại và buộc đổi PIN nếu cần.
+      }
+      if (mustChangePin) {
+        // BR-48/Q-36 A: quán vừa đặt lại PIN → buộc đổi PIN trước khi vào trang khác.
+        navigate(CHANGE_PIN_PATH, { replace: true, state: { returnTo: target } })
+      } else {
+        navigate(target, { replace: true })
+      }
     } catch (err) {
       const msg = messageFor(err)
       setMessage(msg)

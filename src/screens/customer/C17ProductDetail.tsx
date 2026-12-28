@@ -183,10 +183,16 @@ export function C17ProductDetail() {
     return out
   }, [groups, choiceIds])
 
-  const unitPrice = product
-    ? Math.max(0, product.base_price + (resolved ?? []).reduce((s, c) => s + c.price_delta, 0)) +
-      toppings.reduce((s, t) => s + t.base_price * (toppingCounts[t.id] ?? 0), 0)
+  const baseUnitPrice = product
+    ? Math.max(0, product.base_price + (resolved ?? []).reduce((s, c) => s + c.price_delta, 0))
     : 0
+  const toppingsTotal = toppings.reduce(
+    (s, t) => s + t.base_price * (toppingCounts[t.id] ?? 0),
+    0,
+  )
+  const unitPrice = baseUnitPrice + toppingsTotal
+  // Khớp place_order: topping tính một lần, không nhân theo số lượng món.
+  const lineTotal = baseUnitPrice * quantity + toppingsTotal
 
   const canAdd = Boolean(product) && Boolean(product?.is_available) && resolved !== null
 
@@ -432,7 +438,7 @@ export function C17ProductDetail() {
           </button>
         </div>
         <Button type="button" disabled={!canAdd} onClick={onAdd} className="pdp__add">
-          Thêm — {formatVnd(unitPrice * quantity)}
+          Thêm - {formatVnd(lineTotal)}
         </Button>
           </div>
         </div>

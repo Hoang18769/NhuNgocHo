@@ -4,6 +4,21 @@ import { bumpTable, cachedFetch, clearPersonalCache } from './cache'
 
 export type Customer = Database['public']['Tables']['customers']['Row']
 
+/**
+ * Sự kiện nội bộ báo hồ sơ khách vừa đổi (đổi PIN xong, …). Layout khách nghe để
+ * tải lại `must_change_pin` trước khi mở khoá các màn khác.
+ */
+export const CUSTOMER_UPDATED_EVENT = 'nhungocho:customer-updated'
+
+export function emitCustomerUpdated(mustChangePin?: boolean): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(
+    new CustomEvent<{ mustChangePin?: boolean }>(CUSTOMER_UPDATED_EVENT, {
+      detail: mustChangePin === undefined ? {} : { mustChangePin },
+    }),
+  )
+}
+
 /** Email nội bộ dẫn xuất từ SĐT. Khách không bao giờ thấy giá trị này. */
 export function emailForPhone(phone: string): string {
   const normalized = normalizePhone(phone) ?? phone.replace(/[\s.\-()]/g, '')
@@ -67,6 +82,7 @@ export async function signInCustomer(phone: string, pin: string): Promise<void> 
       password: pin,
     })
     if (directError) throw new Error('LOGIN_FAILED')
+    clearPersonalCache()
     return
   }
 
@@ -80,6 +96,8 @@ export async function signInCustomer(phone: string, pin: string): Promise<void> 
   } else {
     throw new Error('LOGIN_FAILED')
   }
+  // Hồ sơ phải được đọc mới sau đăng nhập (must_change_pin có thể vừa đổi).
+  clearPersonalCache()
 }
 
 /**
@@ -127,6 +145,8 @@ export async function changeCustomerPin(currentPin: string, newPin: string): Pro
     throw new Error('PIN_CHANGE_FAILED')
   }
   bumpTable('customers')
+  // Edge Function đã tắt must_change_pin; báo layout khách mở khoá ngay.
+  emitCustomerUpdated(false)
 }
 
 export async function signOutCustomer(): Promise<void> {

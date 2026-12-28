@@ -526,7 +526,7 @@ export function C02Menu() {
     (sum, topping) => sum + topping.base_price * (sheetToppingCounts[topping.id] ?? 0),
     0,
   )
-  const sheetUnitPriceWithToppings = sheetUnitPrice + sheetToppingTotal
+  const sheetLineTotal = sheetUnitPrice * sheetQty + sheetToppingTotal
 
   const normalizedSearch = normalizeSearchText(search.trim())
   const searchResults = useMemo(
@@ -718,7 +718,7 @@ export function C02Menu() {
             note={sheetNote}
             resolved={sheetResolved}
             missingGroups={sheetMissingGroups}
-            unitPrice={sheetUnitPriceWithToppings}
+            lineTotal={sheetLineTotal}
             onToggleChoice={toggleChoice}
             onToppingCount={changeToppingCount}
             onQuantityChange={setSheetQty}

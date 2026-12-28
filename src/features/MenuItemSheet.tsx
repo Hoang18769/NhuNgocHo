@@ -31,7 +31,8 @@ type MenuItemSheetProps = {
   resolved: VariantChoice[] | null
   /** Tên các nhóm variant còn thiếu lựa chọn (để chỉ rõ vì sao khoá nút Thêm). */
   missingGroups: string[]
-  unitPrice: number
+  /** Thành tiền cả dòng: (gốc + biến thể) × số lượng + topping. */
+  lineTotal: number
   onToggleChoice: (choiceId: number) => void
   onToppingCount: (toppingId: number, delta: number) => void
   onQuantityChange: (updater: (quantity: number) => number) => void
@@ -51,7 +52,7 @@ export function MenuItemSheet({
   note,
   resolved,
   missingGroups,
-  unitPrice,
+  lineTotal,
   onToggleChoice,
   onToppingCount,
   onQuantityChange,
@@ -253,7 +254,7 @@ export function MenuItemSheet({
               disabled={!resolved}
               onClick={onAdd}
             >
-              Thêm — {formatVnd(unitPrice * quantity)}
+              Thêm — {formatVnd(lineTotal)}
             </Button>
           </div>
         </div>

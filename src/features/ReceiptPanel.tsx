@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { Trash2, X } from 'lucide-react'
 import { formatVnd } from '@/lib/money'
 import { fetchPublicSettings } from '@/data/publicSettings'
-import { lineUnitPrice } from './cartModel'
+import { lineTotal } from './cartModel'
 import { useCart } from '@/features/cart'
 
 function formatReceiptDate(): string {
@@ -199,7 +199,7 @@ export function ReceiptPanel({
                         </span>
 
                         <span className="receipt__amt">
-                          {formatVnd(lineUnitPrice(line) * line.quantity)}
+                          {formatVnd(lineTotal(line))}
                         </span>
 
                         <button

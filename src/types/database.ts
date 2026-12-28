@@ -2,11 +2,7 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: '17.1'
-  }
+  
   "graphql_public": {
           Tables: {
             [_ in never]: never
@@ -373,6 +369,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"order_adjustments": {
+                  Row: {
+                    "amount": number,"created_at": string,"id": number,"label": string,"order_id": number,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"created_at"?: string,"id"?: never,"label": string,"order_id": number,"sort_order"?: number
+                  }
+                  Update: {
+                    "amount"?: number,"created_at"?: string,"id"?: never,"label"?: string,"order_id"?: number,"sort_order"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_adjustments_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_adjustments_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "v_prep_board"
+      referencedColumns: ["order_id"]
+    }
+                  ]
                 },"order_counters": {
                   Row: {
                     "day": string,"last_no": number
@@ -659,6 +681,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"quick_order_items": {
+                  Row: {
+                    "created_at": string,"product_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"product_id": number
+                  }
+                  Update: {
+                    "created_at"?: string,"product_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "quick_order_items_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: true
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"reopen_watchers": {
                   Row: {
                     "created_at": string,"customer_id": number,"notified_at": string | null
@@ -870,6 +912,15 @@ isOneToOne: false
 "admin_confirm_payment":
 { Args: { "p_order_id": number }; Returns: undefined
                            },
+"admin_create_order":
+{ Args: { "p_adjustments": Json,"p_complete"?: boolean,"p_contact_name"?: string,"p_idempotency_key"?: string,"p_items": Json,"p_note"?: string,"p_paid"?: boolean,"p_payment_method"?: Database["public"]['Enums']["payment_method"] }; Returns: {
+              "code": string,"order_id": number,"public_id": string,"status": Database["public"]['Enums']["order_status"],"total": number
+            }[]
+                           } |
+{ Args: { "p_adjustment_amount"?: number,"p_adjustment_note"?: string,"p_complete"?: boolean,"p_contact_name"?: string,"p_idempotency_key"?: string,"p_items": Json,"p_note"?: string,"p_paid"?: boolean,"p_payment_method"?: Database["public"]['Enums']["payment_method"] }; Returns: {
+              "code": string,"order_id": number,"public_id": string,"status": Database["public"]['Enums']["order_status"],"total": number
+            }[]
+                           },
 "admin_create_shop_qr":
 { Args: Record<PropertyKey, never>; Returns: {
               "created_at": string,"id": number,"token": string
@@ -1041,7 +1092,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "unverified"|"verified"|"disputed","category_kind": "normal"|"topping","conv_status": "open"|"needs_human"|"resolved","delivery_fee_mode": "free"|"charged"|"admin_quoted"|"third_party","order_status": "request"|"new"|"completed"|"cancelled","order_type": "dine_in"|"pickup_now"|"pickup_scheduled"|"delivery","payment_method": "cash"|"momo","payment_status": "unpaid"|"claimed"|"paid"|"refunded","sender_type": "customer"|"staff"|"bot"|"system"
+            "account_status": "unverified"|"verified"|"disputed","category_kind": "normal"|"topping","conv_status": "open"|"needs_human"|"resolved","delivery_fee_mode": "free"|"charged"|"admin_quoted"|"third_party","order_status": "request"|"new"|"completed"|"cancelled","order_type": "dine_in"|"pickup_now"|"pickup_scheduled"|"delivery","payment_method": "cash"|"momo"|"transfer","payment_status": "unpaid"|"claimed"|"paid"|"refunded","sender_type": "customer"|"staff"|"bot"|"system"
           }
           CompositeTypes: {
             "place_order_result": {
@@ -1163,7 +1214,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["unverified", "verified", "disputed"],"category_kind": ["normal", "topping"],"conv_status": ["open", "needs_human", "resolved"],"delivery_fee_mode": ["free", "charged", "admin_quoted", "third_party"],"order_status": ["request", "new", "completed", "cancelled"],"order_type": ["dine_in", "pickup_now", "pickup_scheduled", "delivery"],"payment_method": ["cash", "momo"],"payment_status": ["unpaid", "claimed", "paid", "refunded"],"sender_type": ["customer", "staff", "bot", "system"]
+            "account_status": ["unverified", "verified", "disputed"],"category_kind": ["normal", "topping"],"conv_status": ["open", "needs_human", "resolved"],"delivery_fee_mode": ["free", "charged", "admin_quoted", "third_party"],"order_status": ["request", "new", "completed", "cancelled"],"order_type": ["dine_in", "pickup_now", "pickup_scheduled", "delivery"],"payment_method": ["cash", "momo", "transfer"],"payment_status": ["unpaid", "claimed", "paid", "refunded"],"sender_type": ["customer", "staff", "bot", "system"]
           }
         }
 } as const

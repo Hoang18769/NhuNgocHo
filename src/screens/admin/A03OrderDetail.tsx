@@ -26,6 +26,7 @@ import {
 import type { OrderDetail, OrderEvent } from '@/data/orders'
 import { formatDateTime, formatTime } from '@/lib/datetime'
 import { formatVnd, parseVndInput } from '@/lib/money'
+import { paymentMethodLabel } from '@/lib/payment'
 import { notifyError, notifySuccess } from '@/lib/notify'
 import { variantSummary } from '@/features/admin/OrderItemLines'
 
@@ -35,6 +36,11 @@ const PAYMENT_LABELS: Record<string, string> = {
   claimed: 'Khách báo đã chuyển',
   paid: 'Đã thu',
   refunded: 'Đã hoàn',
+}
+
+/** Một dòng phụ thu/giảm giá trên hoá đơn (D-57). */
+function adjustmentLine(label: string, amount: number): string {
+  return `${label}: ${amount > 0 ? '+' : '−'}${formatVnd(Math.abs(amount))}`
 }
 
 /** A-03 — Chi tiết đơn (/admin/orders/:id), có khối A-04 duyệt request. */
@@ -111,6 +117,28 @@ export function A03OrderDetail() {
     return parsed
   }
 
+  const adjustmentCopyLines = order
+    ? order.adjustments.length > 0
+      ? order.adjustments.map((adjustment) =>
+          adjustmentLine(adjustment.label, adjustment.amount),
+        )
+      : [
+          `Điều chỉnh: ${formatVnd(order.adjustment_amount)}${
+            order.adjustment_note ? ` (${order.adjustment_note})` : ''
+          }`,
+        ]
+    : []
+  const proposalSummary = order
+    ? [
+        order.delivery_fee > 0 ? `phí ${formatVnd(order.delivery_fee)}` : '',
+        order.adjustment_amount !== 0
+          ? `điều chỉnh ${formatVnd(order.adjustment_amount)}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : ''
+
   return (
     <section className="admin-page" aria-labelledby="admin-page-title">
       <AdminPageHeader
@@ -182,7 +210,7 @@ export function A03OrderDetail() {
                 <div>
                   <p className="admin-subheading">Thanh toán</p>
                   <p className="admin-field__hint">
-                    {order.payment_method === 'momo' ? 'MoMo' : 'Tiền mặt'} ·{' '}
+                    {paymentMethodLabel(order.payment_method)} ·{' '}
                     {PAYMENT_LABELS[order.payment_status] ?? order.payment_status}
                     {order.payment_claimed_at
                       ? ` · khách báo lúc ${formatTime(order.payment_claimed_at)}`
@@ -301,9 +329,22 @@ export function A03OrderDetail() {
               </div>
 
               <div className="admin-field__hint">
-                Tạm tính {formatVnd(order.subtotal)} · Phí ship {formatVnd(order.delivery_fee)} ·
-                Điều chỉnh {formatVnd(order.adjustment_amount)}
-                <br />
+                <div>
+                  Tạm tính {formatVnd(order.subtotal)} · Phí ship{' '}
+                  {formatVnd(order.delivery_fee)}
+                </div>
+                {order.adjustments.length > 0 ? (
+                  order.adjustments.map((adjustment) => (
+                    <div key={adjustment.id}>
+                      {adjustmentLine(adjustment.label, adjustment.amount)}
+                    </div>
+                  ))
+                ) : (
+                  <div>
+                    Điều chỉnh {formatVnd(order.adjustment_amount)}
+                    {order.adjustment_note ? ` (${order.adjustment_note})` : ''}
+                  </div>
+                )}
                 <strong>Tổng {formatVnd(order.total)}</strong>
               </div>
 
@@ -322,7 +363,7 @@ export function A03OrderDetail() {
                       ),
                       `Tạm tính: ${formatVnd(order.subtotal)}`,
                       `Phí ship: ${formatVnd(order.delivery_fee)}`,
-                      `Điều chỉnh: ${formatVnd(order.adjustment_amount)}`,
+                      ...adjustmentCopyLines,
                       `Tổng: ${formatVnd(order.total)}`,
                     ]
                     void navigator.clipboard.writeText(lines.join('\n')).then(() => {
@@ -475,6 +516,18 @@ export function A03OrderDetail() {
               <div className="admin-panel">
                 <p className="admin-panel__title">Duyệt yêu cầu (A-04)</p>
 
+                {order.awaiting_customer ? (
+                  <p className="admin-field__hint" role="status">
+                    {`Đang chờ khách phản hồi đề xuất${
+                      proposalSummary ? ` (${proposalSummary})` : ''
+                    }.`}
+                  </p>
+                ) : order.customer_confirmed_at ? (
+                  <p className="admin-success" role="status">
+                    {`Khách đã đồng ý ${proposalSummary || 'đề xuất'}, chờ bạn Chấp nhận.`}
+                  </p>
+                ) : null}
+
                 <div className="admin-form-grid">
                   <div className="admin-field">
                     <label className="admin-field__label" htmlFor="fee">
@@ -539,7 +592,12 @@ export function A03OrderDetail() {
                   <button
                     type="button"
                     className="button button--primary"
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      order.awaiting_customer ||
+                      ((order.delivery_fee > 0 || order.adjustment_amount !== 0) &&
+                        !order.customer_confirmed_at)
+                    }
                     onClick={() =>
                       void run(
                         () => adminApproveRequest(order.id),
@@ -547,7 +605,7 @@ export function A03OrderDetail() {
                       )
                     }
                   >
-                    Chấp nhận (không phí)
+                    Chấp nhận
                   </button>
                   <button
                     type="button"

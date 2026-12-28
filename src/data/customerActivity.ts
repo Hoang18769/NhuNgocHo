@@ -197,13 +197,34 @@ export function getGuestToken(): string {
   return token
 }
 
-/** Hội thoại vãng lai: tạo/lấy theo guest_token. */
-export async function ensureGuestConversation(): Promise<Conversation> {
+let guestConversationPromise: Promise<Conversation> | null = null
+
+/** Hội thoại vãng lai: tạo/lấy theo guest_token.
+ *  Gộp các lần gọi đồng thời (React StrictMode, nhiều component) thành một
+ *  request; nếu vẫn đụng unique(guest_token) do tab khác vừa chèn thì gọi lại
+ *  một lần để lấy hội thoại đã có. */
+export function ensureGuestConversation(): Promise<Conversation> {
+  if (!guestConversationPromise) {
+    guestConversationPromise = ensureGuestConversationOnce().catch((err) => {
+      guestConversationPromise = null
+      throw err
+    })
+  }
+  return guestConversationPromise
+}
+
+async function ensureGuestConversationOnce(): Promise<Conversation> {
   const token = getGuestToken()
-  const { data, error } = await supabase.rpc('guest_ensure_conversation', { p_guest_token: token })
-  if (error) throw new Error(error.message)
+  let result = await supabase.rpc('guest_ensure_conversation', { p_guest_token: token })
+  const isDuplicate =
+    result.error &&
+    /duplicate key|23505/i.test(`${result.error.code ?? ''} ${result.error.message ?? ''}`)
+  if (isDuplicate) {
+    result = await supabase.rpc('guest_ensure_conversation', { p_guest_token: token })
+  }
+  if (result.error) throw new Error(result.error.message)
   // RPC trả về bigint (id). Tạo object Conversation tối thiểu.
-  const id = Number(data)
+  const id = Number(result.data)
   return {
     id,
     customer_id: null,
