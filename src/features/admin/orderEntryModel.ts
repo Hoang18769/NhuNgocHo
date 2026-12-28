@@ -185,13 +185,35 @@ export function toggleLineTopping(line: QuickLine, topping: Product): QuickLine 
   }
 }
 
-/** Giá một dòng khớp `place_order`: (gốc + biến thể) × số lượng + topping (một lần). */
-export function quickLineTotal(menu: QuickOrderMenu, line: QuickLine): number {
+/** Giá đơn vị một món: giá gốc + chênh lệch lựa chọn đã chọn (không gồm topping). */
+export function quickLineUnitPrice(menu: QuickOrderMenu, line: QuickLine): number {
   const deltaById = new Map(menu.variantChoices.map((choice) => [choice.id, choice.price_delta]))
   const delta = line.choiceIds.reduce((sum, id) => sum + (deltaById.get(id) ?? 0), 0)
-  const unit = Math.max(0, line.basePrice + delta)
+  return Math.max(0, line.basePrice + delta)
+}
+
+/** Giá một dòng khớp `place_order`: (gốc + biến thể) × số lượng + topping (một lần). */
+export function quickLineTotal(menu: QuickOrderMenu, line: QuickLine): number {
+  const unit = quickLineUnitPrice(menu, line)
   const toppings = line.toppings.reduce((sum, item) => sum + item.basePrice, 0)
   return unit * line.quantity + toppings
+}
+
+/**
+ * Tóm tắt dòng thu gọn: chỉ các lựa chọn/topping đã chọn (theo thứ tự nhóm)
+ * và ghi chú món nếu có; không liệt kê lựa chọn không chọn.
+ */
+export function lineOptionSummary(menu: QuickOrderMenu, line: QuickLine): string {
+  const parts: string[] = []
+  for (const { choices } of effectiveGroups(menu, line.productId)) {
+    for (const choice of choices) {
+      if (line.choiceIds.includes(choice.id)) parts.push(choice.name)
+    }
+  }
+  for (const topping of line.toppings) parts.push(`+${topping.name}`)
+  const note = line.note.trim()
+  if (note) parts.push(note)
+  return parts.join(' · ')
 }
 
 export function quickOrderSubtotal(menu: QuickOrderMenu, lines: QuickLine[]): number {

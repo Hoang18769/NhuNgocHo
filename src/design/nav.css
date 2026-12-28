@@ -1,6 +1,6 @@
 /**
  * Điều hướng và khung phụ (Phase 4).
- *  - Bottom navigation (mobile): khách 5 mục, admin 4 mục.
+ *  - Bottom navigation (mobile): khách 5 mục; admin 5 mục (Bấm đơn ở giữa).
  *  - Sidebar rail (tablet/desktop): icon-only khi thu gọn, icon + label khi mở.
  *  - Header khách, chat floating button, receipt panel (hóa đơn giấy),
  *    modal thông báo mở tại chỗ.
@@ -14,6 +14,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
+  min-width: 0;
   min-height: var(--layout-bottom-nav-height);
   padding: var(--space-1) var(--space-1);
   color: var(--color-text-muted);
@@ -42,6 +43,31 @@
 }
 
 .bottom-nav__item.active {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+/* Nút nổi bật giữa bottom nav admin (“Bấm đơn”): icon tròn nền primary. */
+.bottom-nav__item--accent {
+  color: var(--color-primary);
+  font-weight: var(--weight-bold);
+}
+
+.bottom-nav__item--accent svg {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+.bottom-nav__item--accent:hover {
+  color: var(--color-primary);
+}
+
+.bottom-nav__item--accent.active {
   color: var(--color-primary);
   background: var(--color-primary-soft);
 }

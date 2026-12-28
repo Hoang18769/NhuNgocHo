@@ -183,8 +183,9 @@ body,
 }
 
 .app-shell--no-header .app-shell__main {
-  --admin-main-pad-x: var(--space-4);
+  --admin-main-pad-x: var(--space-3);
   padding-top: 0;
+  padding-inline: var(--admin-main-pad-x);
   padding-bottom: calc(
     var(--layout-bottom-nav-height) + var(--safe-bottom) + var(--space-4)
   );

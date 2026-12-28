@@ -168,6 +168,10 @@ function lineTotal(article: HTMLElement): string {
   return article.querySelector('.admin-order-entry__line-foot strong')?.textContent ?? ''
 }
 
+function expandLine(name: string, index = 0) {
+  fireEvent.click(screen.getAllByRole('button', { name: `Mở tuỳ chọn ${name}` })[index]!)
+}
+
 function summaryTotal(): string {
   return document.querySelector('.admin-order-entry__summary-total strong')?.textContent ?? ''
 }
@@ -201,7 +205,7 @@ describe('A16OrderEntry — tìm và thêm món (FR-50)', () => {
     const options = await screen.findAllByRole('option')
     expect(options).toHaveLength(1)
     expect(options[0]).toHaveTextContent('Cơm gà Hải Nam')
-    expect(options[0]).toHaveTextContent('45.000đ')
+    expect(options[0]).toHaveTextContent('45k')
 
     fireEvent.keyDown(search, { key: 'Enter' })
 
@@ -209,8 +213,16 @@ describe('A16OrderEntry — tìm và thêm món (FR-50)', () => {
     expect(search).toHaveValue('')
     expect(search).toHaveFocus()
 
+    // Dòng mới thêm thu gọn: tên + giá đơn vị k + lựa chọn đã chọn, chưa hiện chip.
+    const line = screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' })
+    expect(line).toHaveTextContent('45k')
+    expect(line).toHaveTextContent('S · Thường')
+    expect(screen.queryByRole('button', { name: /^M\+/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Lưu & hoàn tất' })).toBeEnabled()
+
+    expandLine('Cơm gà Hải Nam')
     expect(screen.getByRole('button', { name: /^S$/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /^M\b/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^M\+/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
@@ -247,7 +259,7 @@ describe('A16OrderEntry — tìm và thêm món (FR-50)', () => {
     expect(search).toHaveValue('')
 
     fireEvent.change(search, { target: { value: 'zzz' } })
-    expect(await screen.findByText(/Không tìm thấy món nào khớp/)).toBeTruthy()
+    expect(await screen.findByText(/Không có món khớp/)).toBeTruthy()
   })
 })
 
@@ -264,7 +276,8 @@ describe('A16OrderEntry — lưu đơn (FR-50, BR-61…BR-63)', () => {
     renderScreen()
 
     await addProduct('com ga', /Cơm gà Hải Nam/)
-    fireEvent.click(screen.getByRole('button', { name: /^M\b/ }))
+    expandLine('Cơm gà Hải Nam')
+    fireEvent.click(screen.getByRole('button', { name: /^M\+/ }))
     fireEvent.click(screen.getByRole('button', { name: /Trứng ốp la/ }))
     fireEvent.change(screen.getByLabelText('Ghi chú món Cơm gà Hải Nam'), {
       target: { value: 'ít cay' },
@@ -350,6 +363,11 @@ describe('A16OrderEntry — lưu đơn (FR-50, BR-61…BR-63)', () => {
     renderScreen()
 
     await addProduct('tra dao', /Trà đào cam sả/)
+    // Dòng thu gọn vẫn hiện lựa chọn mặc định đã chọn.
+    expect(screen.getByRole('article', { name: 'Dòng Trà đào cam sả' })).toHaveTextContent(
+      'Chiên',
+    )
+    expandLine('Trà đào cam sả')
     // Món không có nhóm riêng dùng nhóm chung “Chế biến” (mặc định Chiên +5.000).
     expect(screen.getByRole('button', { name: /^Chiên/ })).toHaveAttribute(
       'aria-pressed',
@@ -458,6 +476,7 @@ describe('A16OrderEntry — kiểm tra trước khi lưu (BR-63, AC-30)', () => 
   it('khoá lưu khi thiếu lựa chọn bắt buộc, phụ thu thiếu nhãn hoặc tổng âm', async () => {
     renderScreen()
     await addProduct('ga ran', /Gà rán/)
+    expandLine('Gà rán')
 
     const required = screen.getByRole('button', { name: 'Vị cay' })
     expect(required).toHaveAttribute('aria-pressed', 'true')
@@ -547,23 +566,31 @@ describe('A16OrderEntry — kiểm tra trước khi lưu (BR-63, AC-30)', () => 
     renderScreen()
     await addProduct('com ga', /Cơm gà Hải Nam/)
     const line = screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' })
-    expect(lineTotal(line)).toBe('45.000đ')
+    // Thu gọn vẫn đổi số lượng được; thành tiền xem khi mở rộng.
+    expect(line).toHaveTextContent('45k')
+    expect(line).toHaveTextContent('S · Thường')
 
     fireEvent.click(screen.getByRole('button', { name: 'Giảm Cơm gà Hải Nam' }))
     expect(screen.getByRole('button', { name: 'Giảm Cơm gà Hải Nam' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Tăng Cơm gà Hải Nam' }))
     expect(screen.getByRole('button', { name: 'Giảm Cơm gà Hải Nam' })).toBeEnabled()
-    expect(lineTotal(line)).toBe('90.000đ')
     expect(summaryTotal()).toBe('90.000đ')
+    expandLine('Cơm gà Hải Nam')
+    expect(lineTotal(line)).toBe('90.000đ')
 
-    // Dòng đã có ghi chú khác mặc định nên thêm món lại tạo dòng mới qty 1.
+    // Dòng đã có ghi chú khác mặc định nên thêm món lại tạo dòng mới qty 1;
+    // thêm mới thì dòng cũ tự thu gọn.
     fireEvent.change(screen.getByLabelText('Ghi chú món Cơm gà Hải Nam'), {
       target: { value: 'ít cay' },
     })
     await addProduct('com ga', /Cơm gà Hải Nam/)
     const lines = screen.getAllByRole('article', { name: 'Dòng Cơm gà Hải Nam' })
     expect(lines).toHaveLength(2)
+    expect(lines[0]).toHaveTextContent('ít cay')
+    expect(lines[1]).not.toHaveTextContent('ít cay')
+    expect(lineTotal(lines[1]!)).toBe('')
+    expandLine('Cơm gà Hải Nam', 1)
     expect(lineTotal(lines[1]!)).toBe('45.000đ')
     expect(summaryTotal()).toBe('135.000đ')
 
@@ -575,13 +602,14 @@ describe('A16OrderEntry — kiểm tra trước khi lưu (BR-63, AC-30)', () => 
     expect(screen.getByRole('button', { name: 'Lưu & hoàn tất' })).toBeDisabled()
   })
 
-  it('đổi lựa chọn/topping cập nhật thành tiền ngay', async () => {
+  it('đổi lựa chọn/topping cập nhật thành tiền ngay và tóm tắt khi thu gọn', async () => {
     renderScreen()
     await addProduct('com ga', /Cơm gà Hải Nam/)
     const line = screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' })
+    expandLine('Cơm gà Hải Nam')
     expect(lineTotal(line)).toBe('45.000đ')
 
-    fireEvent.click(screen.getByRole('button', { name: /^M\b/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^M\+/ }))
     expect(lineTotal(line)).toBe('65.000đ')
     fireEvent.click(screen.getByRole('button', { name: /Trứng ốp la/ }))
     expect(lineTotal(line)).toBe('75.000đ')
@@ -592,10 +620,106 @@ describe('A16OrderEntry — kiểm tra trước khi lưu (BR-63, AC-30)', () => 
     )
     fireEvent.click(screen.getByRole('button', { name: /Trứng ốp la/ }))
     expect(lineTotal(line)).toBe('65.000đ')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn Cơm gà Hải Nam' }))
+    expect(line).toHaveTextContent('65k')
+    expect(line).toHaveTextContent('M · Thường')
+    expect(line).not.toHaveTextContent('S · Thường')
+    expect(screen.queryByRole('button', { name: /^M\+/ })).toBeNull()
+  })
+})
+
+describe('A16OrderEntry — dòng thu gọn/mở rộng (A-16 mobile)', () => {
+  it('dòng mới thêm thu gọn: tên + giá đơn vị k + option đã chọn, bấm mở rộng/thu gọn', async () => {
+    renderScreen()
+    await addProduct('com ga', /Cơm gà Hải Nam/)
+    const line = screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' })
+    expect(line.className).toContain('admin-order-entry__line--collapsed')
+    expect(line).toHaveTextContent('Cơm gà Hải Nam')
+    expect(line).toHaveTextContent('45k')
+    expect(line).toHaveTextContent('S · Thường')
+    // Không hiện lựa chọn chưa chọn và không render chip chưa cần.
+    expect(line).not.toHaveTextContent('+20k')
+    expect(screen.queryByRole('button', { name: /^M\+/ })).toBeNull()
+    expect(screen.queryByLabelText('Ghi chú món Cơm gà Hải Nam')).toBeNull()
+    expect(line.querySelector('.admin-order-entry__line-foot')).toBeNull()
+    // Stepper số lượng vẫn ở dạng thu gọn.
+    expect(screen.getByRole('button', { name: 'Tăng Cơm gà Hải Nam' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Xoá Cơm gà Hải Nam' })).toBeTruthy()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mở tuỳ chọn Cơm gà Hải Nam' }),
+    )
+    expect(line.className).toContain('admin-order-entry__line--expanded')
+    expect(screen.getByRole('button', { name: /^M\+/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(screen.getByLabelText('Ghi chú món Cơm gà Hải Nam')).toBeTruthy()
+    expect(lineTotal(line)).toBe('45.000đ')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn Cơm gà Hải Nam' }))
+    expect(line.className).toContain('admin-order-entry__line--collapsed')
+    expect(line).toHaveTextContent('S · Thường')
+    expect(screen.queryByLabelText('Ghi chú món Cơm gà Hải Nam')).toBeNull()
+  })
+
+  it('tóm tắt chỉ gồm lựa chọn/topping/ghi chú đã chọn; đổi số lượng ngay khi thu gọn', async () => {
+    renderScreen()
+    await addProduct('com ga', /Cơm gà Hải Nam/)
+    const line = screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' })
+    expandLine('Cơm gà Hải Nam')
+    fireEvent.click(screen.getByRole('button', { name: /^M\+/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Trứng ốp la/ }))
+    fireEvent.change(screen.getByLabelText('Ghi chú món Cơm gà Hải Nam'), {
+      target: { value: 'ít cay' },
+    })
+    // (45.000 + 20.000) + 10.000 topping = 75.000đ
+    expect(lineTotal(line)).toBe('75.000đ')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn Cơm gà Hải Nam' }))
+    expect(line).toHaveTextContent('65k')
+    expect(line).toHaveTextContent('M · Thường · +Trứng ốp la · ít cay')
+    expect(line).not.toHaveTextContent('S · Thường')
+
+    // 65.000 × 2 + 10.000 topping = 140.000đ
+    fireEvent.click(screen.getByRole('button', { name: 'Tăng Cơm gà Hải Nam' }))
+    expect(summaryTotal()).toBe('140.000đ')
+  })
+
+  it('chỉ một dòng mở rộng; thêm mới hoặc mở dòng khác tự thu gọn dòng cũ', async () => {
+    renderScreen()
+    await addProduct('com ga', /Cơm gà Hải Nam/)
+    expandLine('Cơm gà Hải Nam')
+    expect(screen.getByRole('button', { name: 'Thu gọn Cơm gà Hải Nam' })).toBeTruthy()
+
+    await addProduct('tra dao', /Trà đào cam sả/)
+    expect(
+      screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' }).className,
+    ).toContain('admin-order-entry__line--collapsed')
+    expect(
+      screen.getByRole('article', { name: 'Dòng Trà đào cam sả' }).className,
+    ).toContain('admin-order-entry__line--collapsed')
+    expect(screen.queryByRole('button', { name: 'Thu gọn Cơm gà Hải Nam' })).toBeNull()
+
+    expandLine('Cơm gà Hải Nam')
+    expandLine('Trà đào cam sả')
+    expect(
+      screen.getByRole('article', { name: 'Dòng Cơm gà Hải Nam' }).className,
+    ).toContain('admin-order-entry__line--collapsed')
+    expect(
+      screen.getByRole('article', { name: 'Dòng Trà đào cam sả' }).className,
+    ).toContain('admin-order-entry__line--expanded')
+    expect(screen.getAllByRole('button', { name: /^Thu gọn/ })).toHaveLength(1)
   })
 })
 
 describe('A16OrderEntry — hàng Món nhanh (D-58)', () => {
+  it('hàng ghim trống chỉ hiện hint ngắn', async () => {
+    renderScreen()
+    expect(await screen.findByText('Chưa ghim món nào')).toBeTruthy()
+  })
+
   it('bấm món ghim thêm vào đơn 1 chạm, không focus lại ô tìm, bỏ món hết hàng', async () => {
     fetchQuickOrderItems.mockResolvedValueOnce([1, 3, 2])
     renderScreen()
@@ -603,8 +727,11 @@ describe('A16OrderEntry — hàng Món nhanh (D-58)', () => {
     const quickButton = await screen.findByRole('button', {
       name: 'Thêm nhanh Cơm gà Hải Nam',
     })
+    expect(quickButton).toHaveTextContent('45k')
     expect(screen.queryByRole('button', { name: 'Thêm nhanh Mì cay' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Thêm nhanh Trà đào cam sả' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Thêm nhanh Trà đào cam sả' })).toHaveTextContent(
+      '35k',
+    )
 
     search.blur()
     expect(search).not.toHaveFocus()

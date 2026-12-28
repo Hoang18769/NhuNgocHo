@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Minus, Plus, Search, Trash2, X } from 'lucide-react'
+import { ChevronDown, Minus, Plus, Search, Trash2, X } from 'lucide-react'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { ScreenState } from '@/components/ScreenState'
 import { Modal } from '@/components/ui/Modal'
@@ -20,9 +20,11 @@ import {
   effectiveGroups,
   evaluateAdjustments,
   lineChoiceErrors,
+  lineOptionSummary,
   MAX_ADJUSTMENTS,
   pinnedProducts,
   quickLineTotal,
+  quickLineUnitPrice,
   quickOrderSubtotal,
   recommendProducts,
   toggleLineChoice,
@@ -35,7 +37,7 @@ import type {
   QuickOrderMenu,
 } from '@/features/admin/orderEntryModel'
 import { friendlyDataError } from '@/lib/errors'
-import { formatVnd } from '@/lib/money'
+import { formatVnd, formatVndCompact } from '@/lib/money'
 import { notifyError, notifyOrderSaved } from '@/lib/notify'
 import {
   PAYMENT_METHOD_LABELS,
@@ -80,6 +82,8 @@ export function A16OrderEntry() {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [lines, setLines] = useState<QuickLine[]>([])
+  // Chỉ một dòng đang mở tuỳ chọn (accordion); thêm món xong mọi dòng thu gọn.
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [quickIds, setQuickIds] = useState<number[]>([])
   const [quickLoadError, setQuickLoadError] = useState<string | null>(null)
   const [quickReloadKey, setQuickReloadKey] = useState(0)
@@ -212,6 +216,7 @@ export function A16OrderEntry() {
     lineCounterRef.current += 1
     const key = `line-${lineCounterRef.current}`
     setLines((current) => addProductLine(menu, current, product, key))
+    setExpandedKey(null)
     setQuery('')
     setActiveIndex(0)
     if (focusSearch) searchRef.current?.focus()
@@ -246,6 +251,7 @@ export function A16OrderEntry() {
 
   function removeLine(key: string) {
     setLines((current) => current.filter((line) => line.key !== key))
+    setExpandedKey((current) => (current === key ? null : current))
   }
 
   function setQuantity(key: string, quantity: number) {
@@ -364,6 +370,7 @@ export function A16OrderEntry() {
       )
       idempotencyRef.current = null
       setLines([])
+      setExpandedKey(null)
       setQuery('')
       setActiveIndex(0)
       setContactName('')
@@ -437,7 +444,7 @@ export function A16OrderEntry() {
       ) : null}
 
       <div className="admin-order-entry__search">
-        <label className="admin-field__label" htmlFor="order-entry-search">
+        <label className="admin-field__label sr-only" htmlFor="order-entry-search">
           Thêm món
         </label>
         <div className="admin-order-entry__search-box">
@@ -505,14 +512,14 @@ export function A16OrderEntry() {
                 >
                   <span className="admin-order-entry__suggestion-name">{product.name}</span>
                   <span className="admin-order-entry__suggestion-price">
-                    {formatVnd(product.base_price)}
+                    {formatVndCompact(product.base_price)}
                   </span>
                 </button>
               ))}
             </div>
           ) : (
             <p className="admin-order-entry__no-match" role="status">
-              Không tìm thấy món nào khớp “{trimmedQuery}”.
+              Không có món khớp “{trimmedQuery}”.
             </p>
           )
         ) : null}
@@ -524,9 +531,10 @@ export function A16OrderEntry() {
           <button
             type="button"
             className="button button--secondary button--sm"
+            aria-label="Chọn món nhanh"
             onClick={openQuickPicker}
           >
-            Chọn món nhanh
+            Chọn
           </button>
         </div>
         {quickLoadError ? (
@@ -544,9 +552,7 @@ export function A16OrderEntry() {
             </button>
           </p>
         ) : pinned.length === 0 ? (
-          <p className="admin-order-entry__quick-hint">
-            Chưa ghim món nào. Bấm “Chọn món nhanh” để thêm.
-          </p>
+          <p className="admin-order-entry__quick-hint">Chưa ghim món nào</p>
         ) : (
           <div className="admin-order-entry__quick-list">
             {pinned.map((product) => (
@@ -559,7 +565,7 @@ export function A16OrderEntry() {
               >
                 <span className="admin-order-entry__quick-name">{product.name}</span>
                 <span className="admin-order-entry__quick-price">
-                  {formatVnd(product.base_price)}
+                  {formatVndCompact(product.base_price)}
                 </span>
               </button>
             ))}
@@ -569,171 +575,252 @@ export function A16OrderEntry() {
 
       <div className="admin-order-entry__lines">
         <div className="admin-order-entry__lines-head">
-          <h2 className="admin-panel__title">Món trong đơn</h2>
+          <h2 className="admin-panel__title">Trong đơn</h2>
           {lines.length > 0 ? (
             <span className="admin-field__hint">{lines.length} dòng</span>
           ) : null}
         </div>
 
         {lines.length === 0 ? (
-          <p className="admin-order-entry__hint">Chưa có món. Gõ tên món ở trên để thêm.</p>
+          <p className="admin-order-entry__hint">Chưa có món</p>
         ) : (
           <div className="admin-order-entry__line-list">
             {lines.map((line) => {
               const groups = effectiveGroups(menu, line.productId)
               const toppings = toppingsForProduct(menu, line.productId)
               const errors = lineErrors.get(line.key) ?? []
+              const isExpanded = expandedKey === line.key
+              const unitPrice = formatVndCompact(quickLineUnitPrice(menu, line))
+              const summary = lineOptionSummary(menu, line)
               return (
                 <article
                   key={line.key}
-                  className="admin-order-entry__line"
+                  className={
+                    isExpanded
+                      ? 'admin-order-entry__line admin-order-entry__line--expanded'
+                      : 'admin-order-entry__line admin-order-entry__line--collapsed'
+                  }
                   aria-label={`Dòng ${line.name}`}
                 >
-                  <header className="admin-order-entry__line-head">
-                    <div className="admin-order-entry__line-title">
-                      <strong>{line.name}</strong>
-                      <span className="admin-field__hint">
-                        {formatVnd(line.basePrice)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Xoá ${line.name}`}
-                      onClick={() => removeLine(line.key)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </button>
-                  </header>
+                  {isExpanded ? (
+                    <>
+                      <header className="admin-order-entry__line-head">
+                        <div className="admin-order-entry__line-title">
+                          <strong>{line.name}</strong>
+                          <span className="admin-order-entry__line-unit">{unitPrice}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="admin-order-entry__line-done"
+                          aria-label={`Thu gọn ${line.name}`}
+                          onClick={() => setExpandedKey(null)}
+                        >
+                          Xong
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-order-entry__line-icon"
+                          aria-label={`Xoá ${line.name}`}
+                          onClick={() => removeLine(line.key)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </button>
+                      </header>
 
-                  {groups.map(({ group, choices }) => (
-                    <fieldset key={group.id} className="admin-order-entry__group">
-                      <legend>{group.name}</legend>
-                      <div
-                        className="admin-order-entry__chips"
-                        role="group"
-                        aria-label={`${group.name} của ${line.name}`}
-                      >
-                        {choices.map((choice) => {
-                          const pressed = line.choiceIds.includes(choice.id)
-                          return (
-                            <button
-                              key={choice.id}
-                              type="button"
-                              className={
-                                pressed
-                                  ? 'admin-order-entry__chip admin-order-entry__chip--on'
-                                  : 'admin-order-entry__chip'
-                              }
-                              aria-pressed={pressed}
-                              onClick={() => onToggleChoice(line, group.id, choice.id)}
-                            >
-                              {choice.name}
-                              {choice.price_delta !== 0 ? (
-                                <span className="admin-order-entry__chip-price">
-                                  {' '}
-                                  {choice.price_delta > 0 ? '+' : '−'}
-                                  {formatVnd(Math.abs(choice.price_delta))}
-                                </span>
-                              ) : null}
-                            </button>
-                          )
-                        })}
+                      {groups.map(({ group, choices }) => (
+                        <fieldset key={group.id} className="admin-order-entry__group">
+                          <legend>{group.name}</legend>
+                          <div
+                            className="admin-order-entry__chips"
+                            role="group"
+                            aria-label={`${group.name} của ${line.name}`}
+                          >
+                            {choices.map((choice) => {
+                              const pressed = line.choiceIds.includes(choice.id)
+                              return (
+                                <button
+                                  key={choice.id}
+                                  type="button"
+                                  className={
+                                    pressed
+                                      ? 'admin-order-entry__chip admin-order-entry__chip--on'
+                                      : 'admin-order-entry__chip'
+                                  }
+                                  aria-pressed={pressed}
+                                  onClick={() => onToggleChoice(line, group.id, choice.id)}
+                                >
+                                  {choice.name}
+                                  {choice.price_delta !== 0 ? (
+                                    <span className="admin-order-entry__chip-price">
+                                      {' '}
+                                      {choice.price_delta > 0 ? '+' : '−'}
+                                      {formatVndCompact(Math.abs(choice.price_delta))}
+                                    </span>
+                                  ) : null}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </fieldset>
+                      ))}
+
+                      {toppings.length > 0 ? (
+                        <fieldset className="admin-order-entry__group">
+                          <legend>Topping gợi ý</legend>
+                          <div
+                            className="admin-order-entry__chips"
+                            role="group"
+                            aria-label={`Topping của ${line.name}`}
+                          >
+                            {toppings.map((topping) => {
+                              const pressed = line.toppings.some(
+                                (item) => item.productId === topping.id,
+                              )
+                              return (
+                                <button
+                                  key={topping.id}
+                                  type="button"
+                                  className={
+                                    pressed
+                                      ? 'admin-order-entry__chip admin-order-entry__chip--on'
+                                      : 'admin-order-entry__chip'
+                                  }
+                                  aria-pressed={pressed}
+                                  onClick={() => onToggleTopping(line, topping)}
+                                >
+                                  {topping.name}
+                                  <span className="admin-order-entry__chip-price">
+                                    {' '}
+                                    +{formatVndCompact(topping.base_price)}
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </fieldset>
+                      ) : null}
+
+                      {errors.length > 0 ? (
+                        <p className="admin-order-entry__line-error" role="alert">
+                          {errors.join('. ')}
+                        </p>
+                      ) : null}
+
+                      <div className="admin-order-entry__line-controls">
+                        <div
+                          className="admin-order-entry__qty"
+                          role="group"
+                          aria-label={`Số lượng ${line.name}`}
+                        >
+                          <button
+                            type="button"
+                            className="admin-order-entry__qty-btn"
+                            aria-label={`Giảm ${line.name}`}
+                            disabled={line.quantity <= 1}
+                            onClick={() => setQuantity(line.key, line.quantity - 1)}
+                          >
+                            <Minus aria-hidden="true" />
+                          </button>
+                          <span className="admin-order-entry__qty-value" aria-live="polite">
+                            {line.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            className="admin-order-entry__qty-btn"
+                            aria-label={`Tăng ${line.name}`}
+                            disabled={line.quantity >= 99}
+                            onClick={() => setQuantity(line.key, line.quantity + 1)}
+                          >
+                            <Plus aria-hidden="true" />
+                          </button>
+                        </div>
+                        <label className="admin-order-entry__line-note">
+                          <input
+                            className="admin-input"
+                            aria-label={`Ghi chú món ${line.name}`}
+                            placeholder="Ghi chú…"
+                            maxLength={200}
+                            value={line.note}
+                            onChange={(event) =>
+                              updateLine(line.key, (current) => ({
+                                ...current,
+                                note: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
                       </div>
-                    </fieldset>
-                  ))}
 
-                  {toppings.length > 0 ? (
-                    <fieldset className="admin-order-entry__group">
-                      <legend>Topping gợi ý</legend>
-                      <div
-                        className="admin-order-entry__chips"
-                        role="group"
-                        aria-label={`Topping của ${line.name}`}
-                      >
-                        {toppings.map((topping) => {
-                          const pressed = line.toppings.some(
-                            (item) => item.productId === topping.id,
-                          )
-                          return (
-                            <button
-                              key={topping.id}
-                              type="button"
-                              className={
-                                pressed
-                                  ? 'admin-order-entry__chip admin-order-entry__chip--on'
-                                  : 'admin-order-entry__chip'
-                              }
-                              aria-pressed={pressed}
-                              onClick={() => onToggleTopping(line, topping)}
-                            >
-                              {topping.name}
-                              <span className="admin-order-entry__chip-price">
-                                {' '}
-                                +{formatVnd(topping.base_price)}
-                              </span>
-                            </button>
-                          )
-                        })}
+                      <footer className="admin-order-entry__line-foot">
+                        <span className="admin-field__hint">Thành tiền</span>
+                        <strong>{formatVnd(quickLineTotal(menu, line))}</strong>
+                      </footer>
+                    </>
+                  ) : (
+                    <>
+                      <div className="admin-order-entry__line-row">
+                        <button
+                          type="button"
+                          className="admin-order-entry__line-toggle"
+                          aria-expanded={false}
+                          aria-label={`Mở tuỳ chọn ${line.name}`}
+                          onClick={() => setExpandedKey(line.key)}
+                        >
+                          <span className="admin-order-entry__line-main">
+                            <span className="admin-order-entry__line-name">{line.name}</span>
+                            {summary ? (
+                              <span className="admin-order-entry__line-summary">{summary}</span>
+                            ) : null}
+                          </span>
+                          <span className="admin-order-entry__line-unit">{unitPrice}</span>
+                          <ChevronDown
+                            className="admin-order-entry__line-chevron"
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <div
+                          className="admin-order-entry__qty admin-order-entry__qty--compact"
+                          role="group"
+                          aria-label={`Số lượng ${line.name}`}
+                        >
+                          <button
+                            type="button"
+                            className="admin-order-entry__qty-btn"
+                            aria-label={`Giảm ${line.name}`}
+                            disabled={line.quantity <= 1}
+                            onClick={() => setQuantity(line.key, line.quantity - 1)}
+                          >
+                            <Minus aria-hidden="true" />
+                          </button>
+                          <span className="admin-order-entry__qty-value" aria-live="polite">
+                            {line.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            className="admin-order-entry__qty-btn"
+                            aria-label={`Tăng ${line.name}`}
+                            disabled={line.quantity >= 99}
+                            onClick={() => setQuantity(line.key, line.quantity + 1)}
+                          >
+                            <Plus aria-hidden="true" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          className="admin-order-entry__line-icon"
+                          aria-label={`Xoá ${line.name}`}
+                          onClick={() => removeLine(line.key)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </button>
                       </div>
-                    </fieldset>
-                  ) : null}
-
-                  {errors.length > 0 ? (
-                    <p className="admin-order-entry__line-error" role="alert">
-                      {errors.join('. ')}
-                    </p>
-                  ) : null}
-
-                  <div className="admin-order-entry__line-controls">
-                    <div
-                      className="admin-order-entry__qty"
-                      role="group"
-                      aria-label={`Số lượng ${line.name}`}
-                    >
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={`Giảm ${line.name}`}
-                        disabled={line.quantity <= 1}
-                        onClick={() => setQuantity(line.key, line.quantity - 1)}
-                      >
-                        <Minus aria-hidden="true" />
-                      </button>
-                      <span className="admin-order-entry__qty-value" aria-live="polite">
-                        {line.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={`Tăng ${line.name}`}
-                        disabled={line.quantity >= 99}
-                        onClick={() => setQuantity(line.key, line.quantity + 1)}
-                      >
-                        <Plus aria-hidden="true" />
-                      </button>
-                    </div>
-                    <label className="admin-order-entry__line-note">
-                      <input
-                        className="admin-input"
-                        aria-label={`Ghi chú món ${line.name}`}
-                        placeholder="Ghi chú…"
-                        maxLength={200}
-                        value={line.note}
-                        onChange={(event) =>
-                          updateLine(line.key, (current) => ({
-                            ...current,
-                            note: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-                  </div>
-
-                  <footer className="admin-order-entry__line-foot">
-                    <span className="admin-field__hint">Thành tiền</span>
-                    <strong>{formatVnd(quickLineTotal(menu, line))}</strong>
-                  </footer>
+                      {errors.length > 0 ? (
+                        <p className="admin-order-entry__line-error" role="alert">
+                          {errors.join('. ')}
+                        </p>
+                      ) : null}
+                    </>
+                  )}
                 </article>
               )
             })}
@@ -743,7 +830,7 @@ export function A16OrderEntry() {
 
       <section className="admin-panel admin-order-entry__options" aria-label="Tuỳ chọn đơn">
         <div className="admin-order-entry__options-head">
-          <h2 className="admin-panel__title">Tuỳ chọn đơn</h2>
+          <h2 className="admin-panel__title">Tuỳ chọn</h2>
           <label className="admin-checkbox admin-order-entry__paid">
             <input
               type="checkbox"
@@ -759,7 +846,7 @@ export function A16OrderEntry() {
             <span className="admin-field__label">Tên / bàn</span>
             <input
               className="admin-input"
-              placeholder="Bàn 5, chị Lan"
+              placeholder="Bàn 5…"
               maxLength={80}
               value={contactName}
               onChange={(event) => setContactName(event.target.value)}
@@ -785,7 +872,7 @@ export function A16OrderEntry() {
             className="admin-input admin-order-entry__note"
             rows={1}
             maxLength={300}
-            placeholder="Ghi chú thêm…"
+            placeholder="Ghi chú…"
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
@@ -831,7 +918,7 @@ export function A16OrderEntry() {
                   <input
                     className="admin-input admin-order-entry__adj-label"
                     aria-label={`Nhãn khoản ${index + 1}`}
-                    placeholder="Nhãn (VD: giảm giá)"
+                    placeholder="Nhãn…"
                     maxLength={80}
                     value={row.label}
                     onChange={(event) =>
@@ -914,7 +1001,7 @@ export function A16OrderEntry() {
       <Modal
         open={quickModalOpen}
         title="Chọn món nhanh"
-        description="Ghim món hay bán để bấm 1 chạm khi thêm đơn."
+        description="Ghim món hay bán để bấm 1 chạm."
         confirmLabel={quickSaving ? 'Đang lưu…' : 'Lưu'}
         cancelLabel="Huỷ"
         onConfirm={() => void saveQuickSelection()}
@@ -940,7 +1027,7 @@ export function A16OrderEntry() {
             </p>
           ) : null}
           {pickerProducts.length === 0 ? (
-            <p className="admin-order-entry__quick-hint">Không tìm thấy món nào khớp.</p>
+            <p className="admin-order-entry__quick-hint">Không có món khớp.</p>
           ) : (
             <div className="admin-order-entry__pick-list">
               {pickerProducts.map((product) => (
@@ -953,7 +1040,7 @@ export function A16OrderEntry() {
                   />
                   <span className="admin-order-entry__pick-name">{product.name}</span>
                   <span className="admin-order-entry__pick-price">
-                    {formatVnd(product.base_price)}
+                    {formatVndCompact(product.base_price)}
                   </span>
                 </label>
               ))}

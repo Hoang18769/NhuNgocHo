@@ -22,6 +22,8 @@ export type AdminNavItem = {
   label: string
   icon: LucideIcon
   end?: boolean
+  /** Mục nhấn mạnh trên bottom nav (ví dụ “Bấm đơn” ở giữa). */
+  accent?: boolean
 }
 
 /** Toàn bộ mục quản trị — dùng cho sidebar desktop. */
@@ -42,12 +44,14 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 ]
 
 /**
- * Bottom navigation quản trị trên điện thoại: 4 mục (ui-design §4.2).
+ * Bottom navigation quản trị trên điện thoại: 5 mục tính cả nút “Thêm”
+ * (AdminLayout thêm nút này sau cùng). “Bấm đơn” nằm chính giữa (vị trí 3/5).
  * Mục còn lại gom vào "Thêm" (drawer).
  */
 export const ADMIN_BOTTOM_NAV: AdminNavItem[] = [
   { to: '/admin', label: 'Đơn', icon: ClipboardList, end: true },
   { to: '/admin/products', label: 'Menu', icon: Store },
+  { to: '/admin/order-entry', label: 'Bấm đơn', icon: Plus, accent: true },
   { to: '/admin/chat', label: 'Chat', icon: MessageSquareText },
 ]
 
@@ -56,7 +60,7 @@ export const ADMIN_MORE = {
   icon: Ellipsis,
 }
 
-/** Các mục còn lại hiện trong drawer "Thêm" (mobile). */
+/** Các mục còn lại hiện trong drawer "Thêm" (mobile); mục đã ở bottom nav bị lọc bỏ. */
 export const ADMIN_MORE_NAV: AdminNavItem[] = ADMIN_NAV_ITEMS.filter(
   (item) => !ADMIN_BOTTOM_NAV.some((bottom) => bottom.to === item.to),
 )

@@ -14,6 +14,17 @@ export function formatVnd(amount: number): string {
   return `${vndFormatter.format(Math.round(amount))}đ`
 }
 
+/**
+ * Giá thu gọn cho màn hình chật: bội số của 1.000 hiển thị dạng `k`
+ * (20000 -> "20k", 45500 -> "45k", -5000 -> "-5k"); số lẻ giữ đủ đồng.
+ */
+export function formatVndCompact(amount: number): string {
+  if (!Number.isFinite(amount)) return '—'
+  const rounded = Math.round(amount)
+  if (rounded % 1000 === 0) return `${rounded / 1000}k`
+  return formatVnd(rounded)
+}
+
 /** Dùng cho input: "50.000" | "50000" -> 50000; không hợp lệ -> null. */
 export function parseVndInput(raw: string): number | null {
   const cleaned = raw.replace(/[^\d-]/g, '')

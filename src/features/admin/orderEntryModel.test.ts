@@ -9,11 +9,13 @@ import {
   effectiveGroups,
   evaluateAdjustments,
   lineChoiceErrors,
+  lineOptionSummary,
   lineSignature,
   MAX_ADJUSTMENTS,
   parseSignedVndInput,
   pinnedProducts,
   quickLineTotal,
+  quickLineUnitPrice,
   quickOrderSubtotal,
   recommendProducts,
   toggleLineChoice,
@@ -227,7 +229,18 @@ describe('orderEntryModel — topping và giá (FR-50, BR-01)', () => {
 
     const line = { ...withTopping, quantity: 2, choiceIds: [2, 6] }
     // (45.000 + 20.000) × 2 + 10.000 topping (tính một lần) = 140.000
+    expect(quickLineUnitPrice(MENU, line)).toBe(65000)
     expect(quickLineTotal(MENU, line)).toBe(140000)
+  })
+
+  it('tóm tắt dòng chỉ gồm lựa chọn/topping đã chọn và ghi chú, không gồm lựa chọn bỏ trống', () => {
+    const base = createQuickLine(MENU, MENU.products[0]!, 'line-1')
+    expect(lineOptionSummary(MENU, base)).toBe('S · Thường')
+    const picked = {
+      ...toggleLineTopping({ ...base, choiceIds: [2, 6], note: ' ít cay ' }, MENU.products[3]!),
+      quantity: 1,
+    }
+    expect(lineOptionSummary(MENU, picked)).toBe('M · Thường · +Trứng ốp la · ít cay')
   })
 
   it('tổng đơn cộng các dòng', () => {

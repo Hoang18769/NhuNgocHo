@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatVnd, isValidVndAmount, parseVndInput } from './money'
+import { formatVnd, formatVndCompact, isValidVndAmount, parseVndInput } from './money'
 
 describe('formatVnd', () => {
   it('định dạng số tiền cơ bản theo kiểu Việt Nam', () => {
@@ -16,6 +16,23 @@ describe('formatVnd', () => {
   it('trả về gạch ngang khi giá trị không hợp lệ', () => {
     expect(formatVnd(Number.NaN)).toBe('—')
     expect(formatVnd(Number.POSITIVE_INFINITY)).toBe('—')
+  })
+})
+
+describe('formatVndCompact', () => {
+  it('rút gọn bội số nghìn thành k', () => {
+    expect(formatVndCompact(20000)).toBe('20k')
+    expect(formatVndCompact(45000)).toBe('45k')
+    expect(formatVndCompact(1500000)).toBe('1500k')
+    expect(formatVndCompact(-5000)).toBe('-5k')
+    expect(formatVndCompact(0)).toBe('0k')
+  })
+
+  it('số lẻ giữ đủ đồng và giá trị lỗi trả gạch ngang', () => {
+    expect(formatVndCompact(45500)).toBe('45.500đ')
+    expect(formatVndCompact(1500)).toBe('1.500đ')
+    expect(formatVndCompact(Number.NaN)).toBe('—')
+    expect(formatVndCompact(Number.POSITIVE_INFINITY)).toBe('—')
   })
 })
 

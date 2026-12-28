@@ -389,7 +389,7 @@ export function AdminLayout() {
           </main>
         </div>
 
-        {/* Bottom navigation quản trị (mobile): 4 mục. */}
+        {/* Bottom navigation quản trị (mobile): 5 mục, “Bấm đơn” ở giữa. */}
         <nav className="app-shell__bottom-nav" aria-label="Điều hướng quản trị dưới">
           {ADMIN_BOTTOM_NAV.map((item) => {
             const Icon = item.icon
@@ -399,7 +399,11 @@ export function AdminLayout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  isActive ? 'bottom-nav__item active' : 'bottom-nav__item'
+                  cn(
+                    'bottom-nav__item',
+                    isActive && 'active',
+                    item.accent && 'bottom-nav__item--accent',
+                  )
                 }
               >
                 <Icon aria-hidden="true" />
