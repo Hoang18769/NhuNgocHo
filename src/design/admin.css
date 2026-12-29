@@ -266,22 +266,26 @@
   }
 
   .admin-page-header__filters > .admin-input--grow {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
     min-width: 8rem;
   }
 
-  /* Co theo nội dung để nhãn không bị cắt chữ oan; cỡ chữ nhỏ hơn để filter,
-   * sort và nút thêm vừa chung một hàng ở màn 360px. */
+  /* Ô tìm chiếm hàng trên; danh mục, sắp xếp và nút thêm luôn chung một hàng
+   * dưới (kể cả 320px): hai select chia đều phần còn lại, nhãn danh mục rộng
+   * hơn một chút để không bị cắt chữ. */
   .admin-page-header__filters > .admin-select {
-    flex: 0 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     padding-inline: var(--space-2);
     font-size: var(--text-xs);
   }
 
+  .admin-page-header__filters > .admin-products__category-select {
+    flex-grow: 1.35;
+  }
 
   .admin-page-header__add {
-    margin-left: auto;
+    margin-left: 0;
     padding-inline: var(--space-2);
     font-size: var(--text-xs);
   }
@@ -1680,7 +1684,7 @@
   }
 
   .admin-page-header__filters > .admin-select {
-    font-size: var(--text-md);
+    font-size: var(--text-xs);
   }
 }
 

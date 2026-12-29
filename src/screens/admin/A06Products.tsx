@@ -26,12 +26,12 @@ import { groupNameKey, variantGroupsForProduct } from '@/data/menu'
 import { formatVnd } from '@/lib/money'
 
 const SORT_LABELS: Record<ProductSortKey, string> = {
-  default: 'Thứ tự mặc định',
-  category: 'Theo danh mục',
-  'price-asc': 'Giá tăng dần',
-  'price-desc': 'Giá giảm dần',
-  'name-asc': 'Tên A → Z',
-  'sales-desc': 'Bán chạy nhất',
+  default: 'Mặc định',
+  category: 'Danh mục',
+  'price-asc': 'Giá tăng',
+  'price-desc': 'Giá giảm',
+  'name-asc': 'Tên A-Z',
+  'sales-desc': 'Bán chạy',
 }
 
 /** Field null từ DB vẫn phải hiện ra, không ẩn. */
@@ -229,7 +229,7 @@ export function A06Products() {
           aria-label="Tìm món"
         />
         <select
-          className="admin-select"
+          className="admin-select admin-products__category-select"
           value={categoryId}
           onChange={(event) =>
             setCategoryId(event.target.value === 'all' ? 'all' : Number(event.target.value))

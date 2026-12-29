@@ -69,7 +69,13 @@ export function C02Menu() {
   // Topping → số lượng (spec C-03). Không có khoá nghĩa là chưa chọn.
   const [sheetToppingCounts, setSheetToppingCounts] = useState<Record<number, number>>({})
   const [searchParams, setSearchParams] = useSearchParams()
-  const search = searchParams.get('q') ?? ''
+  const urlQuery = searchParams.get('q') ?? ''
+  // Ô tìm giữ state cục bộ để cập nhật đồng bộ từng phím gõ. Không gán trực tiếp
+  // value vào URL param: điều hướng của router là cập nhật bất đồng bộ, bộ gõ
+  // tiếng Việt (Telex) sẽ bị reset chữ giữa chừng (vd. "mì" thành "miì").
+  const [search, setSearch] = useState(urlQuery)
+  const [composing, setComposing] = useState(false)
+  const lastPushedQueryRef = useRef(urlQuery)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     try {
       return sessionStorage.getItem('nhungocho.menuViewMode') === 'list' ? 'list' : 'grid'
@@ -140,7 +146,8 @@ export function C02Menu() {
     scrollHostRef.current = el?.closest<HTMLElement>('.app-shell__main') ?? null
   }, [])
 
-  const updateSearch = useCallback((value: string) => {
+  const pushQuery = useCallback((value: string) => {
+    lastPushedQueryRef.current = value
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       if (value) next.set('q', value)
@@ -148,6 +155,30 @@ export function C02Menu() {
       return next
     }, { replace: true })
   }, [setSearchParams])
+
+  const updateSearch = useCallback((value: string) => {
+    setSearch(value)
+  }, [])
+
+  const clearSearch = useCallback(() => {
+    setSearch('')
+    pushQuery('')
+  }, [pushQuery])
+
+  // Chỉ đẩy từ khoá lên URL sau khi ngừng gõ / gõ IME xong, tránh mỗi phím gõ
+  // kéo theo một lần điều hướng làm gián đoạn bộ gõ.
+  useEffect(() => {
+    if (composing || urlQuery === search || lastPushedQueryRef.current === search) return
+    const timer = window.setTimeout(() => pushQuery(search), 200)
+    return () => window.clearTimeout(timer)
+  }, [composing, pushQuery, search, urlQuery])
+
+  // URL đổi từ bên ngoài (back/forward, mở link có ?q=) thì đồng bộ lại ô tìm.
+  useEffect(() => {
+    if (urlQuery === lastPushedQueryRef.current) return
+    lastPushedQueryRef.current = urlQuery
+    setSearch(urlQuery)
+  }, [urlQuery])
 
   useEffect(() => {
     try {
@@ -609,6 +640,11 @@ export function C02Menu() {
               type="search"
               value={search}
               onChange={(event) => updateSearch(event.target.value)}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={(event) => {
+                setComposing(false)
+                updateSearch(event.currentTarget.value)
+              }}
               placeholder="Tìm món trên toàn menu"
               autoComplete="off"
             />
@@ -617,7 +653,7 @@ export function C02Menu() {
                 className="menu-search__clear"
                 type="button"
                 aria-label="Xóa từ khóa tìm kiếm"
-                onClick={() => updateSearch('')}
+                onClick={clearSearch}
               >
                 <X aria-hidden="true" />
               </button>
@@ -675,7 +711,7 @@ export function C02Menu() {
                     : 'Không tìm thấy món nào khớp với từ khóa.'}
                 </p>
                 {search && products.length > 0 ? (
-                  <button className="button button--secondary" type="button" onClick={() => updateSearch('')}>
+                  <button className="button button--secondary" type="button" onClick={clearSearch}>
                     Xóa tìm kiếm
                   </button>
                 ) : null}
