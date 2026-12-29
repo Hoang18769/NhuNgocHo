@@ -2220,6 +2220,61 @@
 .admin-order-entry__quick-head .admin-panel__title {
   margin: 0;
 }
+.admin-order-entry__quick-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.admin-order-entry__quick-toggle .admin-panel__title {
+  margin: 0;
+}
+.admin-order-entry__quick-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+  transition: transform 0.15s ease;
+}
+.admin-order-entry__quick-chevron--open {
+  transform: rotate(180deg);
+}
+.admin-order-entry__quick-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.admin-order-entry__draft {
+  gap: var(--space-2);
+}
+.admin-order-entry__draft .admin-panel__title {
+  margin: 0;
+}
+.admin-order-entry__draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.admin-order-entry__draft-actions .button {
+  flex: 1 1 140px;
+}
 .admin-order-entry__quick-hint {
   margin: 0;
   padding: var(--space-2) var(--space-3);
@@ -2680,6 +2735,9 @@
 .admin-order-entry__quick-head {
   gap: 6px;
 }
+.admin-order-entry__quick-toggle {
+  min-height: 30px;
+}
 .admin-order-entry__quick-hint {
   padding: 6px 10px;
   font-size: var(--text-sm);
@@ -2781,6 +2839,18 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 6px;
+}
+.admin-order-entry__line-title--button {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .admin-order-entry__line-title strong {
   font-size: var(--text-sm);

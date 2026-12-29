@@ -17,10 +17,12 @@ import {
   addProductLine,
   availableProducts,
   buildAdminOrderInput,
+  createQuickLine,
   effectiveGroups,
   evaluateAdjustments,
   lineChoiceErrors,
   lineOptionSummary,
+  lineSignature,
   MAX_ADJUSTMENTS,
   pinnedProducts,
   quickLineTotal,
@@ -36,6 +38,12 @@ import type {
   QuickLine,
   QuickOrderMenu,
 } from '@/features/admin/orderEntryModel'
+import {
+  clearOrderEntryDraft,
+  loadOrderEntryDraft,
+  saveOrderEntryDraft,
+  type OrderEntryDraft,
+} from '@/features/admin/orderEntryDraft'
 import { friendlyDataError } from '@/lib/errors'
 import { formatVnd, formatVndCompact } from '@/lib/money'
 import { notifyError, notifyOrderSaved } from '@/lib/notify'
@@ -50,6 +58,16 @@ type SavingMode = 'complete' | 'queue'
 
 function createAdjustmentRow(key: string): QuickAdjustmentRow {
   return { key, amountText: '', label: '' }
+}
+
+function maxKeyCounter(keys: string[], prefix: string): number {
+  let max = 0
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`)
+  for (const key of keys) {
+    const match = pattern.exec(key)
+    if (match) max = Math.max(max, Number(match[1]))
+  }
+  return max
 }
 
 const STATUS_TEXT: Record<CreatedOrder['status'], string> = {
@@ -82,9 +100,12 @@ export function A16OrderEntry() {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [lines, setLines] = useState<QuickLine[]>([])
-  // Chỉ một dòng đang mở tuỳ chọn (accordion); thêm món xong mọi dòng thu gọn.
+  // Chỉ một dòng đang mở tuỳ chọn (accordion): chọn từ tìm kiếm thì mở rộng,
+  // chọn món nhanh thì thu gọn; bấm Xong / gõ tìm món khác thì thu gọn.
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [quickIds, setQuickIds] = useState<number[]>([])
+  // Hàng Món nhanh mặc định thu gọn; bấm tiêu đề để mở/thu.
+  const [quickExpanded, setQuickExpanded] = useState(false)
   const [quickLoadError, setQuickLoadError] = useState<string | null>(null)
   const [quickReloadKey, setQuickReloadKey] = useState(0)
   const [quickModalOpen, setQuickModalOpen] = useState(false)
@@ -94,11 +115,14 @@ export function A16OrderEntry() {
   const [quickError, setQuickError] = useState<string | null>(null)
   const [contactName, setContactName] = useState('')
   const [note, setNote] = useState('')
-  const [adjustments, setAdjustments] = useState<QuickAdjustmentRow[]>(() => [
-    createAdjustmentRow('adj-1'),
-  ])
+  // Phụ thu/giảm giá mặc định trống; bấm “+ Thêm khoản” mới hiện dòng đầu.
+  const [adjustments, setAdjustments] = useState<QuickAdjustmentRow[]>([])
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
   const [paid, setPaid] = useState(true)
+  // Đơn nháp chưa lưu đọc từ bộ nhớ cục bộ: hỏi Tiếp tục / Đơn mới trước khi nhập.
+  const [pendingDraft, setPendingDraft] = useState<OrderEntryDraft | null>(() =>
+    loadOrderEntryDraft(),
+  )
 
   const [saving, setSaving] = useState<SavingMode | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -108,7 +132,7 @@ export function A16OrderEntry() {
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const savingRef = useRef(false)
   const lineCounterRef = useRef(0)
-  const adjustmentCounterRef = useRef(1)
+  const adjustmentCounterRef = useRef(0)
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null)
 
   // Ghi chú đơn là textarea 1 dòng, tự giãn theo nội dung thay vì chiếm sẵn khung lớn.
@@ -119,6 +143,12 @@ export function A16OrderEntry() {
     const border = element.offsetHeight - element.clientHeight
     element.style.height = `${element.scrollHeight + border}px`
   }, [note, menu])
+
+  // Tự lưu đơn nháp cục bộ sau mỗi thay đổi để đổi route / tải lại không mất.
+  useEffect(() => {
+    if (pendingDraft !== null) return
+    saveOrderEntryDraft({ lines, contactName, note, adjustments, paymentMethod, paid })
+  }, [pendingDraft, lines, contactName, note, adjustments, paymentMethod, paid])
 
   useEffect(() => {
     let cancelled = false
@@ -209,14 +239,23 @@ export function A16OrderEntry() {
   function handleQueryChange(value: string) {
     setQuery(value)
     setActiveIndex(0)
+    // Gõ tìm món khác thì dòng đang mở tuỳ chọn tự thu gọn.
+    if (value.trim() !== '') setExpandedKey(null)
   }
 
-  function addProduct(product: Product, focusSearch = true) {
+  function addProduct(
+    product: Product,
+    options: { focusSearch?: boolean; expandLine?: boolean } = {},
+  ) {
     if (!menu) return
+    const { focusSearch = true, expandLine = true } = options
     lineCounterRef.current += 1
     const key = `line-${lineCounterRef.current}`
+    // Nếu món trùng dòng sẵn có (gộp số lượng) thì mở rộng đúng dòng được gộp.
+    const signature = lineSignature(createQuickLine(menu, product, key))
+    const existing = lines.find((line) => lineSignature(line) === signature)
     setLines((current) => addProductLine(menu, current, product, key))
-    setExpandedKey(null)
+    setExpandedKey(expandLine ? (existing?.key ?? key) : null)
     setQuery('')
     setActiveIndex(0)
     if (focusSearch) searchRef.current?.focus()
@@ -278,6 +317,56 @@ export function A16OrderEntry() {
     ])
   }
 
+  function resumeDraft() {
+    if (!pendingDraft || !menu) return
+    const productIds = new Set(availableProducts(menu).map((product) => product.id))
+    const restoredLines: QuickLine[] = pendingDraft.lines
+      .filter((line) => productIds.has(line.productId))
+      .map((line) => ({
+        ...line,
+        toppings: line.toppings.filter((topping) =>
+          productIds.has(topping.productId),
+        ),
+      }))
+    const restoredAdjustments = pendingDraft.adjustments.map((row) => ({ ...row }))
+    lineCounterRef.current = maxKeyCounter(
+      restoredLines.map((line) => line.key),
+      'line',
+    )
+    adjustmentCounterRef.current = maxKeyCounter(
+      restoredAdjustments.map((row) => row.key),
+      'adj',
+    )
+    setLines(restoredLines)
+    setExpandedKey(null)
+    setQuery('')
+    setActiveIndex(0)
+    setContactName(pendingDraft.contactName)
+    setNote(pendingDraft.note)
+    setAdjustments(restoredAdjustments)
+    setPaymentMethod(pendingDraft.paymentMethod)
+    setPaid(pendingDraft.paid)
+    setPendingDraft(null)
+  }
+
+  function startNewOrder() {
+    clearOrderEntryDraft()
+    lineCounterRef.current = 0
+    adjustmentCounterRef.current = 0
+    setLines([])
+    setExpandedKey(null)
+    setQuery('')
+    setActiveIndex(0)
+    setContactName('')
+    setNote('')
+    setAdjustments([])
+    setPaymentMethod('cash')
+    setPaid(true)
+    setCreated(null)
+    setSubmitError(null)
+    setPendingDraft(null)
+  }
+
   function updateAdjustment(key: string, patch: Partial<QuickAdjustmentRow>) {
     setAdjustments((current) =>
       current.map((row) => (row.key === key ? { ...row, ...patch } : row)),
@@ -317,6 +406,8 @@ export function A16OrderEntry() {
       for (const id of toAdd) await addQuickOrderItem(id)
       for (const id of toRemove) await removeQuickOrderItem(id)
       setQuickIds(quickDraft)
+      // Vừa ghim/bỏ ghim xong thì mở hàng Món nhanh để thấy kết quả.
+      setQuickExpanded(true)
       setQuickModalOpen(false)
     } catch (err) {
       setQuickError(friendlyDataError(err))
@@ -369,14 +460,16 @@ export function A16OrderEntry() {
         }),
       )
       idempotencyRef.current = null
+      clearOrderEntryDraft()
+      lineCounterRef.current = 0
+      adjustmentCounterRef.current = 0
       setLines([])
       setExpandedKey(null)
       setQuery('')
       setActiveIndex(0)
       setContactName('')
       setNote('')
-      adjustmentCounterRef.current += 1
-      setAdjustments([createAdjustmentRow(`adj-${adjustmentCounterRef.current}`)])
+      setAdjustments([])
       setPaymentMethod('cash')
       setPaid(true)
       setCreated(order)
@@ -418,6 +511,42 @@ export function A16OrderEntry() {
           emptyTitle="Chưa có món nào đang bán"
           emptyDescription="Bật món trong Quản lý món rồi quay lại bấm đơn."
         />
+      </section>
+    )
+  }
+
+  if (pendingDraft !== null) {
+    return (
+      <section className="admin-page admin-order-entry" aria-labelledby="admin-page-title">
+        <AdminPageHeader />
+        <div
+          className="admin-panel admin-order-entry__draft"
+          role="region"
+          aria-label="Đơn nháp"
+        >
+          <h2 className="admin-panel__title">Có đơn nháp chưa hoàn thành</h2>
+          <p className="admin-field__hint">
+            {pendingDraft.lines.length > 0
+              ? `Đơn nháp có ${pendingDraft.lines.length} món chưa lưu.`
+              : 'Thông tin đơn nháp chưa lưu.'}
+          </p>
+          <div className="admin-order-entry__draft-actions">
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={resumeDraft}
+            >
+              Tiếp tục
+            </button>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={startNewOrder}
+            >
+              Đơn mới
+            </button>
+          </div>
+        </div>
       </section>
     )
   }
@@ -527,7 +656,29 @@ export function A16OrderEntry() {
 
       <section className="admin-order-entry__quick" aria-label="Món nhanh">
         <div className="admin-order-entry__quick-head">
-          <h2 className="admin-panel__title">Món nhanh</h2>
+          <button
+            type="button"
+            className="admin-order-entry__quick-toggle"
+            aria-label="Món nhanh"
+            aria-expanded={quickExpanded}
+            aria-controls={quickExpanded ? 'order-entry-quick-body' : undefined}
+            onClick={() => setQuickExpanded((current) => !current)}
+          >
+            <ChevronDown
+              className={
+                quickExpanded
+                  ? 'admin-order-entry__quick-chevron admin-order-entry__quick-chevron--open'
+                  : 'admin-order-entry__quick-chevron'
+              }
+              aria-hidden="true"
+            />
+            <span className="admin-panel__title">Món nhanh</span>
+            {pinned.length > 0 ? (
+              <span className="admin-order-entry__quick-count" aria-hidden="true">
+                {pinned.length}
+              </span>
+            ) : null}
+          </button>
           <button
             type="button"
             className="button button--secondary button--sm"
@@ -551,26 +702,32 @@ export function A16OrderEntry() {
               Tải lại
             </button>
           </p>
-        ) : pinned.length === 0 ? (
-          <p className="admin-order-entry__quick-hint">Chưa ghim món nào</p>
-        ) : (
-          <div className="admin-order-entry__quick-list">
-            {pinned.map((product) => (
-              <button
-                key={product.id}
-                type="button"
-                className="admin-order-entry__quick-item"
-                aria-label={`Thêm nhanh ${product.name}`}
-                onClick={() => addProduct(product, false)}
-              >
-                <span className="admin-order-entry__quick-name">{product.name}</span>
-                <span className="admin-order-entry__quick-price">
-                  {formatVndCompact(product.base_price)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        ) : quickExpanded ? (
+          pinned.length === 0 ? (
+            <p id="order-entry-quick-body" className="admin-order-entry__quick-hint">
+              Chưa ghim món nào
+            </p>
+          ) : (
+            <div id="order-entry-quick-body" className="admin-order-entry__quick-list">
+              {pinned.map((product) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  className="admin-order-entry__quick-item"
+                  aria-label={`Thêm nhanh ${product.name}`}
+                  onClick={() =>
+                    addProduct(product, { focusSearch: false, expandLine: false })
+                  }
+                >
+                  <span className="admin-order-entry__quick-name">{product.name}</span>
+                  <span className="admin-order-entry__quick-price">
+                    {formatVndCompact(product.base_price)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )
+        ) : null}
       </section>
 
       <div className="admin-order-entry__lines">
@@ -605,10 +762,16 @@ export function A16OrderEntry() {
                   {isExpanded ? (
                     <>
                       <header className="admin-order-entry__line-head">
-                        <div className="admin-order-entry__line-title">
+                        <button
+                          type="button"
+                          className="admin-order-entry__line-title admin-order-entry__line-title--button"
+                          aria-label={`Thu gọn tuỳ chọn ${line.name}`}
+                          aria-expanded={true}
+                          onClick={() => setExpandedKey(null)}
+                        >
                           <strong>{line.name}</strong>
                           <span className="admin-order-entry__line-unit">{unitPrice}</span>
-                        </div>
+                        </button>
                         <button
                           type="button"
                           className="admin-order-entry__line-done"
