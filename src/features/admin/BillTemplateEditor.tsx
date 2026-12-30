@@ -8,7 +8,6 @@ import {
   reorderSections,
   sectionLabel,
   type BillSectionId,
-  type BillSize,
   type BillTemplate,
 } from '@/lib/billTemplate'
 import type { BillDoc } from './bill'
@@ -19,12 +18,8 @@ import { renderBillPreview } from './billCanvas'
  * kéo thả được và ảnh xem trước cập nhật ngay. Chỉ dùng dữ liệu giả (S-11).
  */
 
-/** Ảnh xem trước dùng đơn giả; tỉ lệ theo chiều rộng thật của 3 mức. */
-const PREVIEW_MAX_WIDTH: Record<BillSize, number> = {
-  small: 248,
-  medium: 296,
-  large: 336,
-}
+/** Ảnh xem trước cùng bề rộng; 3 mức kích thước khác nhau bằng cỡ chữ. */
+const PREVIEW_MAX_WIDTH = 320
 
 const SAMPLE_BILL_DOC: BillDoc = {
   code: '0000-001',
@@ -220,7 +215,7 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
           <div className="admin-bill-template__stage">
             <div
               className="admin-bill-template__paper"
-              style={{ maxWidth: PREVIEW_MAX_WIDTH[value.size] }}
+              style={{ maxWidth: PREVIEW_MAX_WIDTH }}
             >
               <img
                 className="admin-bill-template__preview-img"

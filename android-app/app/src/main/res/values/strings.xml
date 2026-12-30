@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Như Ngọc Hồ – Quản trị</string>
+    <string name="accessibility_label">Tự động in hoá đơn</string>
+    <string name="accessibility_description">Tự bấm In và Lập tức in trong ứng dụng Aiyin sau khi app mở hoá đơn để in. Chỉ dùng khi bấm “In bill” trong ứng dụng quản trị.</string>
 </resources>

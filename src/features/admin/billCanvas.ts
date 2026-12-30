@@ -29,10 +29,15 @@ export type BillMetrics = {
   scale: number
 }
 
+/**
+ * Ảnh cùng rộng 448px (~56mm ở 203dpi) và scale 1 để máy in co đúng 1:1, chữ
+ * sắc nét; 3 mức Nhỏ/Vừa/Lớn khác nhau bằng cỡ chữ (không đổi chiều rộng, nếu
+ * đổi chiều rộng thì máy in co ảnh về khổ giấy làm cỡ chữ bị ngược và lệch ít).
+ */
 export const BILL_METRICS: Record<BillSize, BillMetrics> = {
-  small: { width: 320, padding: 12, title: 18, body: 13, small: 11, total: 16, lineHeight: 1.38, gap: 7, scale: 2 },
-  medium: { width: 384, padding: 16, title: 21, body: 15, small: 13, total: 19, lineHeight: 1.38, gap: 9, scale: 2 },
-  large: { width: 448, padding: 20, title: 24, body: 17, small: 15, total: 22, lineHeight: 1.4, gap: 11, scale: 2 },
+  small: { width: 448, padding: 18, title: 32, body: 24, small: 19, total: 28, lineHeight: 1.3, gap: 9, scale: 1 },
+  medium: { width: 448, padding: 18, title: 40, body: 30, small: 24, total: 35, lineHeight: 1.32, gap: 10, scale: 1 },
+  large: { width: 448, padding: 18, title: 50, body: 38, small: 30, total: 44, lineHeight: 1.34, gap: 12, scale: 1 },
 }
 
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'

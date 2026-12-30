@@ -1,9 +1,9 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
+  "versionCode": 4,
+  "versionName": "1.0.3",
   "apkUrl": "/admin-app/nhungocho-admin.apk",
-  "sha256": "39c2a5d9af75c72c217977bf9e1d72531bd3cf1ecada5ad75cfe0e76b1da87db",
-  "size": 38160,
-  "publishedAt": "2026-12-30T09:11:12.226Z",
-  "notes": "Bản đầu: in hoá đơn qua Aiyin, lưu tệp vào Download/NhuNgocHo, kiểm tra cập nhật."
+  "sha256": "442d75fc5c5a5c7057f7c0a5b4d0cdb70d03c9f3844546e32acc0f33522743e3",
+  "size": 48552,
+  "publishedAt": "2026-12-30T10:59:10.117Z",
+  "notes": "Tự động in phải bật công tắc trong A-08 (mặc định tắt); hoá đơn 3 mức cỡ chữ to, rõ hơn, cùng khổ 448px 1:1 cho máy in 56mm."
 }

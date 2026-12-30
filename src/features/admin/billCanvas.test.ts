@@ -42,17 +42,24 @@ describe('wrapText', () => {
 })
 
 describe('layoutBill (FR-51)', () => {
-  it('chiều rộng theo 3 mức Nhỏ/Vừa/Lớn và chiều cao theo nội dung', () => {
+  it('cùng chiều rộng 448px, scale 1; 3 mức Nhỏ/Vừa/Lớn tăng cỡ chữ rõ (không bị ngược khi in)', () => {
     const small = layoutBill(DOC, { ...DEFAULT_BILL_TEMPLATE, size: 'small' }, measure)
     const medium = layoutBill(DOC, { ...DEFAULT_BILL_TEMPLATE, size: 'medium' }, measure)
     const large = layoutBill(DOC, { ...DEFAULT_BILL_TEMPLATE, size: 'large' }, measure)
-    expect(small.width).toBe(BILL_METRICS.small.width)
-    expect(medium.width).toBe(BILL_METRICS.medium.width)
-    expect(large.width).toBe(BILL_METRICS.large.width)
-    expect(small.width).toBeLessThan(medium.width)
-    expect(medium.width).toBeLessThan(large.width)
-    expect(small.scale).toBe(2)
-    expect(medium.height).toBeGreaterThan(0)
+    expect(small.width).toBe(448)
+    expect(medium.width).toBe(448)
+    expect(large.width).toBe(448)
+    expect(small.scale).toBe(1)
+    expect(medium.scale).toBe(1)
+    expect(large.scale).toBe(1)
+    const ratio = (size: 'small' | 'medium' | 'large') =>
+      BILL_METRICS[size].body / BILL_METRICS[size].width
+    expect(ratio('small')).toBeLessThan(ratio('medium'))
+    expect(ratio('medium')).toBeLessThan(ratio('large'))
+    expect(ratio('medium')).toBeGreaterThan(ratio('small') * 1.15)
+    expect(ratio('large')).toBeGreaterThan(ratio('medium') * 1.15)
+    expect(small.height).toBeLessThan(medium.height)
+    expect(medium.height).toBeLessThan(large.height)
   })
 
   it('thêm món hoặc ghi chú dài thì ảnh cao lên, không cố định', () => {

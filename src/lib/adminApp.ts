@@ -9,6 +9,8 @@ export type AdminNativeBridge = {
   saveFileBase64?: (base64: string, fileName: string, mime: string) => string | boolean
   getAppInfo?: () => string
   checkUpdate?: () => string | boolean
+  getAutoPrintEnabled?: () => string | boolean
+  setAutoPrintEnabled?: (enabled: boolean) => string | boolean
 }
 
 declare global {
@@ -21,6 +23,7 @@ export type AdminBridgeResult = {
   ok: boolean
   error?: string
   path?: string
+  enabled?: boolean
 }
 
 export type AdminAppInfo = {
@@ -47,12 +50,14 @@ export function parseBridgeResult(value: unknown): AdminBridgeResult {
     }
   }
   if (parsed && typeof parsed === 'object') {
-    const record = parsed as { ok?: unknown; error?: unknown; path?: unknown }
-    return {
+    const record = parsed as { ok?: unknown; error?: unknown; path?: unknown; enabled?: unknown }
+    const result: AdminBridgeResult = {
       ok: Boolean(record.ok),
       error: typeof record.error === 'string' ? record.error : undefined,
       path: typeof record.path === 'string' ? record.path : undefined,
     }
+    if (typeof record.enabled === 'boolean') result.enabled = record.enabled
+    return result
   }
   return { ok: false }
 }
@@ -80,6 +85,29 @@ export function checkAdminAppUpdate(): boolean {
   if (!bridge || typeof bridge.checkUpdate !== 'function') return false
   try {
     return parseBridgeResult(bridge.checkUpdate()).ok
+  } catch {
+    return false
+  }
+}
+
+/** Công tắc tự động in trong Aiyin (mặc định tắt; lưu trong SharedPreferences của app). */
+export function getAdminAutoPrintEnabled(): boolean {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.getAutoPrintEnabled !== 'function') return false
+  try {
+    const result = parseBridgeResult(bridge.getAutoPrintEnabled())
+    return result.ok && result.enabled === true
+  } catch {
+    return false
+  }
+}
+
+export function setAdminAutoPrintEnabled(enabled: boolean): boolean {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.setAutoPrintEnabled !== 'function') return false
+  try {
+    const result = parseBridgeResult(bridge.setAutoPrintEnabled(enabled))
+    return result.ok && result.enabled === enabled
   } catch {
     return false
   }

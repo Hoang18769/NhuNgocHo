@@ -19,7 +19,12 @@ import {
   type BillTemplate,
 } from '@/lib/billTemplate'
 import { BillTemplateEditor } from '@/features/admin/BillTemplateEditor'
-import { checkAdminAppUpdate, getAdminAppInfo } from '@/lib/adminApp'
+import {
+  checkAdminAppUpdate,
+  getAdminAppInfo,
+  getAdminAutoPrintEnabled,
+  setAdminAutoPrintEnabled,
+} from '@/lib/adminApp'
 import { uploadProductImage } from '@/data/storage'
 import { isPushSupported, isAdminPushSubscribed, subscribeAdminPush, unsubscribeAdminPush } from '@/data/push'
 import { describePushError } from '@/lib/pushErrors'
@@ -76,6 +81,7 @@ export function A08Settings() {
   const [adminPushBusy, setAdminPushBusy] = useState(false)
   const [adminPushMessage, setAdminPushMessage] = useState<string | null>(null)
   const [appInfo] = useState(() => getAdminAppInfo())
+  const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => getAdminAutoPrintEnabled())
 
   useEffect(() => {
     let cancelled = false
@@ -321,6 +327,26 @@ export function A08Settings() {
                   Kiểm tra cập nhật
                 </button>
               </div>
+              <label
+                className="admin-field-row"
+                style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={autoPrintEnabled}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                    setAutoPrintEnabled(next)
+                    setAdminAutoPrintEnabled(next)
+                  }}
+                />
+                <span>Tự động in trong Aiyin</span>
+              </label>
+              <p className="admin-field__hint">
+                Mặc định tắt. Khi bật, bấm “In bill” sẽ tự mở Aiyin và tự bấm In → Lập tức in (độ đậm
+                2) — cần bật Cài đặt → Trợ năng → “Tự động in hoá đơn”. Tắt để tránh ảnh hưởng ứng
+                dụng ngân hàng.
+              </p>
             </div>
           ) : null}
 

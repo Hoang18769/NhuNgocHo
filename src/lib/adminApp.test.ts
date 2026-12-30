@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   checkAdminAppUpdate,
   getAdminAppInfo,
+  getAdminAutoPrintEnabled,
   getAdminNativeBridge,
   parseBridgeResult,
   saveBlob,
+  setAdminAutoPrintEnabled,
 } from './adminApp'
 
 beforeEach(() => {
@@ -17,6 +19,8 @@ describe('adminApp bridge helper', () => {
     expect(getAdminNativeBridge()).toBeUndefined()
     expect(getAdminAppInfo()).toBeNull()
     expect(checkAdminAppUpdate()).toBe(false)
+    expect(getAdminAutoPrintEnabled()).toBe(false)
+    expect(setAdminAutoPrintEnabled(true)).toBe(false)
   })
 
   it('parseBridgeResult đọc được boolean, chuỗi JSON và object', () => {
@@ -70,5 +74,23 @@ describe('adminApp bridge helper', () => {
     })
     expect(checkAdminAppUpdate()).toBe(true)
     expect(checkUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('công tắc tự động in trong Aiyin đọc/ghi qua native và mặc định tắt', () => {
+    const setAutoPrintEnabled = vi
+      .fn()
+      .mockImplementation((value: boolean) => JSON.stringify({ ok: true, enabled: value }))
+    window.NhuNgocHoAdmin = {
+      getAutoPrintEnabled: () => '{"ok":true,"enabled":false}',
+      setAutoPrintEnabled,
+    }
+    expect(getAdminAutoPrintEnabled()).toBe(false)
+    expect(setAdminAutoPrintEnabled(true)).toBe(true)
+    expect(setAutoPrintEnabled).toHaveBeenLastCalledWith(true)
+    window.NhuNgocHoAdmin.getAutoPrintEnabled = () => '{"ok":true,"enabled":true}'
+    expect(getAdminAutoPrintEnabled()).toBe(true)
+    expect(setAdminAutoPrintEnabled(false)).toBe(true)
+    expect(setAutoPrintEnabled).toHaveBeenLastCalledWith(false)
+    expect(parseBridgeResult('{"ok":true,"enabled":true}')).toEqual({ ok: true, enabled: true })
   })
 })

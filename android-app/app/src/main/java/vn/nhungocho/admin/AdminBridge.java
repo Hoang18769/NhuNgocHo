@@ -64,11 +64,20 @@ public class AdminBridge {
                 try {
                     Intent send = new Intent(Intent.ACTION_SEND);
                     send.setType("image/png");
-                    send.setData(uri);
                     send.putExtra(Intent.EXTRA_STREAM, uri);
+                    // Không setData: setData() sẽ xoá MIME type (giống Chrome/PWA
+                    // share chỉ gửi EXTRA_STREAM + ClipData, nhờ vậy Aiyin mở màn
+                    // "Chỉnh sửa ảnh" thay vì về Trang chủ).
                     send.setClipData(
                             ClipData.newUri(activity.getContentResolver(), "Hoá đơn", uri));
-                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    // Cùng bộ cờ với share sheet hệ thống (Chrome/PWA share) chuyển
+                    // sang ứng dụng nhận ảnh: NEW_DOCUMENT + MULTIPLE_TASK + ...
+                    send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_NEW_DOCUMENT
+                            | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                            | Intent.FLAG_ACTIVITY_FORWARD_RESULT
+                            | Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP
+                            | Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     send.setPackage(AIYIN_PACKAGE);
                     if (send.resolveActivity(activity.getPackageManager()) == null) {
                         send.setPackage(null);
@@ -79,6 +88,7 @@ public class AdminBridge {
                         activity.grantUriPermission(
                                 AIYIN_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         activity.startActivity(send);
+                        PrintAutomationService.begin(activity.getApplicationContext(), uri);
                     }
                 } catch (ActivityNotFoundException e) {
                     error.set("Không tìm thấy ứng dụng để in hoá đơn.");
@@ -153,6 +163,32 @@ public class AdminBridge {
     public String checkUpdate() {
         activity.runOnUiThread(() -> UpdateManager.checkForUpdate(activity, true));
         return ok(null);
+    }
+
+    /** Công tắc tự động in trong Aiyin (mặc định tắt, lưu SharedPreferences). */
+    @JavascriptInterface
+    public String getAutoPrintEnabled() {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("ok", true);
+            json.put("enabled", PrintAutomationService.isAutoPrintEnabled(activity));
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"Không đọc được cấu hình tự động in.\"}";
+        }
+    }
+
+    @JavascriptInterface
+    public String setAutoPrintEnabled(boolean enabled) {
+        try {
+            boolean saved = PrintAutomationService.setAutoPrintEnabled(activity, enabled);
+            JSONObject json = new JSONObject();
+            json.put("ok", true);
+            json.put("enabled", saved);
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"Không lưu được cấu hình tự động in.\"}";
+        }
     }
 
     private static String ok(String path) {
