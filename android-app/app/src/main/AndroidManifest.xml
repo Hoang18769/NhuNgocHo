@@ -11,6 +11,12 @@
 
     <queries>
         <package android:name="com.aiyin.metaprint" />
+        <package android:name="com.flashlabel.flashlabelpro" />
+        <package android:name="com.hprt.hereprint" />
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/png" />
+        </intent>
     </queries>
 
     <application

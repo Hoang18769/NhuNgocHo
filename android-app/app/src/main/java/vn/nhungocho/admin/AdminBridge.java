@@ -6,6 +6,8 @@ import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -21,6 +23,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -31,6 +35,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class AdminBridge {
     private static final String AIYIN_PACKAGE = "com.aiyin.metaprint";
+    private static final String FLASHLABEL_PACKAGE = "com.flashlabel.flashlabelpro";
+    private static final String HEREPRINT_PACKAGE = "com.hprt.hereprint";
 
     private final Activity activity;
 
@@ -39,12 +45,25 @@ public class AdminBridge {
     }
 
     /**
-     * Ghi ảnh PNG vào cache rồi gửi thẳng ACTION_SEND tới Aiyin (kèm data URI
-     * + EXTRA_STREAM + ClipData + quyền đọc URI — đúng dạng đã thử bằng ADB).
-     * Chưa cài Aiyin thì mở bảng chia sẻ chung để người dùng chọn ứng dụng.
+     * Bản cũ: mở thẳng Aiyin (tự động) — giữ để web cũ vẫn in được.
+     * Bản mới dùng {@link #printBillPngTo(String, String, String, String)}.
      */
     @JavascriptInterface
     public String printBillPng(String base64, String fileName) {
+        return printBillInternal(base64, fileName, "auto", "aiyin");
+    }
+
+    /**
+     * mode = "manual" → mở bảng chia sẻ để chọn app; mode = "auto" → mở thẳng
+     * app in đã chọn (aiyin / flashlabel / hereprint) tới màn hình chỉnh sửa.
+     * App chưa cài/không mở được → tự rơi về bảng chia sẻ (target "chooser").
+     */
+    @JavascriptInterface
+    public String printBillPngTo(String base64, String fileName, String mode, String appKey) {
+        return printBillInternal(base64, fileName, mode, appKey);
+    }
+
+    private String printBillInternal(String base64, String fileName, String mode, String appKey) {
         try {
             byte[] data = Base64.decode(base64, Base64.DEFAULT);
             String safeName = sanitizeFileName(fileName, "hoa-don.png");
@@ -61,56 +80,143 @@ public class AdminBridge {
             }
             Uri uri = LocalFileProvider.uriForFile(activity, "print", safeName);
 
+            boolean autoMode = "auto".equalsIgnoreCase(mode == null ? "" : mode.trim());
+            String normalizedApp = normalizePrintApp(appKey);
             AtomicReference<String> error = new AtomicReference<>();
+            AtomicReference<String> target = new AtomicReference<>("chooser");
             CountDownLatch latch = new CountDownLatch(1);
             activity.runOnUiThread(() -> {
                 try {
-                    Intent send = new Intent(Intent.ACTION_SEND);
-                    send.setType("image/png");
-                    send.putExtra(Intent.EXTRA_STREAM, uri);
-                    // Không setData: setData() sẽ xoá MIME type (giống Chrome/PWA
-                    // share chỉ gửi EXTRA_STREAM + ClipData, nhờ vậy Aiyin mở màn
-                    // "Chỉnh sửa ảnh" thay vì về Trang chủ).
-                    send.setClipData(
-                            ClipData.newUri(activity.getContentResolver(), "Hoá đơn", uri));
-                    // Cùng bộ cờ với share sheet hệ thống (Chrome/PWA share) chuyển
-                    // sang ứng dụng nhận ảnh: NEW_DOCUMENT + MULTIPLE_TASK + ...
-                    send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_NEW_DOCUMENT
-                            | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
-                            | Intent.FLAG_ACTIVITY_FORWARD_RESULT
-                            | Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP
-                            | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    send.setPackage(AIYIN_PACKAGE);
-                    if (send.resolveActivity(activity.getPackageManager()) == null) {
-                        send.setPackage(null);
-                        Intent chooser = Intent.createChooser(send, "Chia sẻ hoá đơn");
-                        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        activity.startActivity(chooser);
-                    } else {
-                        activity.grantUriPermission(
-                                AIYIN_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        activity.startActivity(send);
-                        PrintAutomationService.begin(activity.getApplicationContext(), uri);
+                    boolean openedAuto = false;
+                    if (autoMode) {
+                        String targetPackage = resolvePrintAppPackage(normalizedApp);
+                        if (targetPackage != null) {
+                            Intent send = buildBillShareIntent(uri);
+                            send.setPackage(targetPackage);
+                            if (send.resolveActivity(activity.getPackageManager()) != null) {
+                                try {
+                                    activity.grantUriPermission(
+                                            targetPackage,
+                                            uri,
+                                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                    activity.startActivity(send);
+                                    target.set(normalizedApp);
+                                    openedAuto = true;
+                                    if ("aiyin".equals(normalizedApp)) {
+                                        PrintAutomationService.begin(
+                                                activity.getApplicationContext(), uri);
+                                    }
+                                } catch (ActivityNotFoundException e) {
+                                    openedAuto = false;
+                                } catch (SecurityException e) {
+                                    openedAuto = false;
+                                }
+                            }
+                        }
+                    }
+                    if (!openedAuto) {
+                        openBillShareChooser(uri);
+                        target.set("chooser");
                     }
                 } catch (ActivityNotFoundException e) {
-                    error.set("Không tìm thấy ứng dụng để in hoá đơn.");
+                    error.set("Không tìm thấy ứng dụng để chia sẻ hoá đơn.");
                 } catch (Exception e) {
-                    error.set(e.getMessage() == null ? "Không mở được Aiyin." : e.getMessage());
+                    error.set(e.getMessage() == null
+                            ? "Không mở được ứng dụng in."
+                            : e.getMessage());
                 } finally {
                     latch.countDown();
                 }
             });
             if (!latch.await(3, TimeUnit.SECONDS)) {
-                return fail("Hết thời gian mở Aiyin.");
+                return fail("Hết thời gian mở ứng dụng in.");
             }
             if (error.get() != null) {
                 return fail(error.get());
             }
-            return ok(null);
+            return okTarget(target.get());
         } catch (Exception e) {
             return fail(e.getMessage() == null ? "Không tạo được tệp hoá đơn." : e.getMessage());
         }
+    }
+
+    private Intent buildBillShareIntent(Uri uri) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("image/png");
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        // Không setData: setData() sẽ xoá MIME type (giống Chrome/PWA share chỉ
+        // gửi EXTRA_STREAM + ClipData, nhờ vậy app in mở màn chỉnh sửa ảnh).
+        send.setClipData(ClipData.newUri(activity.getContentResolver(), "Hoá đơn", uri));
+        send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_NEW_DOCUMENT
+                | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                | Intent.FLAG_ACTIVITY_FORWARD_RESULT
+                | Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP
+                | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return send;
+    }
+
+    private void openBillShareChooser(Uri uri) {
+        Intent send = buildBillShareIntent(uri);
+        send.setPackage(null);
+        Intent chooser = Intent.createChooser(send, "Chia sẻ hoá đơn");
+        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        activity.startActivity(chooser);
+    }
+
+    private static String normalizePrintApp(String appKey) {
+        String key = appKey == null ? "" : appKey.trim().toLowerCase(Locale.ROOT);
+        if ("flashlabel".equals(key) || "hereprint".equals(key) || "aiyin".equals(key)) {
+            return key;
+        }
+        return "aiyin";
+    }
+
+    private String resolvePrintAppPackage(String appKey) {
+        PackageManager pm = activity.getPackageManager();
+        String knownPackage = null;
+        if ("aiyin".equals(appKey)) {
+            knownPackage = AIYIN_PACKAGE;
+        } else if ("flashlabel".equals(appKey)) {
+            knownPackage = FLASHLABEL_PACKAGE;
+        } else if ("hereprint".equals(appKey)) {
+            knownPackage = HEREPRINT_PACKAGE;
+        }
+        if (knownPackage != null && isShareTargetPackage(pm, knownPackage)) {
+            return knownPackage;
+        }
+        Intent probe = new Intent(Intent.ACTION_SEND);
+        probe.setType("image/png");
+        List<ResolveInfo> matches = pm.queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY);
+        for (ResolveInfo info : matches) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            CharSequence label = info.loadLabel(pm);
+            String haystack = normalizeSearchText(
+                    pkg + " " + (label == null ? "" : label.toString()));
+            if ("aiyin".equals(appKey)
+                    && (haystack.contains("aiyin") || haystack.contains("metaprint"))) {
+                return pkg;
+            }
+            if ("flashlabel".equals(appKey) && haystack.contains("flashlabelpro")) {
+                return pkg;
+            }
+            if ("hereprint".equals(appKey) && haystack.contains("hereprint")) {
+                return pkg;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isShareTargetPackage(PackageManager pm, String pkg) {
+        Intent direct = new Intent(Intent.ACTION_SEND);
+        direct.setType("image/png");
+        direct.setPackage(pkg);
+        return direct.resolveActivity(pm) != null;
+    }
+
+    private static String normalizeSearchText(String raw) {
+        return raw == null ? "" : raw.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
     /** Lưu tệp đã tải từ web (CSV, ảnh QR…) vào Download/NhuNgocHo qua MediaStore. */
@@ -299,6 +405,17 @@ public class AdminBridge {
             return json.toString();
         } catch (Exception e) {
             return "{\"ok\":false}";
+        }
+    }
+
+    private static String okTarget(String target) {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("ok", true);
+            json.put("target", target);
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":true}";
         }
     }
 

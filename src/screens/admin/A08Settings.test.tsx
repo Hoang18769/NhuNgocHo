@@ -10,6 +10,7 @@ const fetchOpeningHours = vi.fn()
 const saveOpeningHour = vi.fn()
 const saveSettingValue = vi.fn()
 const saveBillTemplate = vi.fn()
+const savePrintMode = vi.fn()
 const fetchAcceptingState = vi.fn()
 const fetchClosedDates = vi.fn()
 const addClosedDate = vi.fn()
@@ -26,6 +27,7 @@ vi.mock('@/data/settings', async () => {
     saveOpeningHour: (...args: unknown[]) => saveOpeningHour(...args),
     saveSettingValue: (...args: unknown[]) => saveSettingValue(...args),
     saveBillTemplate: (...args: unknown[]) => saveBillTemplate(...args),
+    savePrintMode: (...args: unknown[]) => savePrintMode(...args),
   }
 })
 
@@ -84,6 +86,7 @@ afterEach(() => {
   restoreCanvas?.()
   restoreCanvas = null
   delete window.NhuNgocHoAdmin
+  window.localStorage.clear()
   vi.clearAllMocks()
 })
 
@@ -120,6 +123,7 @@ describe('A08Settings — FR-40/FR-41', () => {
     saveOpeningHour.mockResolvedValue(undefined)
     saveSettingValue.mockResolvedValue(undefined)
     saveBillTemplate.mockResolvedValue(undefined)
+    savePrintMode.mockResolvedValue(undefined)
     addClosedDate.mockResolvedValue(undefined)
     removeClosedDate.mockResolvedValue(undefined)
     setAccepting.mockResolvedValue(undefined)
@@ -198,6 +202,42 @@ describe('A08Settings — FR-40/FR-41', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mở cài đặt thông báo' }))
     expect(openNotificationSettings).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('link', { name: 'Tải APK quản trị' })).toBeNull()
+  })
+
+  it('hình thức in mặc định thủ công; chọn tự động lưu DB, chọn app lưu localStorage', async () => {
+    fetchShopSettings.mockResolvedValue(makeSettings())
+    renderSettings()
+    await screen.findByText('Hình thức in hoá đơn')
+    const manual = screen.getByRole('radio', { name: /Thủ công/ })
+    const auto = screen.getByRole('radio', { name: /Tự động/ })
+    expect(manual).toBeChecked()
+    expect(auto).not.toBeChecked()
+    expect(screen.queryByRole('radio', { name: 'FlashLabel Pro' })).toBeNull()
+
+    fireEvent.click(auto)
+    await waitFor(() => expect(savePrintMode).toHaveBeenCalledWith('auto'))
+    expect(screen.getByRole('radio', { name: 'Aiyin' })).toBeChecked()
+    const flash = screen.getByRole('radio', { name: 'FlashLabel Pro' })
+    fireEvent.click(flash)
+    expect(flash).toBeChecked()
+    expect(window.localStorage.getItem('nhungocho.printApp.v1')).toBe('flashlabel')
+    fireEvent.click(screen.getByRole('radio', { name: 'HerePrint' }))
+    expect(window.localStorage.getItem('nhungocho.printApp.v1')).toBe('hereprint')
+
+    fireEvent.click(manual)
+    await waitFor(() => expect(savePrintMode).toHaveBeenLastCalledWith('manual'))
+  })
+
+  it('đọc print_mode auto từ DB và app đã chọn từ localStorage', async () => {
+    window.localStorage.setItem('nhungocho.printApp.v1', 'hereprint')
+    fetchShopSettings.mockResolvedValue([
+      ...makeSettings(),
+      { key: 'print_mode', value: 'auto', description: '' } as unknown as SettingRow,
+    ])
+    renderSettings()
+    const auto = await screen.findByRole('radio', { name: /Tự động/ })
+    expect(auto).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'HerePrint' })).toBeChecked()
   })
 })
 

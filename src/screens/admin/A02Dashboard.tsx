@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { friendlyDataError } from '@/lib/errors'
-import { notifyError, notifySuccess } from '@/lib/notify'
+import { notifyError, notifyInfo, notifySuccess } from '@/lib/notify'
 import { Link } from 'react-router-dom'
-import { RefreshCw, TriangleAlert } from 'lucide-react'
+import { Printer, RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
@@ -38,6 +38,7 @@ import { formatDateTime, formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
 import { paymentMethodLabel } from '@/lib/payment'
 import type { BillTemplate } from '@/lib/billTemplate'
+import { PRINT_APPS, parsePrintApp, type PrintAppKey } from '@/lib/printSettings'
 import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
 import { isOverdue } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
@@ -45,6 +46,7 @@ import { printOrderBill } from '@/features/admin/billShare'
 import { useBillTemplate } from '@/features/admin/useBillTemplate'
 
 type View = 'queue' | 'prep' | 'recent'
+type PrintPickerTarget = PrintAppKey | 'cancel' | null
 
 // (Tabs removed; /admin shows queue only. Prep is side content; recent moved to stats.)
 
@@ -427,19 +429,21 @@ function OrderCard({
   const [adjustInput, setAdjustInput] = useState(String(order.adjustment_amount ?? 0))
   const [proposeNote, setProposeNote] = useState(order.adjustment_note ?? '')
   const [printedAt, setPrintedAt] = useState<string | null>(order.printed_at ?? null)
-  const [printOpen, setPrintOpen] = useState(false)
-  const [printOrder, setPrintOrder] = useState<OrderDetail | null>(null)
-  const [printLoading, setPrintLoading] = useState(false)
-  const [printLoadError, setPrintLoadError] = useState(false)
   const [printing, setPrinting] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerTarget, setPickerTarget] = useState<PrintPickerTarget>(null)
   const pressTimerRef = useRef<number | null>(null)
   const pressStartRef = useRef<{ x: number; y: number } | null>(null)
-  const longPressFiredRef = useRef(false)
+  const pickerOpenRef = useRef(false)
+  const pickerTargetRef = useRef<PrintPickerTarget>(null)
+  const printOrderRef = useRef<OrderDetail | null>(null)
+  const printingRef = useRef(false)
   // Đồng bộ khi đơn reload (reloadKey) thay đổi.
   useEffect(() => {
     setFeeInput(String(order.delivery_fee ?? 0))
     setAdjustInput(String(order.adjustment_amount ?? 0))
     setProposeNote(order.adjustment_note ?? '')
+    printOrderRef.current = null
   }, [order.id, order.updated_at])
 
   useEffect(() => {
@@ -457,62 +461,123 @@ function OrderCard({
   useEffect(() => () => clearPress(), [clearPress])
 
   const loadPrintOrder = useCallback(async () => {
-    setPrintLoading(true)
-    setPrintLoadError(false)
-    try {
-      const detail = await fetchOrder(order.id)
-      setPrintOrder(detail)
-    } catch {
-      setPrintLoadError(true)
-    } finally {
-      setPrintLoading(false)
-    }
+    const cached = printOrderRef.current
+    if (cached) return cached
+    const detail = await fetchOrder(order.id)
+    printOrderRef.current = detail
+    return detail
   }, [order.id])
 
+  const printWithApp = useCallback(async (appKey: PrintAppKey) => {
+    if (printingRef.current) return
+    printingRef.current = true
+    setPrinting(true)
+    try {
+      const detail = await loadPrintOrder()
+      const result = await printOrderBill(detail, templateRef.current, {
+        printMode: 'auto',
+        printApp: appKey,
+      })
+      if (result.printedAt) {
+        setPrintedAt(result.printedAt)
+        printOrderRef.current = { ...detail, printed_at: result.printedAt }
+      }
+    } catch (err) {
+      notifyError(friendlyDataError(err))
+    } finally {
+      printingRef.current = false
+      setPrinting(false)
+    }
+  }, [loadPrintOrder, templateRef])
+
+  useEffect(() => {
+    if (!pickerOpen) return
+    function targetAt(x: number, y: number): PrintPickerTarget {
+      const el = typeof document.elementFromPoint === 'function'
+        ? (document.elementFromPoint(x, y) as HTMLElement | null)
+        : null
+      const appEl = el?.closest?.('[data-print-app]') as HTMLElement | null
+      if (appEl) return parsePrintApp(appEl.dataset.printApp)
+      if (el?.closest?.('[data-print-cancel]')) return 'cancel'
+      return null
+    }
+    function handleMove(event: PointerEvent) {
+      const target = targetAt(event.clientX, event.clientY)
+      if (pickerTargetRef.current === target) return
+      pickerTargetRef.current = target
+      setPickerTarget(target)
+    }
+    function finish(event: PointerEvent, cancelled: boolean) {
+      const target = cancelled ? null : targetAt(event.clientX, event.clientY)
+      pickerOpenRef.current = false
+      pickerTargetRef.current = null
+      setPickerOpen(false)
+      setPickerTarget(null)
+      if (target === 'cancel') {
+        notifyInfo('Đã huỷ in.')
+        return
+      }
+      if (target) void printWithApp(target)
+    }
+    const onPointerMove = (event: PointerEvent) => handleMove(event)
+    const onPointerUp = (event: PointerEvent) => finish(event, false)
+    const onPointerCancel = (event: PointerEvent) => finish(event, true)
+    const onTouchMove = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault()
+    }
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+    document.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+      document.removeEventListener('touchmove', onTouchMove)
+    }
+  }, [pickerOpen, printWithApp])
+
   function handlePressStart(event: ReactPointerEvent<HTMLDivElement>) {
+    if (printingRef.current || pickerOpenRef.current) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
     const target = event.target as HTMLElement | null
-    if (target?.closest('button, a, input, textarea, select, label, [role="button"]')) return
+    if (
+      target?.closest(
+        'button, a, input, textarea, select, label, [role="button"], .admin-order-card__code',
+      )
+    ) {
+      return
+    }
     clearPress()
     pressStartRef.current = { x: event.clientX, y: event.clientY }
     pressTimerRef.current = window.setTimeout(() => {
       pressTimerRef.current = null
       pressStartRef.current = null
-      longPressFiredRef.current = true
-      setPrintOpen(true)
-      if (typeof navigator.vibrate === 'function') navigator.vibrate(15)
-      void loadPrintOrder()
+      pickerOpenRef.current = true
+      pickerTargetRef.current = null
+      setPickerOpen(true)
+      setPickerTarget(null)
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(20)
+      void loadPrintOrder().catch(() => {})
     }, 500)
   }
 
   function handlePressMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (pickerOpenRef.current) return
     const start = pressStartRef.current
     if (!start) return
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) clearPress()
   }
 
   function handlePressEnd() {
+    if (pickerOpenRef.current) return
     clearPress()
-    longPressFiredRef.current = false
-  }
-
-  async function handlePrintOrder() {
-    if (!printOrder || printing) return
-    setPrinting(true)
-    try {
-      const result = await printOrderBill(printOrder, templateRef.current)
-      if (result.printedAt) {
-        setPrintedAt(result.printedAt)
-        setPrintOrder((prev) => (prev ? { ...prev, printed_at: result.printedAt } : prev))
-      }
-    } finally {
-      setPrinting(false)
-    }
   }
 
   const hasCancelRequest = Boolean(order.cancel_requested_at)
 
   return (
+    <>
     <div
       className={`admin-panel admin-order-card${hasCancelRequest ? ' admin-panel--cancel-request' : ''}`}
       onPointerDown={handlePressStart}
@@ -520,8 +585,11 @@ function OrderCard({
       onPointerUp={handlePressEnd}
       onPointerCancel={handlePressEnd}
       onPointerLeave={clearPress}
+      aria-busy={printing || undefined}
       onContextMenu={(event) => {
-        if (longPressFiredRef.current) event.preventDefault()
+        const target = event.target as HTMLElement | null
+        if (target?.closest('.admin-order-card__code, input, textarea, select')) return
+        event.preventDefault()
       }}
     >
       {hasCancelRequest ? (
@@ -533,7 +601,7 @@ function OrderCard({
       <div className="admin-order-card__row">
         <div className="admin-order-card__info">
           <div className="admin-toolbar" style={{ gap: '6px' }}>
-            <Link className="admin-row__title" to={`/admin/orders/${order.id}`}>
+            <Link className="admin-row__title admin-order-card__code" to={`/admin/orders/${order.id}`}>
               #{order.code}
             </Link>
             <span className="admin-badge admin-badge--readonly">{STATUS_LABELS[order.status]}</span>
@@ -552,6 +620,7 @@ function OrderCard({
                 Đã in
               </span>
             ) : null}
+            {printing ? <span className="admin-badge admin-badge--readonly">Đang tạo ảnh in…</span> : null}
           </div>
 
           <div className="admin-row__meta">
@@ -811,35 +880,6 @@ function OrderCard({
             </>
           ) : null}
 
-          {printOpen ? (
-            printOrder ? (
-              <button
-                type="button"
-                className="button button--secondary button--sm admin-order-card__print"
-                disabled={printing}
-                onClick={() => void handlePrintOrder()}
-              >
-                {printing ? 'Đang tạo ảnh…' : 'In đơn'}
-              </button>
-            ) : printLoadError ? (
-              <button
-                type="button"
-                className="button button--secondary button--sm admin-order-card__print"
-                onClick={() => void loadPrintOrder()}
-              >
-                Thử lại tải đơn
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button button--secondary button--sm admin-order-card__print"
-                disabled
-              >
-                {printLoading ? 'Đang tải đơn…' : 'Đang chuẩn bị…'}
-              </button>
-            )
-          ) : null}
-
           {/* Cờ cần chú ý: bật/tắt ngay trên dashboard. */}
           <button
             type="button"
@@ -861,5 +901,41 @@ function OrderCard({
         </div>
       </div>
     </div>
+
+    {pickerOpen ? (
+      <div
+        className="admin-print-picker"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chọn ứng dụng in"
+      >
+        <p className="admin-print-picker__hint">
+          Kéo tới ứng dụng in rồi thả tay (hoặc thả vào ô đỏ để huỷ) · #{order.code}
+        </p>
+        <div className="admin-print-picker__apps">
+          {PRINT_APPS.map((app) => (
+            <div
+              key={app.key}
+              data-print-app={app.key}
+              className={`admin-print-picker__app${pickerTarget === app.key ? ' is-active' : ''}`}
+              aria-label={`In bằng ${app.label}`}
+            >
+              <Printer aria-hidden="true" />
+              <span>{app.label}</span>
+              {app.key === 'hereprint' ? <small>cần kết nối máy in</small> : null}
+            </div>
+          ))}
+        </div>
+        <div
+          data-print-cancel
+          className={`admin-print-picker__cancel${pickerTarget === 'cancel' ? ' is-active' : ''}`}
+          aria-label="Huỷ in"
+        >
+          <X aria-hidden="true" />
+          <span>Huỷ</span>
+        </div>
+      </div>
+    ) : null}
+    </>
   )
 }

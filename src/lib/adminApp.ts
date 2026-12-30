@@ -6,6 +6,12 @@
 
 export type AdminNativeBridge = {
   printBillPng?: (base64: string, fileName: string) => string | boolean
+  printBillPngTo?: (
+    base64: string,
+    fileName: string,
+    mode: string,
+    appKey: string,
+  ) => string | boolean
   saveFileBase64?: (base64: string, fileName: string, mime: string) => string | boolean
   getAppInfo?: () => string
   checkUpdate?: () => string | boolean
@@ -36,6 +42,7 @@ export type AdminBridgeResult = {
   error?: string
   path?: string
   enabled?: boolean
+  target?: string
 }
 
 export type AdminAppInfo = {
@@ -62,13 +69,20 @@ export function parseBridgeResult(value: unknown): AdminBridgeResult {
     }
   }
   if (parsed && typeof parsed === 'object') {
-    const record = parsed as { ok?: unknown; error?: unknown; path?: unknown; enabled?: unknown }
+    const record = parsed as {
+      ok?: unknown
+      error?: unknown
+      path?: unknown
+      enabled?: unknown
+      target?: unknown
+    }
     const result: AdminBridgeResult = {
       ok: Boolean(record.ok),
       error: typeof record.error === 'string' ? record.error : undefined,
       path: typeof record.path === 'string' ? record.path : undefined,
     }
     if (typeof record.enabled === 'boolean') result.enabled = record.enabled
+    if (typeof record.target === 'string') result.target = record.target
     return result
   }
   return { ok: false }

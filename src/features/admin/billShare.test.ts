@@ -5,12 +5,21 @@ const notifyError = vi.fn()
 const notifyInfo = vi.fn()
 const notifySuccess = vi.fn()
 const renderBillToCanvas = vi.fn()
+const fetchPrintMode = vi.fn()
 
 vi.mock('@/lib/notify', () => ({
   notifyError: (...args: unknown[]) => notifyError(...args),
   notifyInfo: (...args: unknown[]) => notifyInfo(...args),
   notifySuccess: (...args: unknown[]) => notifySuccess(...args),
 }))
+
+vi.mock('@/data/settings', async () => {
+  const actual = await vi.importActual<typeof import('@/data/settings')>('@/data/settings')
+  return {
+    ...actual,
+    fetchPrintMode: (...args: unknown[]) => fetchPrintMode(...args),
+  }
+})
 
 vi.mock('./billCanvas', async () => {
   const actual = await vi.importActual<typeof import('./billCanvas')>('./billCanvas')
@@ -21,6 +30,7 @@ vi.mock('./billCanvas', async () => {
 })
 
 import { canvasToPngFile } from './billCanvas'
+import { PRINT_APP_STORAGE_KEY } from '@/lib/printSettings'
 import { isAbortError, printOrderBill, shareBillImage } from './billShare'
 import type { OrderDetail } from '@/data/orders'
 
@@ -63,6 +73,8 @@ const ORDER = {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('File', FakeFile)
+  window.localStorage.clear()
+  fetchPrintMode.mockResolvedValue('manual')
   renderBillToCanvas.mockReturnValue(fakeCanvas())
 })
 
@@ -137,28 +149,41 @@ describe('shareBillImage (FR-51, D-67)', () => {
     expect(download).toHaveBeenCalledTimes(1)
   })
 
-  it('cầu nối native in thẳng Aiyin (D-68) → native, không gọi share/tải', async () => {
-    const nativePrint = vi.fn().mockReturnValue('{"ok":true}')
+  it('cầu nối native thủ công (mặc định) mở bảng chia sẻ → chooser, không gọi share/tải', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true,"target":"chooser"}')
     const share = vi.fn()
     const download = vi.fn()
     const outcome = await shareBillImage(fakeCanvas(), 'hoa-don-1.png', {
       nativePrint,
+      printSettings: { mode: 'manual', app: 'aiyin' },
       toBase64: async () => 'QUJD',
       share,
       canShare: () => true,
       download,
     })
-    expect(outcome).toBe('native')
-    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-1.png')
+    expect(outcome).toBe('chooser')
+    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-1.png', 'manual', 'aiyin')
     expect(share).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
   })
 
+  it('cầu nối native tự động mở app đã chọn → native', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true,"target":"flashlabel"}')
+    const outcome = await shareBillImage(fakeCanvas(), 'hoa-don-1.png', {
+      nativePrint,
+      printSettings: { mode: 'auto', app: 'flashlabel' },
+      toBase64: async () => 'QUJD',
+    })
+    expect(outcome).toBe('native')
+    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-1.png', 'auto', 'flashlabel')
+  })
+
   it('cầu nối native báo lỗi thì rơi về tải ảnh thay thế', async () => {
-    const nativePrint = vi.fn().mockReturnValue('{"ok":false,"error":"Không mở được Aiyin."}')
+    const nativePrint = vi.fn().mockReturnValue('{"ok":false,"error":"Không mở được ứng dụng in."}')
     const download = vi.fn()
     const outcome = await shareBillImage(fakeCanvas(), 'hoa-don-1.png', {
       nativePrint,
+      printSettings: { mode: 'manual', app: 'aiyin' },
       toBase64: async () => 'QUJD',
       download,
     })
@@ -181,17 +206,45 @@ describe('printOrderBill', () => {
     expect(notifyError).not.toHaveBeenCalled()
   })
 
-  it('cầu nối native mở Aiyin xong vẫn đánh dấu đã in và báo mở trong Aiyin', async () => {
-    const nativePrint = vi.fn().mockReturnValue('{"ok":true}')
+  it('cầu nối native mở app tự động xong vẫn đánh dấu đã in và báo đúng app', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true,"target":"flashlabel"}')
     const markPrinted = vi.fn().mockResolvedValue('2026-12-30T03:00:00Z')
+    window.localStorage.setItem(PRINT_APP_STORAGE_KEY, 'flashlabel')
+    fetchPrintMode.mockResolvedValue('auto')
     const result = await printOrderBill(ORDER, DEFAULT_BILL_TEMPLATE, {
       env: { nativePrint, toBase64: async () => 'QUJD' },
       markPrinted,
     })
     expect(result).toEqual({ outcome: 'native', printedAt: '2026-12-30T03:00:00Z' })
     expect(markPrinted).toHaveBeenCalledWith(42)
-    expect(notifySuccess).toHaveBeenCalledWith(expect.stringContaining('trong Aiyin'))
+    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-2512-005.png', 'auto', 'flashlabel')
+    expect(notifySuccess).toHaveBeenCalledWith(expect.stringContaining('FlashLabel Pro'))
     expect(notifyError).not.toHaveBeenCalled()
+  })
+
+  it('tự động nhưng app chưa cài/không mở được → fallback bảng chia sẻ và báo bảng chia sẻ', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true,"target":"chooser"}')
+    const markPrinted = vi.fn().mockResolvedValue('2026-12-30T04:00:00Z')
+    window.localStorage.setItem(PRINT_APP_STORAGE_KEY, 'hereprint')
+    fetchPrintMode.mockResolvedValue('auto')
+    const result = await printOrderBill(ORDER, DEFAULT_BILL_TEMPLATE, {
+      env: { nativePrint, toBase64: async () => 'QUJD' },
+      markPrinted,
+    })
+    expect(result).toEqual({ outcome: 'chooser', printedAt: '2026-12-30T04:00:00Z' })
+    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-2512-005.png', 'auto', 'hereprint')
+    expect(notifySuccess).toHaveBeenCalledWith(expect.stringContaining('bảng chia sẻ'))
+  })
+
+  it('đọc print_mode DB lỗi → fallback thủ công (bảng chia sẻ)', async () => {
+    fetchPrintMode.mockRejectedValueOnce(new Error('offline'))
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true,"target":"chooser"}')
+    const result = await printOrderBill(ORDER, DEFAULT_BILL_TEMPLATE, {
+      env: { nativePrint, toBase64: async () => 'QUJD' },
+      markPrinted: async () => '2026-12-30T05:00:00Z',
+    })
+    expect(result.outcome).toBe('chooser')
+    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-2512-005.png', 'manual', 'aiyin')
   })
 
   it('huỷ bảng chia sẻ thì không đánh dấu đã in và không báo thành công', async () => {
@@ -217,7 +270,7 @@ describe('printOrderBill', () => {
     })
     expect(result).toEqual({ outcome: 'downloaded', printedAt: '2026-12-30T02:00:00Z' })
     expect(download).toHaveBeenCalledTimes(1)
-    expect(notifyInfo).toHaveBeenCalledWith(expect.stringContaining('Aiyin'))
+    expect(notifyInfo).toHaveBeenCalledWith(expect.stringContaining('ứng dụng in'))
     expect(markPrinted).toHaveBeenCalledWith(42)
   })
 

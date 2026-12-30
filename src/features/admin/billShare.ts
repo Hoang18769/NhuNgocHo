@@ -1,4 +1,5 @@
 import { adminMarkOrderPrinted, type OrderDetail } from '@/data/orders'
+import { fetchPrintMode } from '@/data/settings'
 import {
   blobToBase64,
   getAdminNativeBridge,
@@ -6,20 +7,33 @@ import {
   saveBlob,
 } from '@/lib/adminApp'
 import type { BillTemplate } from '@/lib/billTemplate'
+import {
+  DEFAULT_PRINT_APP,
+  DEFAULT_PRINT_MODE,
+  getPrintApp,
+  printAppLabel,
+  type PrintAppKey,
+  type PrintMode,
+} from '@/lib/printSettings'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/notify'
 import { billFileName, buildBill } from './bill'
 import { canvasToPngFile, renderBillToCanvas } from './billCanvas'
 
 /**
- * Chia sẻ ảnh hoá đơn PNG sang bảng chia sẻ của thiết bị (Aiyin) — FR-51, D-67.
- * Trong app Android quản trị (D-68) thì gọi cầu nối native để mở thẳng Aiyin.
+ * Chia sẻ ảnh hoá đơn PNG sang bảng chia sẻ của thiết bị (thủ công, mặc định)
+ * hoặc mở thẳng app in đã chọn tới màn hình chỉnh sửa ảnh (tự động — D-68/D-73).
  * Có thể truyền môi trường giả trong test (không có navigator/DOM thật).
  */
 
-export type ShareOutcome = 'shared' | 'native' | 'downloaded' | 'cancelled'
+export type ShareOutcome = 'shared' | 'native' | 'chooser' | 'downloaded' | 'cancelled'
 
-export type NativePrintFn = (base64: string, fileName: string) => string | boolean
+export type NativePrintFn = (
+  base64: string,
+  fileName: string,
+  mode?: PrintMode,
+  app?: PrintAppKey,
+) => string | boolean
 
 export type BillShareEnvironment = {
   canShare?: (data: ShareData) => boolean
@@ -27,6 +41,7 @@ export type BillShareEnvironment = {
   download?: (file: File) => void
   nativePrint?: NativePrintFn
   toBase64?: (blob: Blob) => Promise<string>
+  printSettings?: { mode: PrintMode; app: PrintAppKey }
 }
 
 export function isAbortError(err: unknown): boolean {
@@ -55,19 +70,29 @@ export async function shareBillImage(
   env?: BillShareEnvironment,
 ): Promise<ShareOutcome> {
   const file = canvasToPngFile(canvas, fileName)
+  const settings = env?.printSettings ?? { mode: DEFAULT_PRINT_MODE, app: getPrintApp() }
   const bridge = getAdminNativeBridge()
-  const nativePrint =
-    env?.nativePrint ??
-    (bridge && typeof bridge.printBillPng === 'function'
-      ? bridge.printBillPng.bind(bridge)
-      : undefined)
+  let nativePrint: NativePrintFn | undefined = env?.nativePrint
+  if (!nativePrint && bridge) {
+    if (typeof bridge.printBillPngTo === 'function') {
+      const printTo = bridge.printBillPngTo.bind(bridge)
+      nativePrint = (base64, name, mode, app) =>
+        printTo(base64, name, mode ?? settings.mode, app ?? settings.app)
+    } else if (typeof bridge.printBillPng === 'function') {
+      const legacyPrint = bridge.printBillPng.bind(bridge)
+      nativePrint = (base64, name) => legacyPrint(base64, name)
+    }
+  }
   if (nativePrint) {
     try {
       const toBase64 = env?.toBase64 ?? blobToBase64
       const base64 = await toBase64(file)
-      if (parseBridgeResult(nativePrint(base64, fileName)).ok) return 'native'
+      const result = parseBridgeResult(
+        nativePrint(base64, fileName, settings.mode, settings.app),
+      )
+      if (result.ok) return result.target === 'chooser' ? 'chooser' : 'native'
     } catch {
-      // Cầu nối lỗi → thử chia sẻ/tải ảnh như web thường.
+      // Cầu nối lỗi → thử chia sẻ/tải ảnh như web thường (thủ công).
     }
   }
 
@@ -98,6 +123,10 @@ export async function shareBillImage(
 export type PrintBillOptions = {
   env?: BillShareEnvironment
   markPrinted?: (orderId: number) => Promise<string>
+  /** Dùng trong test/truyền sẵn; mặc định đọc `print_mode` từ DB. */
+  printMode?: PrintMode
+  /** Dùng trong test/truyền sẵn; mặc định đọc app đã chọn trong localStorage. */
+  printApp?: PrintAppKey
 }
 
 export type PrintBillResult = {
@@ -108,6 +137,8 @@ export type PrintBillResult = {
 
 /**
  * Tạo ảnh hoá đơn, chia sẻ/tải ảnh rồi đánh dấu đơn đã in.
+ * Hình thức in lấy từ DB (`print_mode`: manual mặc định / auto); app in tự động
+ * lấy từ localStorage. Auto không mở được app thì native rơi về bảng chia sẻ.
  * Không đánh dấu khi người dùng huỷ bảng chia sẻ; lỗi đánh dấu chỉ báo nhẹ,
  * không chặn in lại.
  */
@@ -117,22 +148,47 @@ export async function printOrderBill(
   options: PrintBillOptions = {},
 ): Promise<PrintBillResult> {
   let outcome: ShareOutcome
+  let printSettings = options.env?.printSettings
   try {
     const canvas = renderBillToCanvas(buildBill(order), template)
-    outcome = await shareBillImage(canvas, billFileName(order.code), options.env)
+    if (!printSettings) {
+      let mode: PrintMode = options.printMode ?? DEFAULT_PRINT_MODE
+      if (options.printMode === undefined) {
+        try {
+          mode = await fetchPrintMode()
+        } catch {
+          // Lỗi đọc DB → fallback thủ công theo yêu cầu.
+          mode = DEFAULT_PRINT_MODE
+        }
+      }
+      const app = options.printApp ?? getPrintApp()
+      printSettings = { mode, app }
+    }
+    outcome = await shareBillImage(canvas, billFileName(order.code), {
+      ...options.env,
+      printSettings,
+    })
   } catch {
     notifyError('Không tạo được ảnh hoá đơn trên thiết bị này.')
     return { outcome: 'error', printedAt: null }
   }
 
   if (outcome === 'cancelled') return { outcome, printedAt: null }
+  const activeSettings = printSettings ?? {
+    mode: DEFAULT_PRINT_MODE,
+    app: DEFAULT_PRINT_APP,
+  }
 
   if (outcome === 'native') {
-    notifySuccess(`Đã mở hoá đơn #${order.code} trong Aiyin để in.`)
+    const label =
+      activeSettings.mode === 'auto' ? printAppLabel(activeSettings.app) : 'Aiyin'
+    notifySuccess(`Đã mở hoá đơn #${order.code} trong ${label} để in.`)
+  } else if (outcome === 'chooser') {
+    notifySuccess(`Đã mở bảng chia sẻ hoá đơn #${order.code} — chọn ứng dụng in.`)
   } else if (outcome === 'shared') {
-    notifySuccess(`Đã chia sẻ hoá đơn #${order.code} — chọn Aiyin để in.`)
+    notifySuccess(`Đã chia sẻ hoá đơn #${order.code} — chọn ứng dụng in để in.`)
   } else {
-    notifyInfo(`Đã tải ảnh hoá đơn #${order.code}. Mở ảnh và chọn Aiyin để in.`)
+    notifyInfo(`Đã tải ảnh hoá đơn #${order.code}. Mở ảnh và chọn ứng dụng in.`)
   }
 
   let printedAt: string | null = null

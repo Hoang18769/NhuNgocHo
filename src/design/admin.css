@@ -1135,6 +1135,21 @@
   gap: 0.4rem;
 }
 
+.admin-order-card {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.admin-order-card__code,
+.admin-order-card input,
+.admin-order-card textarea,
+.admin-order-card select {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.admin-order-card__code {
+  -webkit-touch-callout: default;
+}
 .admin-order-card__row {
   display: grid;
   grid-template-columns: 1fr 120px;
@@ -3241,9 +3256,103 @@
   border-color: var(--color-primary);
   color: var(--color-primary-contrast);
 }
-.admin-order-card__print {
-  white-space: nowrap;
+.admin-print-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3) calc(var(--space-5) + env(safe-area-inset-bottom));
+  background: rgba(15, 10, 8, 0.38);
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
+.admin-print-picker__hint {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  max-width: min(100%, 520px);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+.admin-print-picker__apps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: min(100%, 520px);
+}
+.admin-print-picker__app {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 82px;
+  padding: 10px 6px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.admin-print-picker__app svg {
+  width: 22px;
+  height: 22px;
+  color: var(--color-primary);
+}
+.admin-print-picker__app small {
+  font-size: 0.65rem;
+  font-weight: var(--weight-normal);
+  line-height: 1.1;
+  color: var(--color-text-muted);
+}
+.admin-print-picker__app.is-active {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  transform: translateY(-3px) scale(1.04);
+}
+.admin-print-picker__cancel {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: min(100%, 520px);
+  min-height: 56px;
+  border: 2px solid #b91c1c;
+  border-radius: var(--radius-md);
+  background: var(--color-danger);
+  color: #fff;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+.admin-print-picker__cancel svg {
+  width: 24px;
+  height: 24px;
+}
+.admin-print-picker__cancel.is-active {
+  border-color: #fff;
+  transform: translateY(-3px) scale(1.03);
+}
+
 @media (max-width: 900px) {
   .admin-bill-template__layout {
     grid-template-columns: minmax(0, 1fr);

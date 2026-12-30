@@ -72,4 +72,3 @@ supabase/.temp/
 /android-app/**/build/
 *.jks
 *.keystore
-/public/admin-app/*.apk

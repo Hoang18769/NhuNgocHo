@@ -6,11 +6,13 @@ import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
   BILL_TEMPLATE_KEY,
+  PRINT_MODE_KEY,
   SETTING_GROUPS,
   fetchOpeningHours,
   fetchShopSettings,
   saveBillTemplate,
   saveOpeningHour,
+  savePrintMode,
   saveSettingValue,
 } from '@/data/settings'
 import {
@@ -31,6 +33,14 @@ import {
 import { uploadProductImage } from '@/data/storage'
 import { isPushSupported, isAdminPushSubscribed, subscribeAdminPush, unsubscribeAdminPush } from '@/data/push'
 import { describePushError } from '@/lib/pushErrors'
+import {
+  PRINT_APPS,
+  getPrintApp,
+  parsePrintMode,
+  setPrintApp,
+  type PrintAppKey,
+  type PrintMode,
+} from '@/lib/printSettings'
 import { ImageInput } from '@/features/admin/ImageInput'
 import { OperationsPanel } from '@/features/admin/OperationsPanel'
 import type { OpeningHour, SettingField, SettingRow } from '@/data/settings'
@@ -85,6 +95,8 @@ export function A08Settings() {
   const [adminPushMessage, setAdminPushMessage] = useState<string | null>(null)
   const [appInfo] = useState(() => getAdminAppInfo())
   const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => getAdminAutoPrintEnabled())
+  const [printMode, setPrintMode] = useState<PrintMode>(() => parsePrintMode(null))
+  const [printApp, setPrintAppState] = useState<PrintAppKey>(() => getPrintApp())
   const [nativeNotifEnabled, setNativeNotifEnabled] = useState(() =>
     getAdminNotificationsEnabled(),
   )
@@ -134,6 +146,7 @@ export function A08Settings() {
         setHours(hourRows)
         const billRow = settingRows.find((row) => row.key === BILL_TEMPLATE_KEY)
         setBillTemplate(parseBillTemplate(billRow?.value))
+        setPrintMode(parsePrintMode(settingRows.find((row) => row.key === PRINT_MODE_KEY)?.value))
         const nextDrafts: Record<string, string> = {}
         for (const row of settingRows) {
           const field = SETTING_GROUPS.flatMap((group) => group.fields).find(
@@ -208,6 +221,31 @@ export function A08Settings() {
     }
   }
 
+  async function changePrintMode(next: PrintMode) {
+    if (next === printMode) return
+    const prev = printMode
+    setError(null)
+    setMessage(null)
+    setPrintMode(next)
+    setSavingKey(PRINT_MODE_KEY)
+    try {
+      await savePrintMode(next)
+      const msg =
+        next === 'auto'
+          ? 'Đã lưu hình thức in tự động.'
+          : 'Đã lưu hình thức in thủ công (bảng chia sẻ).'
+      setMessage(msg)
+      notifySuccess(msg)
+    } catch (err) {
+      setPrintMode(prev)
+      const msg = friendlyDataError(err)
+      setError(msg)
+      notifyError(msg)
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
   async function saveBill() {
     setError(null)
     setMessage(null)
@@ -249,6 +287,7 @@ export function A08Settings() {
   const knownKeys = new Set([
     ...SETTING_GROUPS.flatMap((group) => group.fields.map((f) => f.key)),
     BILL_TEMPLATE_KEY,
+    PRINT_MODE_KEY,
   ])
   const extraSettings = settings.filter((row) => !knownKeys.has(row.key))
 
@@ -351,6 +390,83 @@ export function A08Settings() {
                 {savingKey === BILL_TEMPLATE_KEY ? 'Đang lưu…' : 'Lưu mẫu hoá đơn'}
               </button>
             </div>
+          </div>
+
+          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+            <p className="admin-subheading">Hình thức in hoá đơn</p>
+            <p className="admin-field__hint">
+              Hình thức in lưu trong cấu hình quán (DB). Tự động chỉ mở đúng app in đã chọn tới
+              màn hình chỉnh sửa ảnh — không tự bấm in. Nếu app chưa cài hoặc không mở được, app
+              sẽ tự quay về bảng chia sẻ (thủ công).
+            </p>
+            <div role="radiogroup" aria-label="Hình thức in">
+              <label
+                className="admin-field-row"
+                style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-2)', cursor: 'pointer' }}
+              >
+                <input
+                  type="radio"
+                  name="print-mode"
+                  value="manual"
+                  checked={printMode === 'manual'}
+                  disabled={savingKey === PRINT_MODE_KEY}
+                  onChange={() => void changePrintMode('manual')}
+                />
+                <span>Thủ công — hiển thị bảng chia sẻ để chọn app (mặc định)</span>
+              </label>
+              <label
+                className="admin-field-row"
+                style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-1)', cursor: 'pointer' }}
+              >
+                <input
+                  type="radio"
+                  name="print-mode"
+                  value="auto"
+                  checked={printMode === 'auto'}
+                  disabled={savingKey === PRINT_MODE_KEY}
+                  onChange={() => void changePrintMode('auto')}
+                />
+                <span>Tự động — mở thẳng app in đã chọn</span>
+              </label>
+            </div>
+            {printMode === 'auto' ? (
+              <div
+                role="radiogroup"
+                aria-label="Ứng dụng in"
+                style={{ marginTop: 'var(--space-2)' }}
+              >
+                <p className="admin-field__hint">
+                  Ứng dụng in tự động (chỉ lưu trên thiết bị này):
+                </p>
+                {PRINT_APPS.map((app) => (
+                  <label
+                    key={app.key}
+                    className="admin-field-row"
+                    style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-1)', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="radio"
+                      name="print-app"
+                      value={app.key}
+                      checked={printApp === app.key}
+                      onChange={() => setPrintAppState(setPrintApp(app.key))}
+                    />
+                    <span>{app.label}</span>
+                  </label>
+                ))}
+                {printApp === 'hereprint' ? (
+                  <p className="admin-field__hint">
+                    HerePrint bắt buộc kết nối máy in trước khi vào màn hình chỉnh sửa ảnh; nếu chưa
+                    kết nối, app sẽ dừng ở màn hình kết nối máy in.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <p className="admin-field__hint">
+              Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt; tự động mở app in chỉ
+              hoạt động trong APK quản trị. Công tắc “Tự động in trong Aiyin” ở mục “Ứng dụng
+              Android” vẫn là tuỳ chọn riêng (mặc định tắt).
+            </p>
           </div>
 
           <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>

@@ -1,4 +1,5 @@
 import { parseBillTemplate, type BillTemplate } from '@/lib/billTemplate'
+import { parsePrintMode, type PrintMode } from '@/lib/printSettings'
 import { supabase } from '@/lib/supabase'
 import type { Database, Json } from '@/types/database'
 
@@ -134,6 +135,38 @@ export async function saveBillTemplate(template: BillTemplate): Promise<void> {
     .from('shop_settings')
     .upsert(
       { key: BILL_TEMPLATE_KEY, value, updated_at: new Date().toISOString() },
+      { onConflict: 'key' },
+    )
+  if (error) throw new Error(error.message)
+}
+
+/** Khoá `shop_settings` lưu hình thức in hoá đơn (D-73): manual (bảng chia sẻ) hoặc auto. */
+export const PRINT_MODE_KEY = 'print_mode'
+
+/** Đọc hình thức in từ DB; thiếu khoá hoặc sai kiểu thì mặc định thủ công. */
+export async function fetchPrintMode(): Promise<PrintMode> {
+  const { data, error } = await supabase
+    .from('shop_settings')
+    .select('value')
+    .eq('key', PRINT_MODE_KEY)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return parsePrintMode(data?.value)
+}
+
+/** A-08 lưu hình thức in (upsert để chạy cả khi khoá chưa có trong DB). */
+export async function savePrintMode(mode: PrintMode): Promise<void> {
+  const value = parsePrintMode(mode) as NonNullable<Json>
+  const { error } = await supabase
+    .from('shop_settings')
+    .upsert(
+      {
+        key: PRINT_MODE_KEY,
+        value,
+        description:
+          'Hình thức in hoá đơn: manual = hiển thị bảng chia sẻ (mặc định), auto = tự mở app in đã chọn trên thiết bị (lựa chọn app lưu localStorage); không mở được thì quay về bảng chia sẻ.',
+        updated_at: new Date().toISOString(),
+      },
       { onConflict: 'key' },
     )
   if (error) throw new Error(error.message)

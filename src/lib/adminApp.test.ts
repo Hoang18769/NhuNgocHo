@@ -45,6 +45,10 @@ describe('adminApp bridge helper', () => {
       ok: false,
       error: 'lỗi',
     })
+    expect(parseBridgeResult('{"ok":true,"target":"chooser"}')).toEqual({
+      ok: true,
+      target: 'chooser',
+    })
     expect(parseBridgeResult('không phải json')).toEqual({ ok: false })
   })
 
