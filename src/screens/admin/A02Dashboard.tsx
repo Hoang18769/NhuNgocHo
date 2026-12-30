@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifySuccess } from '@/lib/notify'
 import { Link } from 'react-router-dom'
@@ -28,16 +29,20 @@ import {
   adminRejectRequest,
   adminResolveCancelRequest,
   adminSetNeedsAttention,
+  fetchOrder,
   fetchOrderQueue,
   fetchRecentOrders,
 } from '@/data/orders'
-import type { OrderWithItems } from '@/data/orders'
-import { formatTime } from '@/lib/datetime'
+import type { OrderDetail, OrderWithItems } from '@/data/orders'
+import { formatDateTime, formatTime } from '@/lib/datetime'
 import { formatVnd } from '@/lib/money'
 import { paymentMethodLabel } from '@/lib/payment'
+import type { BillTemplate } from '@/lib/billTemplate'
 import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
 import { isOverdue } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
+import { printOrderBill } from '@/features/admin/billShare'
+import { useBillTemplate } from '@/features/admin/useBillTemplate'
 
 type View = 'queue' | 'prep' | 'recent'
 
@@ -96,6 +101,7 @@ export function A02Dashboard() {
     onChange: () => setReloadKey((key) => key + 1),
   })
   const wakeLock = useWakeLock()
+  const { templateRef } = useBillTemplate()
 
   useEffect(() => {
     let cancelled = false
@@ -310,6 +316,7 @@ export function A02Dashboard() {
             orders={grouped.readyToPrepare.concat(grouped.rest)}
             busyId={busyId}
             run={run}
+            templateRef={templateRef}
           />
         </div>
 
@@ -362,10 +369,12 @@ function QueueList({
   orders,
   busyId,
   run,
+  templateRef,
 }: {
   orders: OrderWithItems[]
   busyId: number | null
   run: (orderId: number, action: () => Promise<void>) => Promise<void>
+  templateRef: { current: BillTemplate }
 }) {
   const newOrders = orders.filter((order) => order.status === 'new')
   const requests = orders.filter((order) => order.status === 'request')
@@ -377,7 +386,7 @@ function QueueList({
         <>
           <p className="admin-subheading">Mới ({newOrders.length})</p>
           {newOrders.map((order) => (
-            <OrderCard key={order.id} order={order} busyId={busyId} run={run} />
+            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} />
           ))}
         </>
       ) : null}
@@ -386,14 +395,14 @@ function QueueList({
         <>
           <p className="admin-subheading">Yêu cầu chờ duyệt ({requests.length})</p>
           {requests.map((order) => (
-            <OrderCard key={order.id} order={order} busyId={busyId} run={run} />
+            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} />
           ))}
         </>
       ) : null}
 
       {others.length > 0
         ? others.map((order) => (
-            <OrderCard key={order.id} order={order} busyId={busyId} run={run} />
+            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} />
           ))
         : null}
     </div>
@@ -404,10 +413,12 @@ function OrderCard({
   order,
   busyId,
   run,
+  templateRef,
 }: {
   order: OrderWithItems
   busyId: number | null
   run: (orderId: number, action: () => Promise<void>) => Promise<void>
+  templateRef: { current: BillTemplate }
 }) {
   const busy = busyId === order.id
   const claimed = order.payment_status === 'claimed'
@@ -415,6 +426,15 @@ function OrderCard({
   const [feeInput, setFeeInput] = useState(String(order.delivery_fee ?? 0))
   const [adjustInput, setAdjustInput] = useState(String(order.adjustment_amount ?? 0))
   const [proposeNote, setProposeNote] = useState(order.adjustment_note ?? '')
+  const [printedAt, setPrintedAt] = useState<string | null>(order.printed_at ?? null)
+  const [printOpen, setPrintOpen] = useState(false)
+  const [printOrder, setPrintOrder] = useState<OrderDetail | null>(null)
+  const [printLoading, setPrintLoading] = useState(false)
+  const [printLoadError, setPrintLoadError] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  const pressTimerRef = useRef<number | null>(null)
+  const pressStartRef = useRef<{ x: number; y: number } | null>(null)
+  const longPressFiredRef = useRef(false)
   // Đồng bộ khi đơn reload (reloadKey) thay đổi.
   useEffect(() => {
     setFeeInput(String(order.delivery_fee ?? 0))
@@ -422,11 +442,87 @@ function OrderCard({
     setProposeNote(order.adjustment_note ?? '')
   }, [order.id, order.updated_at])
 
+  useEffect(() => {
+    setPrintedAt(order.printed_at ?? null)
+  }, [order.id, order.printed_at])
+
+  const clearPress = useCallback(() => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current)
+      pressTimerRef.current = null
+    }
+    pressStartRef.current = null
+  }, [])
+
+  useEffect(() => () => clearPress(), [clearPress])
+
+  const loadPrintOrder = useCallback(async () => {
+    setPrintLoading(true)
+    setPrintLoadError(false)
+    try {
+      const detail = await fetchOrder(order.id)
+      setPrintOrder(detail)
+    } catch {
+      setPrintLoadError(true)
+    } finally {
+      setPrintLoading(false)
+    }
+  }, [order.id])
+
+  function handlePressStart(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('button, a, input, textarea, select, label, [role="button"]')) return
+    clearPress()
+    pressStartRef.current = { x: event.clientX, y: event.clientY }
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = null
+      pressStartRef.current = null
+      longPressFiredRef.current = true
+      setPrintOpen(true)
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(15)
+      void loadPrintOrder()
+    }, 500)
+  }
+
+  function handlePressMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = pressStartRef.current
+    if (!start) return
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) clearPress()
+  }
+
+  function handlePressEnd() {
+    clearPress()
+    longPressFiredRef.current = false
+  }
+
+  async function handlePrintOrder() {
+    if (!printOrder || printing) return
+    setPrinting(true)
+    try {
+      const result = await printOrderBill(printOrder, templateRef.current)
+      if (result.printedAt) {
+        setPrintedAt(result.printedAt)
+        setPrintOrder((prev) => (prev ? { ...prev, printed_at: result.printedAt } : prev))
+      }
+    } finally {
+      setPrinting(false)
+    }
+  }
+
   const hasCancelRequest = Boolean(order.cancel_requested_at)
 
   return (
     <div
       className={`admin-panel admin-order-card${hasCancelRequest ? ' admin-panel--cancel-request' : ''}`}
+      onPointerDown={handlePressStart}
+      onPointerMove={handlePressMove}
+      onPointerUp={handlePressEnd}
+      onPointerCancel={handlePressEnd}
+      onPointerLeave={clearPress}
+      onContextMenu={(event) => {
+        if (longPressFiredRef.current) event.preventDefault()
+      }}
     >
       {hasCancelRequest ? (
         <div className="admin-cancel-banner" role="alert">
@@ -448,6 +544,14 @@ function OrderCard({
             {order.status === 'request' && order.awaiting_customer ? <span className="admin-badge admin-badge--readonly">Chờ khách xác nhận</span> : null}
             {order.status === 'request' && order.customer_confirmed_at ? <span className="admin-badge admin-badge--editable">Khách đã đồng ý đề xuất</span> : null}
             {order.needs_attention ? <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>Đơn cần chú ý</span> : null}
+            {printedAt ? (
+              <span
+                className="admin-badge admin-badge--editable"
+                title={`Đã in lúc ${formatDateTime(printedAt)}`}
+              >
+                Đã in
+              </span>
+            ) : null}
           </div>
 
           <div className="admin-row__meta">
@@ -705,6 +809,35 @@ function OrderCard({
                 </>
               ) : null}
             </>
+          ) : null}
+
+          {printOpen ? (
+            printOrder ? (
+              <button
+                type="button"
+                className="button button--secondary button--sm admin-order-card__print"
+                disabled={printing}
+                onClick={() => void handlePrintOrder()}
+              >
+                {printing ? 'Đang tạo ảnh…' : 'In đơn'}
+              </button>
+            ) : printLoadError ? (
+              <button
+                type="button"
+                className="button button--secondary button--sm admin-order-card__print"
+                onClick={() => void loadPrintOrder()}
+              >
+                Thử lại tải đơn
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button--secondary button--sm admin-order-card__print"
+                disabled
+              >
+                {printLoading ? 'Đang tải đơn…' : 'Đang chuẩn bị…'}
+              </button>
+            )
           ) : null}
 
           {/* Cờ cần chú ý: bật/tắt ngay trên dashboard. */}

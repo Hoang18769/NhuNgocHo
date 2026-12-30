@@ -6,6 +6,8 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { ScreenState } from '@/components/ScreenState'
 import { Modal } from '@/components/ui/Modal'
 import { fetchAdminMenu } from '@/data/menuAdmin'
+import { fetchOrder } from '@/data/orders'
+import type { OrderDetail } from '@/data/orders'
 import { createAdminOrder } from '@/data/orderEntry'
 import {
   addQuickOrderItem,
@@ -47,6 +49,8 @@ import {
 import { friendlyDataError } from '@/lib/errors'
 import { formatVnd, formatVndCompact } from '@/lib/money'
 import { notifyError, notifyOrderSaved } from '@/lib/notify'
+import { printOrderBill } from '@/features/admin/billShare'
+import { useBillTemplate } from '@/features/admin/useBillTemplate'
 import {
   PAYMENT_METHOD_LABELS,
   nextPaymentMethod,
@@ -127,6 +131,12 @@ export function A16OrderEntry() {
   const [saving, setSaving] = useState<SavingMode | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [created, setCreated] = useState<CreatedOrder | null>(null)
+  const [createdDetail, setCreatedDetail] = useState<OrderDetail | null>(null)
+  const [createdDetailLoading, setCreatedDetailLoading] = useState(false)
+  const [createdDetailError, setCreatedDetailError] = useState<string | null>(null)
+  const [printingBill, setPrintingBill] = useState(false)
+  const createdLoadRef = useRef(0)
+  const { templateRef } = useBillTemplate()
 
   const searchRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
@@ -353,6 +363,7 @@ export function A16OrderEntry() {
     clearOrderEntryDraft()
     lineCounterRef.current = 0
     adjustmentCounterRef.current = 0
+    createdLoadRef.current += 1
     setLines([])
     setExpandedKey(null)
     setQuery('')
@@ -363,8 +374,46 @@ export function A16OrderEntry() {
     setPaymentMethod('cash')
     setPaid(true)
     setCreated(null)
+    setCreatedDetail(null)
+    setCreatedDetailError(null)
+    setCreatedDetailLoading(false)
     setSubmitError(null)
     setPendingDraft(null)
+  }
+
+  function loadCreatedDetail(orderId: number) {
+    const requestId = createdLoadRef.current + 1
+    createdLoadRef.current = requestId
+    setCreatedDetail(null)
+    setCreatedDetailError(null)
+    setCreatedDetailLoading(true)
+    fetchOrder(orderId)
+      .then((detail) => {
+        if (createdLoadRef.current === requestId) setCreatedDetail(detail)
+      })
+      .catch((err: unknown) => {
+        if (createdLoadRef.current === requestId) {
+          setCreatedDetailError(friendlyDataError(err))
+        }
+      })
+      .finally(() => {
+        if (createdLoadRef.current === requestId) setCreatedDetailLoading(false)
+      })
+  }
+
+  async function handlePrintCreated() {
+    if (!createdDetail || printingBill) return
+    setPrintingBill(true)
+    try {
+      const result = await printOrderBill(createdDetail, templateRef.current)
+      if (result.printedAt) {
+        setCreatedDetail((prev) =>
+          prev ? { ...prev, printed_at: result.printedAt } : prev,
+        )
+      }
+    } finally {
+      setPrintingBill(false)
+    }
   }
 
   function updateAdjustment(key: string, patch: Partial<QuickAdjustmentRow>) {
@@ -446,6 +495,10 @@ export function A16OrderEntry() {
     setSaving(complete ? 'complete' : 'queue')
     setSubmitError(null)
     setCreated(null)
+    createdLoadRef.current += 1
+    setCreatedDetail(null)
+    setCreatedDetailError(null)
+    setCreatedDetailLoading(false)
     try {
       const order = await createAdminOrder(
         buildAdminOrderInput({
@@ -473,6 +526,7 @@ export function A16OrderEntry() {
       setPaymentMethod('cash')
       setPaid(true)
       setCreated(order)
+      loadCreatedDetail(order.orderId)
       notifyOrderSaved(`Đã lưu đơn #${order.code}`, () => {
         navigate(`/admin/orders/${order.orderId}`)
       })
@@ -561,14 +615,48 @@ export function A16OrderEntry() {
             <strong>Đơn vừa lưu: #{created.code}</strong>
             <span>
               {STATUS_TEXT[created.status]} · {formatVnd(created.total)}
+              {createdDetail?.printed_at ? (
+                <>
+                  {' '}
+                  <span className="admin-badge admin-badge--editable">Đã in</span>
+                </>
+              ) : null}
             </span>
           </div>
-          <Link
-            className="button button--secondary button--sm"
-            to={`/admin/orders/${created.orderId}`}
-          >
-            Mở đơn #{created.code}
-          </Link>
+          <div className="admin-order-entry__saved-actions">
+            {createdDetail ? (
+              <button
+                type="button"
+                className="button button--primary button--sm"
+                disabled={printingBill}
+                onClick={() => void handlePrintCreated()}
+              >
+                {printingBill ? 'Đang tạo ảnh…' : 'In bill'}
+              </button>
+            ) : createdDetailError ? (
+              <button
+                type="button"
+                className="button button--secondary button--sm"
+                onClick={() => loadCreatedDetail(created.orderId)}
+              >
+                Tải lại đơn để in
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button--secondary button--sm"
+                disabled
+              >
+                {createdDetailLoading ? 'Đang tải đơn…' : 'Đang chuẩn bị…'}
+              </button>
+            )}
+            <Link
+              className="button button--secondary button--sm"
+              to={`/admin/orders/${created.orderId}`}
+            >
+              Mở đơn #{created.code}
+            </Link>
+          </div>
         </div>
       ) : null}
 

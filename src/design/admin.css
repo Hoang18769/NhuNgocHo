@@ -3041,3 +3041,58 @@
     gap: 6px;
   }
 }
+
+/* FR-51 / AC-31: in hoá đơn + mẫu hoá đơn (A-08, A-16, A-02, A-03) */
+.admin-order-entry__saved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.admin-bill-template {
+  display: grid;
+  gap: var(--space-3);
+}
+.admin-bill-template__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+.admin-bill-template__wide {
+  grid-column: 1 / -1;
+}
+.admin-bill-template__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.admin-bill-template__sections {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.admin-bill-template__section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: 2px;
+}
+.admin-bill-template__section-label {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.admin-bill-template__section-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+.admin-order-card__print {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .admin-bill-template__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

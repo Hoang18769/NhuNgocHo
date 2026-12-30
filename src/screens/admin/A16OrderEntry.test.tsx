@@ -15,6 +15,8 @@ const createAdminOrder = vi.fn()
 const fetchQuickOrderItems = vi.fn()
 const addQuickOrderItem = vi.fn()
 const removeQuickOrderItem = vi.fn()
+const fetchOrder = vi.fn()
+const printOrderBill = vi.fn()
 const notifyError = vi.fn()
 const notifyOrderSaved = vi.fn()
 
@@ -24,6 +26,26 @@ vi.mock('@/data/menuAdmin', () => ({
 
 vi.mock('@/data/orderEntry', () => ({
   createAdminOrder: (...args: unknown[]) => createAdminOrder(...args),
+}))
+
+vi.mock('@/data/orders', () => ({
+  fetchOrder: (...args: unknown[]) => fetchOrder(...args),
+}))
+
+vi.mock('@/data/settings', () => ({
+  fetchBillTemplate: () =>
+    Promise.resolve({
+      shopName: 'Như Ngọc Hồ',
+      shopAddress: '',
+      shopPhone: '',
+      footer: 'Cảm ơn quý khách!',
+      size: 'medium',
+      sections: ['header', 'order', 'customer', 'items', 'totals', 'payment', 'note', 'footer'],
+    }),
+}))
+
+vi.mock('@/features/admin/billShare', () => ({
+  printOrderBill: (...args: unknown[]) => printOrderBill(...args),
 }))
 
 vi.mock('@/data/quickOrderItems', () => ({
@@ -187,6 +209,14 @@ beforeEach(() => {
   fetchQuickOrderItems.mockResolvedValue([])
   addQuickOrderItem.mockResolvedValue(undefined)
   removeQuickOrderItem.mockResolvedValue(undefined)
+  fetchOrder.mockResolvedValue({
+    id: 90,
+    code: '2612-020',
+    printed_at: null,
+    items: [],
+    adjustments: [],
+  })
+  printOrderBill.mockResolvedValue({ outcome: 'shared', printedAt: '2026-12-30T03:00:00Z' })
 })
 
 afterEach(() => {
@@ -942,6 +972,67 @@ describe('A16OrderEntry — đơn nháp & mặc định mới (D-65)', () => {
     await waitFor(() => expect(bannerText()).toContain('Đơn vừa lưu: #2612-020'))
     expect(localStorage.getItem(ORDER_ENTRY_DRAFT_KEY)).toBeNull()
     second.unmount()
+  })
+
+  it('sau khi lưu tải chi tiết đơn, bấm In bill gọi chia sẻ và hiện Đã in', async () => {
+    createAdminOrder.mockResolvedValueOnce({
+      orderId: 93,
+      publicId: '00000000-0000-0000-0000-000000000093',
+      code: '2612-093',
+      status: 'completed',
+      total: 45000,
+    })
+    fetchOrder.mockResolvedValueOnce({
+      id: 93,
+      code: '2612-093',
+      printed_at: null,
+      items: [],
+      adjustments: [],
+    })
+    printOrderBill.mockResolvedValueOnce({ outcome: 'shared', printedAt: '2026-12-30T03:00:00Z' })
+
+    renderScreen()
+    await addProduct('com ga', /Cơm gà Hải Nam/)
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu & hoàn tất' }))
+
+    const printButton = await screen.findByRole('button', { name: 'In bill' })
+    await waitFor(() => expect(printButton).toBeEnabled())
+    expect(fetchOrder).toHaveBeenCalledWith(93)
+    expect(screen.queryByText('Đã in')).toBeNull()
+
+    fireEvent.click(printButton)
+    await waitFor(() => expect(printOrderBill).toHaveBeenCalledTimes(1))
+    expect(printOrderBill.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ id: 93, code: '2612-093' }),
+    )
+    expect(await screen.findByText('Đã in')).toBeTruthy()
+  })
+
+  it('lỗi tải chi tiết đơn vừa lưu thì cho tải lại để in, không chặn đơn', async () => {
+    createAdminOrder.mockResolvedValueOnce({
+      orderId: 94,
+      publicId: '00000000-0000-0000-0000-000000000094',
+      code: '2612-094',
+      status: 'completed',
+      total: 45000,
+    })
+    fetchOrder.mockRejectedValueOnce(new Error('Failed to fetch'))
+    fetchOrder.mockResolvedValueOnce({
+      id: 94,
+      code: '2612-094',
+      printed_at: null,
+      items: [],
+      adjustments: [],
+    })
+
+    renderScreen()
+    await addProduct('com ga', /Cơm gà Hải Nam/)
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu & hoàn tất' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải lại đơn để in' }))
+    const printButton = await screen.findByRole('button', { name: 'In bill' })
+    await waitFor(() => expect(printButton).toBeEnabled())
+    expect(fetchOrder).toHaveBeenCalledTimes(2)
   })
 
   it('“Đơn mới” xoá nháp đang lưu; chưa chọn gì thì lời nhắc vẫn còn khi vào lại', async () => {

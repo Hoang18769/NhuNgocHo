@@ -1,3 +1,4 @@
+import { parseBillTemplate, type BillTemplate } from '@/lib/billTemplate'
 import { supabase } from '@/lib/supabase'
 import type { Database, Json } from '@/types/database'
 
@@ -109,6 +110,32 @@ export async function saveSettingValue(key: string, value: Json): Promise<void> 
     .from('shop_settings')
     .update({ value: value as NonNullable<Json>, updated_at: new Date().toISOString() })
     .eq('key', key)
+  if (error) throw new Error(error.message)
+}
+
+/** Khoá `shop_settings` lưu mẫu hoá đơn in (FR-51). */
+export const BILL_TEMPLATE_KEY = 'bill_template'
+
+/** A-03/A-02/A-16 đọc trước khi bấm in; thiếu khoá thì dùng mẫu mặc định. */
+export async function fetchBillTemplate(): Promise<BillTemplate> {
+  const { data, error } = await supabase
+    .from('shop_settings')
+    .select('value')
+    .eq('key', BILL_TEMPLATE_KEY)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return parseBillTemplate(data?.value)
+}
+
+/** A-08 lưu mẫu hoá đơn (upsert để chạy cả khi khoá chưa có trong DB). */
+export async function saveBillTemplate(template: BillTemplate): Promise<void> {
+  const value = parseBillTemplate(template) as unknown as NonNullable<Json>
+  const { error } = await supabase
+    .from('shop_settings')
+    .upsert(
+      { key: BILL_TEMPLATE_KEY, value, updated_at: new Date().toISOString() },
+      { onConflict: 'key' },
+    )
   if (error) throw new Error(error.message)
 }
 

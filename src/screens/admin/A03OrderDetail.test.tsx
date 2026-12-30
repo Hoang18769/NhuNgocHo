@@ -6,6 +6,7 @@ import type { OrderDetail, OrderEvent } from '@/data/orders'
 
 const fetchOrder = vi.fn()
 const fetchOrderEvents = vi.fn()
+const printOrderBill = vi.fn()
 
 vi.mock('@/data/orders', async () => {
   const actual = await vi.importActual<typeof import('@/data/orders')>('@/data/orders')
@@ -15,6 +16,22 @@ vi.mock('@/data/orders', async () => {
     fetchOrderEvents: (...args: unknown[]) => fetchOrderEvents(...args),
   }
 })
+
+vi.mock('@/data/settings', () => ({
+  fetchBillTemplate: () =>
+    Promise.resolve({
+      shopName: 'Như Ngọc Hồ',
+      shopAddress: '',
+      shopPhone: '',
+      footer: 'Cảm ơn quý khách!',
+      size: 'medium',
+      sections: ['header', 'order', 'customer', 'items', 'totals', 'payment', 'note', 'footer'],
+    }),
+}))
+
+vi.mock('@/features/admin/billShare', () => ({
+  printOrderBill: (...args: unknown[]) => printOrderBill(...args),
+}))
 
 vi.mock('@/lib/notify', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }))
 
@@ -64,6 +81,7 @@ function makeOrder(overrides: Partial<OrderDetail> = {}): OrderDetail {
     cancel_requested_at: null,
     cancel_request_late: false,
     cancel_request_reason: null,
+    printed_at: null,
     ...overrides,
   } as unknown as OrderDetail
 }
@@ -212,6 +230,48 @@ describe('A03OrderDetail — nhiều dòng phụ thu/giảm giá (FR-50, D-57)',
 
     expect(await screen.findByText('Điều chỉnh -5.000đ (giảm giá)')).toBeTruthy()
     expect(screen.getByText('Tổng 55.000đ')).toBeTruthy()
+  })
+
+  it('in hoá đơn: gọi chia sẻ ảnh và hiện badge Đã in sau khi đánh dấu', async () => {
+    printOrderBill.mockResolvedValue({ outcome: 'shared', printedAt: '2026-12-30T02:00:00Z' })
+    fetchOrder.mockResolvedValue(makeOrder())
+    fetchOrderEvents.mockResolvedValue(EVENTS)
+
+    renderScreen()
+    const button = await screen.findByRole('button', { name: 'In bill' })
+    expect(screen.queryByText('Đã in')).toBeNull()
+    fireEvent.click(button)
+
+    await waitFor(() => expect(printOrderBill).toHaveBeenCalledTimes(1))
+    expect(printOrderBill.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ id: 42, code: '1220-001' }),
+    )
+    expect(await screen.findByText('Đã in')).toBeTruthy()
+  })
+
+  it('đơn đã in sẵn thì hiện badge Đã in, vẫn bấm in lại được', async () => {
+    printOrderBill.mockResolvedValue({ outcome: 'shared', printedAt: '2026-12-29T02:00:00Z' })
+    fetchOrder.mockResolvedValue(makeOrder({ printed_at: '2026-12-29T02:00:00Z' }))
+    fetchOrderEvents.mockResolvedValue(EVENTS)
+
+    renderScreen()
+    expect(await screen.findByText('Đã in')).toBeTruthy()
+    const button = screen.getByRole('button', { name: 'In bill' })
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    await waitFor(() => expect(printOrderBill).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('Đã in')).toBeTruthy()
+  })
+
+  it('huỷ bảng chia sẻ thì không đánh dấu đã in', async () => {
+    printOrderBill.mockResolvedValue({ outcome: 'cancelled', printedAt: null })
+    fetchOrder.mockResolvedValue(makeOrder())
+    fetchOrderEvents.mockResolvedValue(EVENTS)
+
+    renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: 'In bill' }))
+    await waitFor(() => expect(printOrderBill).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Đã in')).toBeNull()
   })
 
   it('chép nội dung đơn có từng dòng phụ thu', async () => {

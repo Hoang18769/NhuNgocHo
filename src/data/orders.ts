@@ -238,6 +238,18 @@ export async function adminMarkRefunded(orderId: number): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+/**
+ * FR-51: đánh dấu đơn đã in hoá đơn (giữ mốc in đầu tiên, không cấm in lại).
+ * Trả về thời điểm in lần đầu.
+ */
+export async function adminMarkOrderPrinted(orderId: number): Promise<string> {
+  const { data, error } = await supabase.rpc('admin_mark_order_printed', {
+    p_order_id: orderId,
+  })
+  if (error) throw new Error(error.message)
+  return data
+}
+
 /** Quán đổi trạng thái xác minh của khách (FR-32, BR-47). */
 export async function adminSetCustomerStatus(
   customerId: number,

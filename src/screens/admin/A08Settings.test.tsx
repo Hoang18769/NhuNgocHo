@@ -9,6 +9,7 @@ const fetchShopSettings = vi.fn()
 const fetchOpeningHours = vi.fn()
 const saveOpeningHour = vi.fn()
 const saveSettingValue = vi.fn()
+const saveBillTemplate = vi.fn()
 const fetchAcceptingState = vi.fn()
 const fetchClosedDates = vi.fn()
 const addClosedDate = vi.fn()
@@ -24,6 +25,7 @@ vi.mock('@/data/settings', async () => {
     fetchOpeningHours: (...args: unknown[]) => fetchOpeningHours(...args),
     saveOpeningHour: (...args: unknown[]) => saveOpeningHour(...args),
     saveSettingValue: (...args: unknown[]) => saveSettingValue(...args),
+    saveBillTemplate: (...args: unknown[]) => saveBillTemplate(...args),
   }
 })
 
@@ -80,6 +82,7 @@ describe('A08Settings — FR-40/FR-41', () => {
     todayInShopTimeZone.mockReturnValue('2026-12-19')
     saveOpeningHour.mockResolvedValue(undefined)
     saveSettingValue.mockResolvedValue(undefined)
+    saveBillTemplate.mockResolvedValue(undefined)
     addClosedDate.mockResolvedValue(undefined)
     removeClosedDate.mockResolvedValue(undefined)
     setAccepting.mockResolvedValue(undefined)
@@ -125,5 +128,62 @@ describe('A08Settings — FR-40/FR-41', () => {
     expect(screen.getByText('Ảnh QR MoMo')).toBeTruthy()
     expect(screen.getByText(/Khoảng cách giao tối đa/)).toBeTruthy()
     expect(screen.getByText(/Đơn tối thiểu cho pickup hẹn giờ/)).toBeTruthy()
+  })
+})
+
+describe('A08Settings — mẫu hoá đơn (FR-51, D-67)', () => {
+  const BILL_ROW = {
+    key: 'bill_template',
+    value: {
+      shopName: 'Quán Giả',
+      shopAddress: '1 Đường Giả',
+      shopPhone: '',
+      footer: 'Hẹn gặp lại',
+      size: 'medium',
+      sections: ['header', 'order', 'customer', 'items', 'totals', 'payment', 'note', 'footer'],
+    },
+    description: '',
+  } as unknown as SettingRow
+
+  it('hiện mẫu đã lưu; sửa thông tin, kích thước, thứ tự khối rồi lưu', async () => {
+    fetchShopSettings.mockResolvedValue([...makeSettings(), BILL_ROW])
+    renderSettings()
+
+    expect(await screen.findByText('Mẫu hoá đơn')).toBeTruthy()
+    expect(screen.getByLabelText('Tên quán')).toHaveValue('Quán Giả')
+    expect(screen.getByLabelText('Địa chỉ quán')).toHaveValue('1 Đường Giả')
+    expect(screen.getByRole('button', { name: 'Vừa' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.change(screen.getByLabelText('Tên quán'), { target: { value: 'Quán Mới' } })
+    fireEvent.change(screen.getByLabelText('SĐT quán'), { target: { value: '0900 000 000' } })
+    fireEvent.change(screen.getByLabelText('Lời cảm ơn'), { target: { value: 'Cảm ơn nhiều' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lớn' }))
+    expect(screen.getByRole('button', { name: 'Lớn' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Đưa Thông tin quán xuống' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mẫu hoá đơn' }))
+
+    await waitFor(() => expect(saveBillTemplate).toHaveBeenCalledTimes(1))
+    expect(saveBillTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shopName: 'Quán Mới',
+        shopAddress: '1 Đường Giả',
+        shopPhone: '0900 000 000',
+        footer: 'Cảm ơn nhiều',
+        size: 'large',
+      }),
+    )
+    const saved = saveBillTemplate.mock.calls[0]?.[0] as { sections: string[] }
+    expect(saved.sections.slice(0, 2)).toEqual(['order', 'header'])
+    await waitFor(() => expect(screen.getByText('Đã lưu mẫu hoá đơn.')).toBeTruthy())
+  })
+
+  it('không liệt kê bill_template trong Khoá khác trong DB', async () => {
+    const other = { key: 'khoa_la', value: { a: 1 }, description: '' } as unknown as SettingRow
+    fetchShopSettings.mockResolvedValue([...makeSettings(), BILL_ROW, other])
+    renderSettings()
+
+    expect(await screen.findByText('Khoá khác trong DB')).toBeTruthy()
+    expect(screen.getByText('khoa_la')).toBeTruthy()
+    expect(screen.queryByText('bill_template')).toBeNull()
   })
 })

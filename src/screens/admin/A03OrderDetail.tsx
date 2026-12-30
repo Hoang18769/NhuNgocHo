@@ -29,6 +29,8 @@ import { formatVnd, parseVndInput } from '@/lib/money'
 import { paymentMethodLabel } from '@/lib/payment'
 import { notifyError, notifySuccess } from '@/lib/notify'
 import { variantSummary } from '@/features/admin/OrderItemLines'
+import { printOrderBill } from '@/features/admin/billShare'
+import { useBillTemplate } from '@/features/admin/useBillTemplate'
 
 /** Nhãn 4 trạng thái thanh toán theo BR-39. */
 const PAYMENT_LABELS: Record<string, string> = {
@@ -64,6 +66,8 @@ export function A03OrderDetail() {
   const [attentionReason, setAttentionReason] = useState('')
   const [copiedBill, setCopiedBill] = useState(false)
   const [copiedTrackingLink, setCopiedTrackingLink] = useState(false)
+  const [printingBill, setPrintingBill] = useState(false)
+  const { templateRef } = useBillTemplate()
 
   useEffect(() => {
     if (!Number.isInteger(orderId)) return
@@ -128,6 +132,21 @@ export function A03OrderDetail() {
           }`,
         ]
     : []
+  async function handlePrintBill() {
+    if (!order || printingBill) return
+    setPrintingBill(true)
+    try {
+      const result = await printOrderBill(order, templateRef.current)
+      if (result.printedAt) {
+        setOrder((prev) =>
+          prev && prev.id === order.id ? { ...prev, printed_at: result.printedAt } : prev,
+        )
+      }
+    } finally {
+      setPrintingBill(false)
+    }
+  }
+
   const proposalSummary = order
     ? [
         order.delivery_fee > 0 ? `phí ${formatVnd(order.delivery_fee)}` : '',
@@ -176,6 +195,14 @@ export function A03OrderDetail() {
                 {order.needs_attention ? (
                   <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>
                     Cần chú ý{order.attention_reason ? `: ${order.attention_reason}` : ''}
+                  </span>
+                ) : null}
+                {order.printed_at ? (
+                  <span
+                    className="admin-badge admin-badge--editable"
+                    title={`Đã in lúc ${formatDateTime(order.printed_at)}`}
+                  >
+                    Đã in
                   </span>
                 ) : null}
                 <span className="admin-field__hint">{TYPE_LABELS[order.type]}</span>
@@ -349,6 +376,14 @@ export function A03OrderDetail() {
               </div>
 
               <div className="admin-actions" style={{ marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={printingBill}
+                  onClick={() => void handlePrintBill()}
+                >
+                  {printingBill ? 'Đang tạo ảnh…' : 'In bill'}
+                </button>
                 <button
                   type="button"
                   className="button button--secondary"
