@@ -139,4 +139,36 @@ describe('layoutBill (FR-51)', () => {
     expect(flat).toContain('Đơn 2512-005 · Giao đi · Giao 09:00 · Đặt 30/12/2026 08:30')
     expect(flat).toContain('Khách: Khách Giả · 0900000009')
   })
+
+  it('trả vị trí từng khối theo thứ tự mẫu và bỏ khối rỗng', () => {
+    const layout = layoutBill(DOC, DEFAULT_BILL_TEMPLATE, measure)
+    expect(layout.blocks.map((block) => block.id)).toEqual([
+      'header',
+      'order',
+      'customer',
+      'items',
+      'totals',
+      'payment',
+      'note',
+      'footer',
+    ])
+    for (let index = 0; index < layout.blocks.length; index += 1) {
+      const block = layout.blocks[index]!
+      expect(block.top).toBeGreaterThanOrEqual(0)
+      expect(block.height).toBeGreaterThan(0)
+      if (index > 0) {
+        expect(block.top).toBeGreaterThanOrEqual(layout.blocks[index - 1]!.top)
+      }
+    }
+
+    const noNote = layoutBill({ ...DOC, note: null }, DEFAULT_BILL_TEMPLATE, measure)
+    expect(noNote.blocks.map((block) => block.id)).not.toContain('note')
+
+    const reordered = layoutBill(
+      DOC,
+      { ...DEFAULT_BILL_TEMPLATE, sections: [...DEFAULT_BILL_TEMPLATE.sections].reverse() },
+      measure,
+    )
+    expect(reordered.blocks[0]?.id).toBe('footer')
+  })
 })

@@ -3053,6 +3053,25 @@
   display: grid;
   gap: var(--space-3);
 }
+.admin-bill-template__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(250px, 0.9fr);
+  grid-template-areas:
+    'fields preview'
+    'order preview';
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+.admin-bill-template__fields {
+  grid-area: fields;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.admin-bill-template__order {
+  grid-area: order;
+  min-width: 0;
+}
 .admin-bill-template__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3070,29 +3089,172 @@
   display: grid;
   gap: var(--space-1);
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
 }
 .admin-bill-template__section {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-block: 2px;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.admin-bill-template__section.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.admin-bill-template__section.is-dragging {
+  border-style: dashed;
+  cursor: grabbing;
+}
+.admin-bill-template__handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.admin-bill-template__handle:active {
+  cursor: grabbing;
+}
+.admin-bill-template__section-index {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+.admin-bill-template__section.is-active .admin-bill-template__section-index {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
 }
 .admin-bill-template__section-label {
+  flex: 1 1 60px;
+  min-width: 0;
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 .admin-bill-template__section-actions {
   display: flex;
-  gap: var(--space-1);
+  gap: 0;
+  margin-left: auto;
+}
+.admin-bill-template__preview {
+  grid-area: preview;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.admin-bill-template__preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+.admin-bill-template__preview-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.admin-bill-template__preview-meta {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.admin-bill-template__stage {
+  padding: var(--space-3) var(--space-3) var(--space-3) 30px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.admin-bill-template__paper {
+  position: relative;
+  width: 100%;
+  margin-inline: auto;
+}
+.admin-bill-template__preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+}
+.admin-bill-template__marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-xs);
+  pointer-events: none;
+  transition: border-color 0.12s ease;
+}
+.admin-bill-template__marker.is-active {
+  border-color: var(--color-primary);
+}
+.admin-bill-template__marker-num {
+  position: absolute;
+  left: -26px;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+.admin-bill-template__marker.is-active .admin-bill-template__marker-num {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
 }
 .admin-order-card__print {
   white-space: nowrap;
 }
+@media (max-width: 900px) {
+  .admin-bill-template__layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'fields'
+      'preview'
+      'order';
+  }
+}
 @media (max-width: 600px) {
   .admin-bill-template__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  .admin-bill-template__preview {
+    padding: var(--space-2);
+  }
+  .admin-bill-template__stage {
+    padding: var(--space-2) var(--space-2) var(--space-2) 26px;
   }
 }

@@ -45,8 +45,44 @@ vi.mock('@/data/shopState', async () => {
 vi.mock('@/data/storage', () => ({ uploadProductImage: vi.fn() }))
 vi.mock('@/lib/notify', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }))
 
+let restoreCanvas: (() => void) | null = null
+
+beforeEach(() => {
+  const ctx = {
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    textBaseline: '',
+    textAlign: '',
+    lineWidth: 1,
+    save: vi.fn(),
+    restore: vi.fn(),
+    scale: vi.fn(),
+    fillRect: vi.fn(),
+    fillText: vi.fn(),
+    setLineDash: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
+    measureText: (text: string) => ({ width: text.length * 7 }),
+  }
+  const getContextSpy = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue(ctx as never)
+  const toDataUrlSpy = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+    .mockReturnValue('data:image/png;base64,AAAA')
+  restoreCanvas = () => {
+    getContextSpy.mockRestore()
+    toDataUrlSpy.mockRestore()
+  }
+})
+
 afterEach(() => {
   cleanup()
+  restoreCanvas?.()
+  restoreCanvas = null
   vi.clearAllMocks()
 })
 
@@ -153,12 +189,16 @@ describe('A08Settings — mẫu hoá đơn (FR-51, D-67)', () => {
     expect(screen.getByLabelText('Tên quán')).toHaveValue('Quán Giả')
     expect(screen.getByLabelText('Địa chỉ quán')).toHaveValue('1 Đường Giả')
     expect(screen.getByRole('button', { name: 'Vừa' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByAltText('Xem trước hoá đơn')).toBeTruthy()
+    expect(screen.getByText('Đơn giả · Vừa')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Kéo để đổi thứ tự: Thông tin quán' })).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Tên quán'), { target: { value: 'Quán Mới' } })
     fireEvent.change(screen.getByLabelText('SĐT quán'), { target: { value: '0900 000 000' } })
     fireEvent.change(screen.getByLabelText('Lời cảm ơn'), { target: { value: 'Cảm ơn nhiều' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lớn' }))
     expect(screen.getByRole('button', { name: 'Lớn' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Đơn giả · Lớn')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Đưa Thông tin quán xuống' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mẫu hoá đơn' }))
 

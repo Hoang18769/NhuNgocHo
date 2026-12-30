@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { saveBlob } from '@/lib/adminApp'
 import { friendlyDataError } from '@/lib/errors'
-import { notifyError } from '@/lib/notify'
+import { notifyError, notifySuccess } from '@/lib/notify'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
@@ -62,14 +63,11 @@ function toCsv(rows: RowRecord[]): string {
   return lines.join('\n')
 }
 
-function downloadCsv(table: string, rows: RowRecord[]) {
+async function downloadCsv(table: string, rows: RowRecord[]) {
   const blob = new Blob(['\uFEFF' + toCsv(rows)], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = `${table}.csv`
-  anchor.click()
-  URL.revokeObjectURL(url)
+  const fileName = `${table}.csv`
+  const outcome = await saveBlob(blob, fileName)
+  if (outcome === 'native') notifySuccess(`Đã lưu ${fileName} vào thư mục Download/NhuNgocHo.`)
 }
 
 /**
@@ -154,7 +152,7 @@ export function A14Database() {
     setActionError(null)
     try {
       const all = await fetchAllRows(tableName)
-      downloadCsv(tableName, all)
+      await downloadCsv(tableName, all)
     } catch (err) {
       { const msg = friendlyDataError(err); setActionError(msg); notifyError(msg) }
     }

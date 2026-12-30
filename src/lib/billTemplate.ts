@@ -116,6 +116,46 @@ export function moveSection(
   return next
 }
 
+/** Chỉ số mục gần con trỏ nhất theo chiều dọc (toạ độ lấy từ getBoundingClientRect). */
+export function nearestIndexByY(
+  rects: readonly { top: number; height: number }[],
+  clientY: number,
+): number {
+  let target = 0
+  let best = Number.POSITIVE_INFINITY
+  rects.forEach((rect, index) => {
+    const center = rect.top + rect.height / 2
+    const distance = Math.abs(clientY - center)
+    if (distance < best) {
+      best = distance
+      target = index
+    }
+  })
+  return target
+}
+
+/** Kéo thả: chuyển khối ở vị trí `from` tới vị trí `to`, giữ nguyên nếu trùng hoặc ngoài biên. */
+export function reorderSections(
+  sections: BillSectionId[],
+  from: number,
+  to: number,
+): BillSectionId[] {
+  if (
+    from === to ||
+    from < 0 ||
+    from >= sections.length ||
+    to < 0 ||
+    to >= sections.length
+  ) {
+    return sections
+  }
+  const next = [...sections]
+  const [moved] = next.splice(from, 1)
+  if (moved === undefined) return sections
+  next.splice(to, 0, moved)
+  return next
+}
+
 export function sectionLabel(id: BillSectionId): string {
   return BILL_SECTIONS.find((section) => section.id === id)?.label ?? id
 }

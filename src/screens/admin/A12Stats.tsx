@@ -9,6 +9,8 @@ import { todayInShopTimeZone } from '@/data/shopState'
 import { TYPE_LABELS, STATUS_LABELS } from '@/data/orders'
 import type { OrderType } from '@/data/orders'
 import { computeStats } from '@/data/stats'
+import { saveBlob } from '@/lib/adminApp'
+import { notifySuccess } from '@/lib/notify'
 import { formatVnd } from '@/lib/money'
 import { RefreshCw } from 'lucide-react'
 
@@ -27,7 +29,7 @@ function formatRate(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-function exportCsv(orders: RowRecord[]) {
+async function exportCsv(orders: RowRecord[]) {
   const header = ['Mã đơn', 'Khách', 'SĐT', 'Loại', 'Trạng thái', 'Tổng tiền', 'Thời gian tạo']
   const rows = orders.map((o) => [
     String(o.code ?? ''),
@@ -42,12 +44,9 @@ function exportCsv(orders: RowRecord[]) {
     .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
     .join('\n')
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `don-hang-${new Date().toISOString().slice(0, 10)}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+  const fileName = `don-hang-${new Date().toISOString().slice(0, 10)}.csv`
+  const outcome = await saveBlob(blob, fileName)
+  if (outcome === 'native') notifySuccess(`Đã lưu ${fileName} vào thư mục Download/NhuNgocHo.`)
 }
 export function A12Stats() {
   const [from, setFrom] = useState(daysAgoIso(30))
@@ -105,7 +104,7 @@ export function A12Stats() {
             <button
               type="button"
               className="button button--secondary"
-              onClick={() => exportCsv(inRange)}
+              onClick={() => void exportCsv(inRange)}
               disabled={inRange.length === 0}
             >
               Xuất CSV

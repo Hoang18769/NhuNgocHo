@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { saveBlob } from '@/lib/adminApp'
 import { friendlyDataError } from '@/lib/errors'
-import { notifyError } from '@/lib/notify'
+import { notifyError, notifySuccess } from '@/lib/notify'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { formatDateTime } from '@/lib/datetime'
@@ -78,14 +79,9 @@ export function A13Qr() {
       const response = await fetch(qrImage)
       if (!response.ok) throw new Error('QR_DOWNLOAD_FAILED')
       const blob = await response.blob()
-      const objectUrl = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = objectUrl
-      link.download = 'qr-nhung-ngoc-ho.png'
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(objectUrl)
+      const fileName = 'qr-nhung-ngoc-ho.png'
+      const outcome = await saveBlob(blob, fileName)
+      if (outcome === 'native') notifySuccess(`Đã lưu ${fileName} vào thư mục Download/NhuNgocHo.`)
     } catch {
       window.open(qrImage, '_blank', 'noopener,noreferrer')
       notifyError('Không tải được ảnh QR, đã mở ảnh trong tab mới.')

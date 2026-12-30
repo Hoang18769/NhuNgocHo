@@ -136,6 +136,35 @@ describe('shareBillImage (FR-51, D-67)', () => {
     expect(outcome).toBe('downloaded')
     expect(download).toHaveBeenCalledTimes(1)
   })
+
+  it('cầu nối native in thẳng Aiyin (D-68) → native, không gọi share/tải', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true}')
+    const share = vi.fn()
+    const download = vi.fn()
+    const outcome = await shareBillImage(fakeCanvas(), 'hoa-don-1.png', {
+      nativePrint,
+      toBase64: async () => 'QUJD',
+      share,
+      canShare: () => true,
+      download,
+    })
+    expect(outcome).toBe('native')
+    expect(nativePrint).toHaveBeenCalledWith('QUJD', 'hoa-don-1.png')
+    expect(share).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+  })
+
+  it('cầu nối native báo lỗi thì rơi về tải ảnh thay thế', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":false,"error":"Không mở được Aiyin."}')
+    const download = vi.fn()
+    const outcome = await shareBillImage(fakeCanvas(), 'hoa-don-1.png', {
+      nativePrint,
+      toBase64: async () => 'QUJD',
+      download,
+    })
+    expect(outcome).toBe('downloaded')
+    expect(download).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('printOrderBill', () => {
@@ -149,6 +178,19 @@ describe('printOrderBill', () => {
     expect(result).toEqual({ outcome: 'shared', printedAt: '2026-12-30T01:00:00Z' })
     expect(markPrinted).toHaveBeenCalledWith(42)
     expect(notifySuccess).toHaveBeenCalledWith(expect.stringContaining('#2512-005'))
+    expect(notifyError).not.toHaveBeenCalled()
+  })
+
+  it('cầu nối native mở Aiyin xong vẫn đánh dấu đã in và báo mở trong Aiyin', async () => {
+    const nativePrint = vi.fn().mockReturnValue('{"ok":true}')
+    const markPrinted = vi.fn().mockResolvedValue('2026-12-30T03:00:00Z')
+    const result = await printOrderBill(ORDER, DEFAULT_BILL_TEMPLATE, {
+      env: { nativePrint, toBase64: async () => 'QUJD' },
+      markPrinted,
+    })
+    expect(result).toEqual({ outcome: 'native', printedAt: '2026-12-30T03:00:00Z' })
+    expect(markPrinted).toHaveBeenCalledWith(42)
+    expect(notifySuccess).toHaveBeenCalledWith(expect.stringContaining('trong Aiyin'))
     expect(notifyError).not.toHaveBeenCalled()
   })
 

@@ -14,14 +14,12 @@ import {
   saveSettingValue,
 } from '@/data/settings'
 import {
-  BILL_SIZES,
-  BILL_SIZE_LABELS,
   DEFAULT_BILL_TEMPLATE,
-  moveSection,
   parseBillTemplate,
-  sectionLabel,
   type BillTemplate,
 } from '@/lib/billTemplate'
+import { BillTemplateEditor } from '@/features/admin/BillTemplateEditor'
+import { checkAdminAppUpdate, getAdminAppInfo } from '@/lib/adminApp'
 import { uploadProductImage } from '@/data/storage'
 import { isPushSupported, isAdminPushSubscribed, subscribeAdminPush, unsubscribeAdminPush } from '@/data/push'
 import { describePushError } from '@/lib/pushErrors'
@@ -77,6 +75,7 @@ export function A08Settings() {
   const [adminPushSubscribed, setAdminPushSubscribed] = useState(false)
   const [adminPushBusy, setAdminPushBusy] = useState(false)
   const [adminPushMessage, setAdminPushMessage] = useState<string | null>(null)
+  const [appInfo] = useState(() => getAdminAppInfo())
 
   useEffect(() => {
     let cancelled = false
@@ -289,126 +288,10 @@ export function A08Settings() {
           <div className="admin-panel admin-bill-template" style={{ marginBottom: 'var(--space-4)' }}>
             <p className="admin-subheading">Mẫu hoá đơn</p>
             <p className="admin-field__hint">
-              Thông tin quán trên đầu hoá đơn, lời cảm ơn cuối bill, thứ tự khối và kích thước ảnh in.
+              Thông tin quán trên đầu hoá đơn, lời cảm ơn cuối bill, kích thước ảnh in và thứ tự
+              khối (kéo thả để sắp xếp, xem trước ngay bên cạnh).
             </p>
-            <div className="admin-bill-template__grid">
-              <div className="admin-field">
-                <label className="admin-field__label" htmlFor="bill-shop-name">
-                  Tên quán
-                </label>
-                <input
-                  id="bill-shop-name"
-                  className="admin-input"
-                  value={billTemplate.shopName}
-                  onChange={(event) =>
-                    setBillTemplate((prev) => ({ ...prev, shopName: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="admin-field">
-                <label className="admin-field__label" htmlFor="bill-shop-phone">
-                  SĐT quán
-                </label>
-                <input
-                  id="bill-shop-phone"
-                  className="admin-input"
-                  value={billTemplate.shopPhone}
-                  onChange={(event) =>
-                    setBillTemplate((prev) => ({ ...prev, shopPhone: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="admin-field admin-bill-template__wide">
-                <label className="admin-field__label" htmlFor="bill-shop-address">
-                  Địa chỉ quán
-                </label>
-                <input
-                  id="bill-shop-address"
-                  className="admin-input"
-                  value={billTemplate.shopAddress}
-                  onChange={(event) =>
-                    setBillTemplate((prev) => ({ ...prev, shopAddress: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="admin-field admin-bill-template__wide">
-                <label className="admin-field__label" htmlFor="bill-footer">
-                  Lời cảm ơn
-                </label>
-                <input
-                  id="bill-footer"
-                  className="admin-input"
-                  value={billTemplate.footer}
-                  onChange={(event) =>
-                    setBillTemplate((prev) => ({ ...prev, footer: event.target.value }))
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="admin-field">
-              <span className="admin-field__label">Kích thước</span>
-              <div
-                className="admin-bill-template__sizes"
-                role="group"
-                aria-label="Kích thước hoá đơn"
-              >
-                {BILL_SIZES.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    className={`button button--sm ${
-                      billTemplate.size === size ? 'button--primary' : 'button--secondary'
-                    }`}
-                    aria-pressed={billTemplate.size === size}
-                    onClick={() => setBillTemplate((prev) => ({ ...prev, size }))}
-                  >
-                    {BILL_SIZE_LABELS[size]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="admin-field">
-              <span className="admin-field__label">Thứ tự khối trên hoá đơn</span>
-              <ol className="admin-bill-template__sections">
-                {billTemplate.sections.map((id, index) => (
-                  <li key={id} className="admin-bill-template__section">
-                    <span className="admin-bill-template__section-label">{sectionLabel(id)}</span>
-                    <span className="admin-bill-template__section-actions">
-                      <button
-                        type="button"
-                        className="button button--ghost button--sm"
-                        aria-label={`Đưa ${sectionLabel(id)} lên`}
-                        disabled={index === 0}
-                        onClick={() =>
-                          setBillTemplate((prev) => ({
-                            ...prev,
-                            sections: moveSection(prev.sections, index, -1),
-                          }))
-                        }
-                      >
-                        Lên
-                      </button>
-                      <button
-                        type="button"
-                        className="button button--ghost button--sm"
-                        aria-label={`Đưa ${sectionLabel(id)} xuống`}
-                        disabled={index === billTemplate.sections.length - 1}
-                        onClick={() =>
-                          setBillTemplate((prev) => ({
-                            ...prev,
-                            sections: moveSection(prev.sections, index, 1),
-                          }))
-                        }
-                      >
-                        Xuống
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <BillTemplateEditor value={billTemplate} onChange={setBillTemplate} />
 
             <div className="admin-actions">
               <button
@@ -421,6 +304,25 @@ export function A08Settings() {
               </button>
             </div>
           </div>
+
+          {appInfo ? (
+            <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+              <p className="admin-subheading">Ứng dụng Android</p>
+              <p className="admin-field__hint">
+                Phiên bản {appInfo.versionName} (mã {appInfo.versionCode}). Ứng dụng tự kiểm tra bản
+                mới khi mở; bấm nút để kiểm tra ngay.
+              </p>
+              <div className="admin-actions">
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => checkAdminAppUpdate()}
+                >
+                  Kiểm tra cập nhật
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
             <p className="admin-subheading">Thông báo đẩy (admin)</p>

@@ -1,0 +1,196 @@
+package vn.nhungocho.admin;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Cầu nối `window.NhuNgocHoAdmin` (D-68). Mọi phương thức trả JSON
+ * {"ok":true,...} hoặc {"ok":false,"error":"..."} để phía web xử lý đồng bộ.
+ */
+public class AdminBridge {
+    private static final String AIYIN_PACKAGE = "com.aiyin.metaprint";
+
+    private final Activity activity;
+
+    public AdminBridge(Activity activity) {
+        this.activity = activity;
+    }
+
+    /**
+     * Ghi ảnh PNG vào cache rồi gửi thẳng ACTION_SEND tới Aiyin (kèm data URI
+     * + EXTRA_STREAM + ClipData + quyền đọc URI — đúng dạng đã thử bằng ADB).
+     * Chưa cài Aiyin thì mở bảng chia sẻ chung để người dùng chọn ứng dụng.
+     */
+    @JavascriptInterface
+    public String printBillPng(String base64, String fileName) {
+        try {
+            byte[] data = Base64.decode(base64, Base64.DEFAULT);
+            String safeName = sanitizeFileName(fileName, "hoa-don.png");
+            if (!safeName.toLowerCase().endsWith(".png")) {
+                safeName = safeName + ".png";
+            }
+            File dir = new File(activity.getCacheDir(), "print");
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IOException("Không tạo được thư mục ảnh in.");
+            }
+            File out = new File(dir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(out)) {
+                fos.write(data);
+            }
+            Uri uri = LocalFileProvider.uriForFile(activity, "print", safeName);
+
+            AtomicReference<String> error = new AtomicReference<>();
+            CountDownLatch latch = new CountDownLatch(1);
+            activity.runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("image/png");
+                    send.setData(uri);
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(
+                            ClipData.newUri(activity.getContentResolver(), "Hoá đơn", uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setPackage(AIYIN_PACKAGE);
+                    if (send.resolveActivity(activity.getPackageManager()) == null) {
+                        send.setPackage(null);
+                        Intent chooser = Intent.createChooser(send, "Chia sẻ hoá đơn");
+                        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        activity.startActivity(chooser);
+                    } else {
+                        activity.grantUriPermission(
+                                AIYIN_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        activity.startActivity(send);
+                    }
+                } catch (ActivityNotFoundException e) {
+                    error.set("Không tìm thấy ứng dụng để in hoá đơn.");
+                } catch (Exception e) {
+                    error.set(e.getMessage() == null ? "Không mở được Aiyin." : e.getMessage());
+                } finally {
+                    latch.countDown();
+                }
+            });
+            if (!latch.await(3, TimeUnit.SECONDS)) {
+                return fail("Hết thời gian mở Aiyin.");
+            }
+            if (error.get() != null) {
+                return fail(error.get());
+            }
+            return ok(null);
+        } catch (Exception e) {
+            return fail(e.getMessage() == null ? "Không tạo được tệp hoá đơn." : e.getMessage());
+        }
+    }
+
+    /** Lưu tệp đã tải từ web (CSV, ảnh QR…) vào Download/NhuNgocHo qua MediaStore. */
+    @JavascriptInterface
+    public String saveFileBase64(String base64, String fileName, String mime) {
+        try {
+            byte[] data = Base64.decode(base64, Base64.DEFAULT);
+            String safeName = sanitizeFileName(fileName, "tep-" + System.currentTimeMillis());
+            String type = (mime == null || mime.trim().isEmpty())
+                    ? "application/octet-stream"
+                    : mime.split(";")[0].trim();
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+            values.put(MediaStore.Downloads.MIME_TYPE, type);
+            values.put(
+                    MediaStore.Downloads.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/NhuNgocHo");
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+            ContentResolver resolver = activity.getContentResolver();
+            Uri item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (item == null) {
+                return fail("Không tạo được tệp trong thư mục Download.");
+            }
+            try (OutputStream os = resolver.openOutputStream(item)) {
+                if (os == null) {
+                    throw new IOException("Không mở được tệp để ghi.");
+                }
+                os.write(data);
+            }
+            values.clear();
+            values.put(MediaStore.Downloads.IS_PENDING, 0);
+            resolver.update(item, values, null, null);
+            return ok("Download/NhuNgocHo/" + safeName);
+        } catch (Exception e) {
+            return fail(e.getMessage() == null ? "Không lưu được tệp." : e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String getAppInfo() {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("versionCode", BuildConfig.VERSION_CODE);
+            json.put("versionName", BuildConfig.VERSION_NAME);
+            json.put("platform", "android");
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"Không đọc được phiên bản ứng dụng.\"}";
+        }
+    }
+
+    @JavascriptInterface
+    public String checkUpdate() {
+        activity.runOnUiThread(() -> UpdateManager.checkForUpdate(activity, true));
+        return ok(null);
+    }
+
+    private static String ok(String path) {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("ok", true);
+            if (path != null) {
+                json.put("path", path);
+            }
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":true}";
+        }
+    }
+
+    private static String fail(String message) {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("ok", false);
+            json.put("error", message);
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":false}";
+        }
+    }
+
+    private static String sanitizeFileName(String name, String fallback) {
+        if (name == null) return fallback;
+        String cleaned = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        while (cleaned.startsWith(".")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.isEmpty()) return fallback;
+        if (cleaned.length() > 90) {
+            int dot = cleaned.lastIndexOf('.');
+            String ext = (dot > 0 && cleaned.length() - dot <= 8) ? cleaned.substring(dot) : "";
+            cleaned = cleaned.substring(0, 90 - ext.length()) + ext;
+        }
+        return cleaned;
+    }
+}

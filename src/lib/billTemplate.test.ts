@@ -4,6 +4,7 @@ import {
   DEFAULT_BILL_TEMPLATE,
   moveSection,
   parseBillTemplate,
+  reorderSections,
   sectionLabel,
 } from './billTemplate'
 
@@ -59,5 +60,18 @@ describe('moveSection', () => {
     for (const section of BILL_SECTIONS) {
       expect(sectionLabel(section.id)).toBe(section.label)
     }
+  })
+})
+
+describe('reorderSections', () => {
+  it('kéo khối tới vị trí mới, giữ nguyên khi trùng vị trí hoặc ngoài biên', () => {
+    const base = ['header', 'order', 'items', 'footer'] as const
+    const sections = [...base]
+    expect(reorderSections(sections, 0, 2)).toEqual(['order', 'items', 'header', 'footer'])
+    expect(reorderSections(sections, 3, 1)).toEqual(['header', 'footer', 'order', 'items'])
+    expect(reorderSections(sections, 1, 1)).toBe(sections)
+    expect(reorderSections(sections, -1, 2)).toBe(sections)
+    expect(reorderSections(sections, 0, 4)).toBe(sections)
+    expect(sections).toEqual([...base])
   })
 })

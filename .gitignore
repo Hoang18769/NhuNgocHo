@@ -64,3 +64,12 @@ supabase/.temp/
 /.agents
 /.commandcode
 /skills-lock.json
+
+# android-app (APK quản trị, D-68) — keystore/khoá ký để ngoài repo (S-01/S-02)
+/android-app/.gradle/
+/android-app/.idea/
+/android-app/local.properties
+/android-app/**/build/
+*.jks
+*.keystore
+/public/admin-app/*.apk

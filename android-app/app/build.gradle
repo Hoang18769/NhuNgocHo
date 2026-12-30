@@ -1,0 +1,84 @@
+plugins {
+    id 'com.android.application'
+}
+
+def prop = { String name, String fallback ->
+    (project.findProperty(name) ?: fallback).toString()
+}
+
+def baseUrl = prop('nhungocho.baseUrl', 'https://nhungocho.hoang18769.workers.dev/admin')
+def updateUrl = prop('nhungocho.updateUrl', 'https://nhungocho.hoang18769.workers.dev/admin-app/latest.json')
+def appVersionCode = prop('nhungocho.versionCode', '1').toInteger()
+def appVersionName = prop('nhungocho.versionName', '1.0.0')
+def usesCleartext = baseUrl.startsWith('http://') || updateUrl.startsWith('http://')
+def signingPropsFile = project.findProperty('nhungocho.signingProperties') != null
+        ? file(project.findProperty('nhungocho.signingProperties'))
+        : new File(System.getProperty('user.home'), '.nhungocho/admin-signing.properties')
+
+android {
+    namespace 'vn.nhungocho.admin'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'vn.nhungocho.admin'
+        minSdk 29
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+        manifestPlaceholders = [usesCleartextTraffic: usesCleartext.toString()]
+        buildConfigField 'String', 'BASE_URL', '"' + baseUrl + '"'
+        buildConfigField 'String', 'UPDATE_URL', '"' + updateUrl + '"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (signingPropsFile.exists()) {
+                def props = new Properties()
+                signingPropsFile.withInputStream { props.load(it) }
+                def store = new File(props.getProperty('storeFile', ''))
+                storeFile = store.isAbsolute() ? store : new File(signingPropsFile.parentFile, props.getProperty('storeFile', ''))
+                storePassword = props.getProperty('storePassword')
+                keyAlias = props.getProperty('keyAlias')
+                keyPassword = props.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.register('verifyReleaseSigning') {
+    doLast {
+        if (!signingPropsFile.exists()) {
+            throw new GradleException("Thiếu file ký APK: ${signingPropsFile} (xem hướng dẫn trong docs/workbook.md, D-68)")
+        }
+        if (android.signingConfigs.release.storeFile == null) {
+            throw new GradleException("File ký APK thiếu storeFile: ${signingPropsFile}")
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == 'assembleRelease' || task.name == 'bundleRelease') {
+        task.dependsOn 'verifyReleaseSigning'
+    }
+}

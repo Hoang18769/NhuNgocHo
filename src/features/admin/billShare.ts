@@ -1,4 +1,10 @@
 import { adminMarkOrderPrinted, type OrderDetail } from '@/data/orders'
+import {
+  blobToBase64,
+  getAdminNativeBridge,
+  parseBridgeResult,
+  saveBlob,
+} from '@/lib/adminApp'
 import type { BillTemplate } from '@/lib/billTemplate'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/notify'
@@ -7,15 +13,20 @@ import { canvasToPngFile, renderBillToCanvas } from './billCanvas'
 
 /**
  * Chia sẻ ảnh hoá đơn PNG sang bảng chia sẻ của thiết bị (Aiyin) — FR-51, D-67.
+ * Trong app Android quản trị (D-68) thì gọi cầu nối native để mở thẳng Aiyin.
  * Có thể truyền môi trường giả trong test (không có navigator/DOM thật).
  */
 
-export type ShareOutcome = 'shared' | 'downloaded' | 'cancelled'
+export type ShareOutcome = 'shared' | 'native' | 'downloaded' | 'cancelled'
+
+export type NativePrintFn = (base64: string, fileName: string) => string | boolean
 
 export type BillShareEnvironment = {
   canShare?: (data: ShareData) => boolean
   share?: (data: ShareData) => Promise<void>
   download?: (file: File) => void
+  nativePrint?: NativePrintFn
+  toBase64?: (blob: Blob) => Promise<string>
 }
 
 export function isAbortError(err: unknown): boolean {
@@ -29,20 +40,14 @@ export function isAbortError(err: unknown): boolean {
 
 /** Tải ảnh về máy (fallback khi thiết bị không chia sẻ tệp được). */
 export function downloadBillFile(file: File): void {
-  const url = URL.createObjectURL(file)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = file.name
-  anchor.rel = 'noopener'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void saveBlob(file, file.name).catch(() => {})
 }
 
 /**
- * Gọi navigator.share với tệp PNG ngay trong cơn bấm (vì Web Share cần user
- * gesture). Huỷ (AbortError) thì trả 'cancelled' và KHÔNG tải ảnh thay thế.
+ * Trong app Android gửi thẳng PNG cho Aiyin qua cầu nối native; người dùng
+ * huỷ/không có Aiyin thì native tự mở bảng chia sẻ, lỗi cầu nối thì rơi về
+ * navigator.share rồi tải ảnh. Huỷ (AbortError) trả 'cancelled' và KHÔNG tải
+ * ảnh thay thế.
  */
 export async function shareBillImage(
   canvas: HTMLCanvasElement,
@@ -50,6 +55,22 @@ export async function shareBillImage(
   env?: BillShareEnvironment,
 ): Promise<ShareOutcome> {
   const file = canvasToPngFile(canvas, fileName)
+  const bridge = getAdminNativeBridge()
+  const nativePrint =
+    env?.nativePrint ??
+    (bridge && typeof bridge.printBillPng === 'function'
+      ? bridge.printBillPng.bind(bridge)
+      : undefined)
+  if (nativePrint) {
+    try {
+      const toBase64 = env?.toBase64 ?? blobToBase64
+      const base64 = await toBase64(file)
+      if (parseBridgeResult(nativePrint(base64, fileName)).ok) return 'native'
+    } catch {
+      // Cầu nối lỗi → thử chia sẻ/tải ảnh như web thường.
+    }
+  }
+
   const nav = typeof navigator !== 'undefined' ? navigator : undefined
   const share =
     env?.share ??
@@ -106,7 +127,9 @@ export async function printOrderBill(
 
   if (outcome === 'cancelled') return { outcome, printedAt: null }
 
-  if (outcome === 'shared') {
+  if (outcome === 'native') {
+    notifySuccess(`Đã mở hoá đơn #${order.code} trong Aiyin để in.`)
+  } else if (outcome === 'shared') {
     notifySuccess(`Đã chia sẻ hoá đơn #${order.code} — chọn Aiyin để in.`)
   } else {
     notifyInfo(`Đã tải ảnh hoá đơn #${order.code}. Mở ảnh và chọn Aiyin để in.`)

@@ -1,5 +1,5 @@
 import { formatVnd } from '@/lib/money'
-import type { BillSize, BillTemplate } from '@/lib/billTemplate'
+import type { BillSectionId, BillSize, BillTemplate } from '@/lib/billTemplate'
 import { formatSignedVnd, type BillDoc } from './bill'
 
 /**
@@ -53,11 +53,20 @@ export type BillDrawOp =
     }
   | { type: 'line'; x1: number; y: number; x2: number; color: string; dashed?: boolean }
 
+export type BillBlockSpan = {
+  id: BillSectionId
+  /** Toạ độ dọc (CSS px) của khối trong ảnh hoá đơn. */
+  top: number
+  height: number
+}
+
 export type BillLayout = {
   width: number
   height: number
   scale: number
   ops: BillDrawOp[]
+  /** Vị trí từng khối thực sự được vẽ (khối rỗng bị bỏ qua). */
+  blocks: BillBlockSpan[]
 }
 
 /**
@@ -157,6 +166,7 @@ export function layoutBill(
   const muted = '#333333'
 
   const ops: BillDrawOp[] = []
+  const blocks: BillBlockSpan[] = []
   let y = m.padding
   let drewAny = false
 
@@ -205,6 +215,7 @@ export function layoutBill(
     if (!sectionHasContent(rawId, doc, template)) continue
     addGap()
     drewAny = true
+    const blockTop = y
 
     switch (rawId) {
       case 'header': {
@@ -375,10 +386,12 @@ export function layoutBill(
         break
       }
     }
+
+    blocks.push({ id: rawId, top: blockTop, height: Math.max(1, y - blockTop) })
   }
 
   const height = Math.ceil(y + m.padding)
-  return { width, height, scale: m.scale, ops }
+  return { width, height, scale: m.scale, ops, blocks }
 }
 
 export const MAX_CANVAS_PX = 16000
@@ -410,8 +423,13 @@ export function drawBillLayout(ctx: CanvasRenderingContext2D, layout: BillLayout
   ctx.restore()
 }
 
-/** Tạo canvas PNG thật từ dữ liệu hoá đơn (đồng bộ, dùng được ngay trong cơn bấm). */
-export function renderBillToCanvas(doc: BillDoc, template: BillTemplate): HTMLCanvasElement {
+export type BillRender = {
+  canvas: HTMLCanvasElement
+  layout: BillLayout
+}
+
+/** Vẽ hoá đơn ra canvas và trả kèm layout (dùng cho xem trước ở A-08). */
+export function renderBillPreview(doc: BillDoc, template: BillTemplate): BillRender {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Trình duyệt không hỗ trợ vẽ ảnh hoá đơn.')
@@ -432,7 +450,12 @@ export function renderBillToCanvas(doc: BillDoc, template: BillTemplate): HTMLCa
   const drawCtx = canvas.getContext('2d')
   if (!drawCtx) throw new Error('Trình duyệt không hỗ trợ vẽ ảnh hoá đơn.')
   drawBillLayout(drawCtx, { ...layout, scale })
-  return canvas
+  return { canvas, layout }
+}
+
+/** Tạo canvas PNG thật từ dữ liệu hoá đơn (đồng bộ, dùng được ngay trong cơn bấm). */
+export function renderBillToCanvas(doc: BillDoc, template: BillTemplate): HTMLCanvasElement {
+  return renderBillPreview(doc, template).canvas
 }
 
 /** Chuyển canvas sang File PNG đồng bộ (giữ user gesture để gọi navigator.share). */
