@@ -1,4 +1,11 @@
 import { supabase } from '@/lib/supabase'
+import { env } from '@/lib/env'
+import {
+  clearAdminNativeSession,
+  getAdminNativeBridge,
+  getAdminNativeSession,
+  sendAdminNativeSession,
+} from '@/lib/adminApp'
 
 export type CurrentAdmin = {
   userId: string
@@ -9,10 +16,53 @@ export type CurrentAdmin = {
 const AUTH_ERROR = 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.'
 
 /**
+ * Khôi phục phiên mới hơn đang được dịch vụ thông báo native lưu (native tự làm
+ * mới khi app đóng). Chỉ chạy khi có cầu nối Android; web thường bỏ qua.
+ */
+export async function restoreAdminNativeSession(): Promise<boolean> {
+  const native = getAdminNativeSession()
+  if (!native) return false
+  try {
+    const { data } = await supabase.auth.getSession()
+    const webExpires = data.session?.expires_at ?? 0
+    if (data.session?.access_token && webExpires >= native.expiresAt) return false
+    const refreshToken = native.refreshToken || data.session?.refresh_token || ''
+    const { error } = await supabase.auth.setSession({
+      access_token: native.accessToken,
+      refresh_token: refreshToken,
+    })
+    return !error
+  } catch {
+    return false
+  }
+}
+
+/** Gửi phiên đăng nhập web hiện tại sang dịch vụ thông báo nền của APK. */
+export async function syncAdminSessionToNative(): Promise<boolean> {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.setSession !== 'function') return false
+  try {
+    const { data, error } = await supabase.auth.getSession()
+    const session = data.session
+    if (error || !session?.access_token) return false
+    return sendAdminNativeSession(
+      env.supabaseUrl,
+      env.supabaseKey,
+      session.access_token,
+      session.refresh_token ?? '',
+      session.expires_at ?? 0,
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
  * Trả về admin đang đăng nhập, hoặc null nếu chưa đăng nhập / không có trong `admins`.
  * Bảng `admins` chỉ đọc được khi `is_admin()` đúng, nên người ngoài nhận null.
  */
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
+  await restoreAdminNativeSession()
   const { data, error } = await supabase.auth.getSession()
   if (error) throw new Error(error.message)
   const user = data.session?.user
@@ -46,12 +96,17 @@ export async function signInAdmin(email: string, password: string): Promise<Curr
     throw new Error('Tài khoản này không có quyền quản trị.')
   }
 
+  await syncAdminSessionToNative()
   return { userId: row.auth_user_id, displayName: row.display_name }
 }
 
 export async function signOutAdmin(): Promise<void> {
   const { cleanupAdminPush } = await import('./push')
   await cleanupAdminPush()
-  const { error } = await supabase.auth.signOut()
-  if (error) throw new Error(error.message)
+  try {
+    const { error } = await supabase.auth.signOut()
+    if (error) throw new Error(error.message)
+  } finally {
+    clearAdminNativeSession()
+  }
 }

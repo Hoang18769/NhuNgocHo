@@ -7,10 +7,13 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.Manifest;
 
 import org.json.JSONObject;
 
@@ -188,6 +191,114 @@ public class AdminBridge {
             return json.toString();
         } catch (Exception e) {
             return "{\"ok\":false,\"error\":\"Không lưu được cấu hình tự động in.\"}";
+        }
+    }
+
+    /** Công tắc thông báo đơn mới & tin nhắn khách trong app Android. */
+    @JavascriptInterface
+    public String getNotificationsEnabled() {
+        return enabledJson(NotificationPollingService.isEnabled(activity));
+    }
+
+    @JavascriptInterface
+    public String setNotificationsEnabled(boolean enabled) {
+        try {
+            NotificationPollingService.setEnabled(activity, enabled);
+            if (enabled
+                    && Build.VERSION.SDK_INT >= 33
+                    && !NotificationPollingService.hasNotificationPermission(activity)) {
+                activity.runOnUiThread(() -> {
+                    try {
+                        activity.requestPermissions(
+                                new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                                MainActivity.REQ_NOTIFICATIONS);
+                    } catch (Exception ignored) {
+                        // Bỏ qua.
+                    }
+                });
+            } else if (enabled) {
+                NotificationPollingService.syncFromPrefs(activity);
+            }
+            return enabledJson(enabled);
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"Không lưu được cài đặt thông báo.\"}";
+        }
+    }
+
+    /** Đồng bộ phiên đăng nhập admin sang dịch vụ nền (không ghi log token). */
+    @JavascriptInterface
+    public String setSession(
+            String url,
+            String apiKey,
+            String accessToken,
+            String refreshToken,
+            String expiresAt) {
+        try {
+            long exp = 0;
+            if (expiresAt != null) {
+                String cleaned = expiresAt.trim();
+                if (!cleaned.isEmpty()) {
+                    try {
+                        exp = (long) Double.parseDouble(cleaned);
+                    } catch (NumberFormatException ignored) {
+                        exp = 0;
+                    }
+                }
+            }
+            NotificationPollingService.saveSession(
+                    activity, url, apiKey, accessToken, refreshToken, exp);
+            return ok(null);
+        } catch (Exception e) {
+            return fail("Không đồng bộ được phiên đăng nhập.");
+        }
+    }
+
+    @JavascriptInterface
+    public String getSession() {
+        return NotificationPollingService.getSessionJson(activity);
+    }
+
+    @JavascriptInterface
+    public String clearSession() {
+        try {
+            NotificationPollingService.clearSession(activity);
+            return ok(null);
+        } catch (Exception e) {
+            return fail("Không xoá được phiên đăng nhập.");
+        }
+    }
+
+    @JavascriptInterface
+    public String openNotificationSettings() {
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+            } catch (Exception e) {
+                try {
+                    Intent fallback = new Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + activity.getPackageName()));
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(fallback);
+                } catch (Exception ignored) {
+                    // Bỏ qua.
+                }
+            }
+        });
+        return ok(null);
+    }
+
+    private static String enabledJson(boolean enabled) {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("ok", true);
+            json.put("enabled", enabled);
+            return json.toString();
+        } catch (Exception e) {
+            return "{\"ok\":false}";
         }
     }
 

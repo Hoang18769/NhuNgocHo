@@ -83,6 +83,7 @@ afterEach(() => {
   cleanup()
   restoreCanvas?.()
   restoreCanvas = null
+  delete window.NhuNgocHoAdmin
   vi.clearAllMocks()
 })
 
@@ -172,6 +173,31 @@ describe('A08Settings — FR-40/FR-41', () => {
     const link = await screen.findByRole('link', { name: 'Tải APK quản trị' })
     expect(link).toHaveAttribute('href', '/admin-app/nhungocho-admin.apk')
     expect(link).toHaveAttribute('download')
+  })
+
+  it('trong APK có công tắc thông báo native và nút mở cài đặt thông báo', async () => {
+    fetchShopSettings.mockResolvedValue(makeSettings())
+    const setNotificationsEnabled = vi
+      .fn()
+      .mockImplementation((value: boolean) => JSON.stringify({ ok: true, enabled: value }))
+    const openNotificationSettings = vi.fn().mockReturnValue('{"ok":true}')
+    window.NhuNgocHoAdmin = {
+      getAppInfo: () => '{"versionCode":5,"versionName":"1.0.4","platform":"android"}',
+      getAutoPrintEnabled: () => '{"ok":true,"enabled":false}',
+      setAutoPrintEnabled: (value: boolean) => JSON.stringify({ ok: true, enabled: value }),
+      getNotificationsEnabled: () => '{"ok":true,"enabled":false}',
+      setNotificationsEnabled,
+      openNotificationSettings,
+    }
+    renderSettings()
+    const checkbox = await screen.findByRole('checkbox', { name: /Thông báo đơn mới/ })
+    expect(checkbox).not.toBeChecked()
+    fireEvent.click(checkbox)
+    await waitFor(() => expect(setNotificationsEnabled).toHaveBeenCalledWith(true))
+    expect(checkbox).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở cài đặt thông báo' }))
+    expect(openNotificationSettings).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('link', { name: 'Tải APK quản trị' })).toBeNull()
   })
 })
 

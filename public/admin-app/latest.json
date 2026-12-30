@@ -1,9 +1,9 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
+  "versionCode": 5,
+  "versionName": "1.0.4",
   "apkUrl": "/admin-app/nhungocho-admin.apk",
-  "sha256": "442d75fc5c5a5c7057f7c0a5b4d0cdb70d03c9f3844546e32acc0f33522743e3",
-  "size": 48552,
-  "publishedAt": "2026-12-30T10:59:10.117Z",
-  "notes": "Tự động in phải bật công tắc trong A-08 (mặc định tắt); hoá đơn 3 mức cỡ chữ to, rõ hơn, cùng khổ 448px 1:1 cho máy in 56mm."
+  "sha256": "d936c35dca0afc8c9fa6e48b6f7e612a3d4c78fc4f0507b7eebc86fa5bcb9e3e",
+  "size": 69608,
+  "publishedAt": "2026-12-30T14:24:13.612Z",
+  "notes": "Thêm thông báo Android khi đóng app: đơn mới/request, nhắc duyệt request, khách đồng ý/từ chối đề xuất, tin nhắn khách (bật trong A-08, mặc định tắt; cần quyền thông báo và cho phép chạy nền)."
 }

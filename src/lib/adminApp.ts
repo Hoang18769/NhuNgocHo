@@ -11,6 +11,18 @@ export type AdminNativeBridge = {
   checkUpdate?: () => string | boolean
   getAutoPrintEnabled?: () => string | boolean
   setAutoPrintEnabled?: (enabled: boolean) => string | boolean
+  getNotificationsEnabled?: () => string | boolean
+  setNotificationsEnabled?: (enabled: boolean) => string | boolean
+  openNotificationSettings?: () => string | boolean
+  setSession?: (
+    url: string,
+    apiKey: string,
+    accessToken: string,
+    refreshToken: string,
+    expiresAt: string,
+  ) => string | boolean
+  getSession?: () => string
+  clearSession?: () => string | boolean
 }
 
 declare global {
@@ -108,6 +120,103 @@ export function setAdminAutoPrintEnabled(enabled: boolean): boolean {
   try {
     const result = parseBridgeResult(bridge.setAutoPrintEnabled(enabled))
     return result.ok && result.enabled === enabled
+  } catch {
+    return false
+  }
+}
+
+/** Công tắc thông báo đơn mới & tin nhắn khách trong APK (mặc định tắt). */
+export function getAdminNotificationsEnabled(): boolean {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.getNotificationsEnabled !== 'function') return false
+  try {
+    const result = parseBridgeResult(bridge.getNotificationsEnabled())
+    return result.ok && result.enabled === true
+  } catch {
+    return false
+  }
+}
+
+export function setAdminNotificationsEnabled(enabled: boolean): AdminBridgeResult {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.setNotificationsEnabled !== 'function') {
+    return { ok: false, error: 'NOT_SUPPORTED' }
+  }
+  try {
+    return parseBridgeResult(bridge.setNotificationsEnabled(enabled))
+  } catch {
+    return { ok: false }
+  }
+}
+
+export function openAdminNotificationSettings(): boolean {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.openNotificationSettings !== 'function') return false
+  try {
+    return parseBridgeResult(bridge.openNotificationSettings()).ok
+  } catch {
+    return false
+  }
+}
+
+export type AdminNativeSession = {
+  accessToken: string
+  refreshToken: string
+  expiresAt: number
+}
+
+/** Đọc phiên admin mà dịch vụ thông báo native đang lưu (có thể mới hơn localStorage). */
+export function getAdminNativeSession(): AdminNativeSession | null {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.getSession !== 'function') return null
+  try {
+    const raw = JSON.parse(bridge.getSession()) as {
+      ok?: boolean
+      accessToken?: unknown
+      refreshToken?: unknown
+      expiresAt?: unknown
+    }
+    if (!raw?.ok || typeof raw.accessToken !== 'string' || !raw.accessToken) return null
+    const expiresAt = Number(raw.expiresAt)
+    return {
+      accessToken: raw.accessToken,
+      refreshToken: typeof raw.refreshToken === 'string' ? raw.refreshToken : '',
+      expiresAt: Number.isFinite(expiresAt) ? expiresAt : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function sendAdminNativeSession(
+  url: string,
+  apiKey: string,
+  accessToken: string,
+  refreshToken: string,
+  expiresAt: number,
+): boolean {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.setSession !== 'function') return false
+  try {
+    return parseBridgeResult(
+      bridge.setSession(
+        url,
+        apiKey,
+        accessToken,
+        refreshToken,
+        String(Math.floor(Number.isFinite(expiresAt) ? expiresAt : 0)),
+      ),
+    ).ok
+  } catch {
+    return false
+  }
+}
+
+export function clearAdminNativeSession(): boolean {
+  const bridge = getAdminNativeBridge()
+  if (!bridge || typeof bridge.clearSession !== 'function') return false
+  try {
+    return parseBridgeResult(bridge.clearSession()).ok
   } catch {
     return false
   }

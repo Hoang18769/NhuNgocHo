@@ -23,7 +23,10 @@ import {
   checkAdminAppUpdate,
   getAdminAppInfo,
   getAdminAutoPrintEnabled,
+  getAdminNotificationsEnabled,
+  openAdminNotificationSettings,
   setAdminAutoPrintEnabled,
+  setAdminNotificationsEnabled,
 } from '@/lib/adminApp'
 import { uploadProductImage } from '@/data/storage'
 import { isPushSupported, isAdminPushSubscribed, subscribeAdminPush, unsubscribeAdminPush } from '@/data/push'
@@ -82,6 +85,45 @@ export function A08Settings() {
   const [adminPushMessage, setAdminPushMessage] = useState<string | null>(null)
   const [appInfo] = useState(() => getAdminAppInfo())
   const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => getAdminAutoPrintEnabled())
+  const [nativeNotifEnabled, setNativeNotifEnabled] = useState(() =>
+    getAdminNotificationsEnabled(),
+  )
+  const [nativeNotifBusy, setNativeNotifBusy] = useState(false)
+  const [nativeNotifMessage, setNativeNotifMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!appInfo) return
+    const refresh = () => setNativeNotifEnabled(getAdminNotificationsEnabled())
+    window.addEventListener('focus', refresh)
+    window.addEventListener('nhungocho-native-resume', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('nhungocho-native-resume', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [appInfo])
+
+  async function toggleNativeNotifications(enabled: boolean) {
+    setNativeNotifBusy(true)
+    setNativeNotifMessage(null)
+    try {
+      const result = setAdminNotificationsEnabled(enabled)
+      if (!result.ok) {
+        setNativeNotifEnabled(getAdminNotificationsEnabled())
+        setNativeNotifMessage(result.error ?? 'Không lưu được cài đặt thông báo.')
+        return
+      }
+      setNativeNotifEnabled(result.enabled === true)
+      setNativeNotifMessage(
+        enabled
+          ? 'Đã bật thông báo. Nếu Android hỏi quyền thông báo, hãy bấm Cho phép.'
+          : 'Đã tắt thông báo.',
+      )
+    } finally {
+      setNativeNotifBusy(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -371,23 +413,68 @@ export function A08Settings() {
 
           <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
             <p className="admin-subheading">Thông báo đẩy (admin)</p>
-            <p className="admin-field__hint">
-              Bật để nhận thông báo hệ thống (Android) khi có đơn mới hoặc tin nhắn mới, kể cả khi đóng tab.
-            </p>
-            {adminPushSupported ? (
-              <div className="admin-field-row">
-                <button
-                  type="button"
-                  className={`button ${adminPushSubscribed ? 'button--secondary' : 'button--primary'}`}
-                  onClick={() => void toggleAdminPush()}
-                  disabled={adminPushBusy}
+            {appInfo ? (
+              <>
+                <p className="admin-field__hint">
+                  Báo đơn mới/request, nhắc duyệt request mỗi 10 phút, khách đồng ý hoặc từ chối
+                  đề xuất và tin nhắn khách — kể cả khi đóng ứng dụng (dịch vụ nền của app). Mặc
+                  định tắt.
+                </p>
+                <label
+                  className="admin-field-row"
+                  style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
                 >
-                  {adminPushBusy ? 'Đang xử lý…' : adminPushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
-                </button>
-                {adminPushMessage ? <p className="admin-form-message" role="status">{adminPushMessage}</p> : null}
-              </div>
+                  <input
+                    type="checkbox"
+                    checked={nativeNotifEnabled}
+                    disabled={nativeNotifBusy}
+                    onChange={(event) => void toggleNativeNotifications(event.target.checked)}
+                  />
+                  <span>Thông báo đơn mới &amp; tin nhắn khách</span>
+                </label>
+                {nativeNotifMessage ? (
+                  <p className="admin-form-message" role="status">
+                    {nativeNotifMessage}
+                  </p>
+                ) : null}
+                <p className="admin-field__hint">
+                  Lần đầu bật, Android sẽ hỏi quyền thông báo (Android 13+). Nếu không nhận được
+                  khi đóng app, hãy cho phép ứng dụng chạy nền/tắt tối ưu pin (ColorOS) và kiểm
+                  tra cài đặt thông báo.
+                </p>
+                <div className="admin-actions">
+                  <button
+                    type="button"
+                    className="button button--secondary"
+                    onClick={() => {
+                      openAdminNotificationSettings()
+                    }}
+                  >
+                    Mở cài đặt thông báo
+                  </button>
+                </div>
+              </>
             ) : (
-              <p className="admin-field__hint">Thiết bị/trình duyệt không hỗ trợ thông báo đẩy.</p>
+              <>
+                <p className="admin-field__hint">
+                  Bật để nhận thông báo hệ thống (Android) khi có đơn mới hoặc tin nhắn mới, kể cả khi đóng tab.
+                </p>
+                {adminPushSupported ? (
+                  <div className="admin-field-row">
+                    <button
+                      type="button"
+                      className={`button ${adminPushSubscribed ? 'button--secondary' : 'button--primary'}`}
+                      onClick={() => void toggleAdminPush()}
+                      disabled={adminPushBusy}
+                    >
+                      {adminPushBusy ? 'Đang xử lý…' : adminPushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
+                    </button>
+                    {adminPushMessage ? <p className="admin-form-message" role="status">{adminPushMessage}</p> : null}
+                  </div>
+                ) : (
+                  <p className="admin-field__hint">Thiết bị/trình duyệt không hỗ trợ thông báo đẩy.</p>
+                )}
+              </>
             )}
           </div>
 

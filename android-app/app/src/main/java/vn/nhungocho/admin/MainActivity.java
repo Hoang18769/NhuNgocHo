@@ -3,6 +3,7 @@ package vn.nhungocho.admin;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
@@ -16,12 +17,20 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 
+import java.net.URL;
+
 /**
  * Vỏ Android của trang quản trị (H-08 hướng A, D-68): WebView tải web admin,
  * cầu nối JS {@link AdminBridge} để in thẳng Aiyin, lưu tệp và kiểm tra cập nhật APK.
  */
 public class MainActivity extends Activity {
+    public static final int REQ_NOTIFICATIONS = 1002;
     private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static volatile boolean appInForeground = false;
+
+    public static boolean isAppInForeground() {
+        return appInForeground;
+    }
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -110,13 +119,41 @@ public class MainActivity extends Activity {
             }
         });
 
+        NotificationPollingService.createChannels(this);
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl(BuildConfig.BASE_URL);
+            webView.loadUrl(resolveOpenUrl(getIntent()));
         }
 
         UpdateManager.checkForUpdate(this, false);
+    }
+
+    private String resolveOpenUrl(Intent intent) {
+        return resolvePathUrl(intent == null ? null : intent.getStringExtra("open_path"));
+    }
+
+    private String resolvePathUrl(String path) {
+        if (path == null || !path.startsWith("/")) return BuildConfig.BASE_URL;
+        try {
+            URL base = new URL(BuildConfig.BASE_URL);
+            URL target = new URL(base.getProtocol(), base.getHost(), base.getPort(), path);
+            return target.toString();
+        } catch (Exception e) {
+            return BuildConfig.BASE_URL;
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent == null) return;
+        String path = intent.getStringExtra("open_path");
+        if (path != null && path.startsWith("/") && webView != null) {
+            intent.removeExtra("open_path");
+            webView.loadUrl(resolvePathUrl(path));
+        }
     }
 
     private boolean isAppHost(Uri uri) {
@@ -161,18 +198,43 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        appInForeground = true;
         if (webView != null) {
             webView.onResume();
+            webView.evaluateJavascript(
+                    "window.dispatchEvent(new Event('nhungocho-native-resume'))", null);
         }
         UpdateManager.onResume(this);
+        NotificationPollingService.syncFromPrefs(this);
     }
 
     @Override
     protected void onPause() {
+        appInForeground = false;
         if (webView != null) {
             webView.onPause();
         }
         super.onPause();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                NotificationPollingService.syncFromPrefs(this);
+            } else {
+                NotificationPollingService.setEnabled(this, false);
+            }
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new Event('nhungocho-native-resume'))", null);
+            }
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     @Override
@@ -201,6 +263,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        appInForeground = false;
         if (webView != null) {
             webView.destroy();
             webView = null;

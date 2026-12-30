@@ -19,7 +19,17 @@ import {
   ADMIN_NAV_ITEMS,
   adminPageTitle,
 } from './adminRoutes'
-import { getCurrentAdmin, signOutAdmin, type CurrentAdmin } from '@/data/auth'
+import {
+  getCurrentAdmin,
+  restoreAdminNativeSession,
+  signOutAdmin,
+  syncAdminSessionToNative,
+  type CurrentAdmin,
+} from '@/data/auth'
+import {
+  clearAdminNativeSession,
+  getAdminNativeBridge,
+} from '@/lib/adminApp'
 import { supabase } from '@/lib/supabase'
 import { adminNotificationTarget, notificationTitle } from '@/lib/notificationText'
 import {
@@ -90,6 +100,45 @@ export function AdminLayout() {
       cancelled = true
     }
   }, [navigate, reloadKey])
+
+  // APK quản trị: đồng bộ phiên đăng nhập sang dịch vụ thông báo nền và nhận
+  // lại token native đã tự làm mới sau khi app quay lại foreground (D-72).
+  useEffect(() => {
+    if (!ready) return
+    const bridge = getAdminNativeBridge()
+    if (!bridge || typeof bridge.setSession !== 'function') return
+    let cancelled = false
+    const sync = async () => {
+      await restoreAdminNativeSession()
+      if (cancelled) return
+      await syncAdminSessionToNative()
+    }
+    void sync()
+    const onResume = () => {
+      if (!document.hidden) void sync()
+    }
+    window.addEventListener('focus', onResume)
+    window.addEventListener('nhungocho-native-resume', onResume)
+    document.addEventListener('visibilitychange', onResume)
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        clearAdminNativeSession()
+        return
+      }
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+        setTimeout(() => {
+          if (!cancelled) void sync()
+        }, 0)
+      }
+    })
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', onResume)
+      window.removeEventListener('nhungocho-native-resume', onResume)
+      document.removeEventListener('visibilitychange', onResume)
+      data.subscription.unsubscribe()
+    }
+  }, [ready])
 
   useEffect(() => {
     try {

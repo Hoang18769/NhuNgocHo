@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   checkAdminAppUpdate,
+  clearAdminNativeSession,
   getAdminAppInfo,
   getAdminAutoPrintEnabled,
   getAdminNativeBridge,
+  getAdminNativeSession,
+  getAdminNotificationsEnabled,
+  openAdminNotificationSettings,
   parseBridgeResult,
   saveBlob,
+  sendAdminNativeSession,
   setAdminAutoPrintEnabled,
+  setAdminNotificationsEnabled,
 } from './adminApp'
 
 beforeEach(() => {
@@ -21,6 +27,12 @@ describe('adminApp bridge helper', () => {
     expect(checkAdminAppUpdate()).toBe(false)
     expect(getAdminAutoPrintEnabled()).toBe(false)
     expect(setAdminAutoPrintEnabled(true)).toBe(false)
+    expect(getAdminNotificationsEnabled()).toBe(false)
+    expect(setAdminNotificationsEnabled(true)).toEqual({ ok: false, error: 'NOT_SUPPORTED' })
+    expect(openAdminNotificationSettings()).toBe(false)
+    expect(getAdminNativeSession()).toBeNull()
+    expect(sendAdminNativeSession('https://x', 'k', 'a', 'r', 1)).toBe(false)
+    expect(clearAdminNativeSession()).toBe(false)
   })
 
   it('parseBridgeResult đọc được boolean, chuỗi JSON và object', () => {
@@ -92,5 +104,53 @@ describe('adminApp bridge helper', () => {
     expect(setAdminAutoPrintEnabled(false)).toBe(true)
     expect(setAutoPrintEnabled).toHaveBeenLastCalledWith(false)
     expect(parseBridgeResult('{"ok":true,"enabled":true}')).toEqual({ ok: true, enabled: true })
+  })
+
+  it('công tắc thông báo native đọc/ghi và mở cài đặt thông báo', () => {
+    const setNotificationsEnabled = vi
+      .fn()
+      .mockImplementation((value: boolean) => JSON.stringify({ ok: true, enabled: value }))
+    const openNotificationSettings = vi.fn().mockReturnValue('{"ok":true}')
+    window.NhuNgocHoAdmin = {
+      getNotificationsEnabled: () => '{"ok":true,"enabled":false}',
+      setNotificationsEnabled,
+      openNotificationSettings,
+    }
+    expect(getAdminNotificationsEnabled()).toBe(false)
+    expect(setAdminNotificationsEnabled(true)).toEqual({ ok: true, enabled: true })
+    expect(setNotificationsEnabled).toHaveBeenLastCalledWith(true)
+    window.NhuNgocHoAdmin.getNotificationsEnabled = () => '{"ok":true,"enabled":true}'
+    expect(getAdminNotificationsEnabled()).toBe(true)
+    expect(openAdminNotificationSettings()).toBe(true)
+    expect(openNotificationSettings).toHaveBeenCalledTimes(1)
+    expect(setAdminNotificationsEnabled(false)).toEqual({ ok: true, enabled: false })
+  })
+
+  it('đọc, gửi và xoá phiên native cho dịch vụ thông báo', () => {
+    const setSession = vi.fn().mockReturnValue('{"ok":true}')
+    const clearSession = vi.fn().mockReturnValue('{"ok":true}')
+    window.NhuNgocHoAdmin = {
+      getSession: () =>
+        '{"ok":true,"accessToken":"tok.a.b","refreshToken":"ref-1","expiresAt":1234}',
+      setSession,
+      clearSession,
+    }
+    expect(getAdminNativeSession()).toEqual({
+      accessToken: 'tok.a.b',
+      refreshToken: 'ref-1',
+      expiresAt: 1234,
+    })
+    expect(sendAdminNativeSession('https://x.supabase.co', 'sb_publishable_x', 'tok.a.b', 'ref-1', 99)).toBe(true)
+    expect(setSession).toHaveBeenCalledWith(
+      'https://x.supabase.co',
+      'sb_publishable_x',
+      'tok.a.b',
+      'ref-1',
+      '99',
+    )
+    expect(clearAdminNativeSession()).toBe(true)
+    expect(clearSession).toHaveBeenCalledTimes(1)
+    window.NhuNgocHoAdmin.getSession = () => '{"ok":false}'
+    expect(getAdminNativeSession()).toBeNull()
   })
 })
