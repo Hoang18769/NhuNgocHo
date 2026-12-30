@@ -6,6 +6,7 @@ import {
   parseBillTemplate,
   reorderSections,
   sectionLabel,
+  toggleSectionHidden,
 } from './billTemplate'
 
 describe('parseBillTemplate (FR-51)', () => {
@@ -42,6 +43,23 @@ describe('parseBillTemplate (FR-51)', () => {
     for (const section of BILL_SECTIONS) {
       expect(template.sections).toContain(section.id)
     }
+  })
+  it('đọc danh sách khối ẩn hợp lệ, bỏ khối lạ/trùng, thiếu thì rỗng', () => {
+    expect(parseBillTemplate({}).hidden).toEqual([])
+    const template = parseBillTemplate({ hidden: ['note', 'note', 'khong-co', 123, 'footer'] })
+    expect(template.hidden).toEqual(['note', 'footer'])
+    expect(template.sections).toContain('note')
+    expect(template.sections).toContain('footer')
+  })
+})
+
+describe('toggleSectionHidden', () => {
+  it('bật/tắt khối ẩn, giữ nguyên vị trí trong sections', () => {
+    const base = ['note', 'footer'] as const
+    const hidden = [...base]
+    expect(toggleSectionHidden(hidden, 'order')).toEqual(['note', 'footer', 'order'])
+    expect(toggleSectionHidden(hidden, 'note')).toEqual(['footer'])
+    expect(hidden).toEqual([...base])
   })
 })
 

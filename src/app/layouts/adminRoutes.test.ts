@@ -27,4 +27,9 @@ describe('adminRoutes — bottom nav 5 mục, Bấm đơn ở giữa', () => {
     expect(ADMIN_MORE_NAV.some((item) => item.to === '/admin/settings')).toBe(true)
     expect(ADMIN_MORE_NAV).toHaveLength(ADMIN_NAV_ITEMS.length - ADMIN_BOTTOM_NAV.length)
   })
+
+  it('đưa CSDL, QR, Góp ý xuống cuối danh sách (Đăng xuất render sau cùng ở layout)', () => {
+    expect(ADMIN_NAV_ITEMS.slice(-3).map((item) => item.label)).toEqual(['CSDL', 'QR', 'Góp ý'])
+    expect(ADMIN_MORE_NAV.slice(-3).map((item) => item.label)).toEqual(['CSDL', 'QR', 'Góp ý'])
+  })
 })

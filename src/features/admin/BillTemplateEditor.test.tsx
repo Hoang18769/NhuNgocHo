@@ -141,6 +141,25 @@ describe('BillTemplateEditor — mẫu hoá đơn trực quan (A-08)', () => {
     }
   })
 
+  it('ẩn/hiện từng khối bằng nút con mắt, ảnh xem trước bỏ marker khối ẩn', () => {
+    render(<Harness />)
+    expect(document.querySelectorAll('[data-preview-section]')).toHaveLength(8)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn Khách hàng và giao hàng' }))
+    expect(
+      document.querySelector<HTMLElement>('li[data-section-id="customer"]')?.classList.contains(
+        'is-hidden',
+      ),
+    ).toBe(true)
+    expect(document.querySelectorAll('[data-preview-section]')).toHaveLength(7)
+    expect(document.querySelector('[data-preview-section="customer"]')).toBeNull()
+    expect(screen.getByText('· Ẩn')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện Khách hàng và giao hàng' }))
+    expect(document.querySelectorAll('[data-preview-section]')).toHaveLength(8)
+    expect(document.querySelector('[data-preview-section="customer"]')).toBeTruthy()
+  })
+
   it('vẫn đổi thứ tự bằng nút lên/xuống và làm nổi khối đang chọn trong xem trước', () => {
     render(<Harness />)
 

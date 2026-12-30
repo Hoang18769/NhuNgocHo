@@ -43,6 +43,8 @@ export type BillTemplate = {
   footer: string
   size: BillSize
   sections: BillSectionId[]
+  /** Các khối đang ẩn (vẫn giữ vị trí trong `sections` để bật lại đúng chỗ). */
+  hidden: BillSectionId[]
 }
 
 export const DEFAULT_BILL_TEMPLATE: BillTemplate = {
@@ -52,6 +54,7 @@ export const DEFAULT_BILL_TEMPLATE: BillTemplate = {
   footer: 'Cảm ơn quý khách!',
   size: 'medium',
   sections: [...DEFAULT_SECTIONS],
+  hidden: [],
 }
 
 const SECTION_IDS = new Set<string>(DEFAULT_SECTIONS)
@@ -67,7 +70,7 @@ function readString(value: unknown, fallback: string): string {
  */
 export function parseBillTemplate(value: unknown): BillTemplate {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { ...DEFAULT_BILL_TEMPLATE, sections: [...DEFAULT_SECTIONS] }
+    return { ...DEFAULT_BILL_TEMPLATE, sections: [...DEFAULT_SECTIONS], hidden: [] }
   }
   const raw = value as Record<string, unknown>
   const size: BillSize =
@@ -87,6 +90,15 @@ export function parseBillTemplate(value: unknown): BillTemplate {
     if (!sections.includes(id)) sections.push(id)
   }
 
+  const hidden: BillSectionId[] = []
+  if (Array.isArray(raw.hidden)) {
+    for (const item of raw.hidden) {
+      if (typeof item === 'string' && SECTION_IDS.has(item) && !hidden.includes(item as BillSectionId)) {
+        hidden.push(item as BillSectionId)
+      }
+    }
+  }
+
   return {
     shopName: readString(raw.shopName, DEFAULT_BILL_TEMPLATE.shopName),
     shopAddress: readString(raw.shopAddress, DEFAULT_BILL_TEMPLATE.shopAddress),
@@ -94,7 +106,16 @@ export function parseBillTemplate(value: unknown): BillTemplate {
     footer: readString(raw.footer, DEFAULT_BILL_TEMPLATE.footer),
     size,
     sections,
+    hidden,
   }
+}
+
+/** Bật/tắt hiển thị một khối trên hoá đơn; vị trí khối trong `sections` giữ nguyên. */
+export function toggleSectionHidden(
+  hidden: readonly BillSectionId[],
+  id: BillSectionId,
+): BillSectionId[] {
+  return hidden.includes(id) ? hidden.filter((item) => item !== id) : [...hidden, id]
 }
 
 /** Đổi chỗ một khối lên (-1) hoặc xuống (+1); ra ngoài biên thì giữ nguyên. */

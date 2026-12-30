@@ -311,44 +311,63 @@ export function A08Settings() {
             </div>
           </div>
 
-          {appInfo ? (
-            <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
-              <p className="admin-subheading">Ứng dụng Android</p>
-              <p className="admin-field__hint">
-                Phiên bản {appInfo.versionName} (mã {appInfo.versionCode}). Ứng dụng tự kiểm tra bản
-                mới khi mở; bấm nút để kiểm tra ngay.
-              </p>
-              <div className="admin-actions">
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  onClick={() => checkAdminAppUpdate()}
+          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+            <p className="admin-subheading">Ứng dụng Android</p>
+            {appInfo ? (
+              <>
+                <p className="admin-field__hint">
+                  Phiên bản {appInfo.versionName} (mã {appInfo.versionCode}). Ứng dụng tự kiểm tra
+                  bản mới khi mở; bấm nút để kiểm tra ngay.
+                </p>
+                <div className="admin-actions">
+                  <button
+                    type="button"
+                    className="button button--secondary"
+                    onClick={() => checkAdminAppUpdate()}
+                  >
+                    Kiểm tra cập nhật
+                  </button>
+                </div>
+                <label
+                  className="admin-field-row"
+                  style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
                 >
-                  Kiểm tra cập nhật
-                </button>
-              </div>
-              <label
-                className="admin-field-row"
-                style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={autoPrintEnabled}
-                  onChange={(event) => {
-                    const next = event.target.checked
-                    setAutoPrintEnabled(next)
-                    setAdminAutoPrintEnabled(next)
-                  }}
-                />
-                <span>Tự động in trong Aiyin</span>
-              </label>
-              <p className="admin-field__hint">
-                Mặc định tắt. Khi bật, bấm “In bill” sẽ tự mở Aiyin và tự bấm In → Lập tức in (độ đậm
-                2) — cần bật Cài đặt → Trợ năng → “Tự động in hoá đơn”. Tắt để tránh ảnh hưởng ứng
-                dụng ngân hàng.
-              </p>
-            </div>
-          ) : null}
+                  <input
+                    type="checkbox"
+                    checked={autoPrintEnabled}
+                    onChange={(event) => {
+                      const next = event.target.checked
+                      setAutoPrintEnabled(next)
+                      setAdminAutoPrintEnabled(next)
+                    }}
+                  />
+                  <span>Tự động in trong Aiyin</span>
+                </label>
+                <p className="admin-field__hint">
+                  Mặc định tắt. Khi bật, bấm “In bill” sẽ tự mở Aiyin và tự bấm In → Lập tức in (độ
+                  đậm 2) — cần bật Cài đặt → Trợ năng → “Tự động in hoá đơn”. Tắt để tránh ảnh hưởng
+                  ứng dụng ngân hàng.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="admin-field__hint">
+                  Tải APK quản trị để cài trên điện thoại Android (mở trong trình duyệt điện thoại
+                  rồi cho phép cài ứng dụng không rõ nguồn). Tự động in trong Aiyin cần bật Trợ
+                  năng → “Tự động in hoá đơn”.
+                </p>
+                <div className="admin-actions">
+                  <a
+                    className="button button--primary"
+                    href="/admin-app/nhungocho-admin.apk"
+                    download="nhungocho-admin.apk"
+                  >
+                    Tải APK quản trị
+                  </a>
+                </div>
+              </>
+            )}
+          </div>
 
           <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
             <p className="admin-subheading">Thông báo đẩy (admin)</p>

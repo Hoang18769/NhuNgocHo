@@ -147,6 +147,23 @@ describe('layoutBill (FR-51)', () => {
     expect(flat).toContain('Khách: Khách Giả · 0900000009')
   })
 
+  it('khối bị ẩn không vẽ và không có block/marker', () => {
+    const layout = layoutBill(
+      DOC,
+      { ...DEFAULT_BILL_TEMPLATE, hidden: ['customer', 'note'] },
+      measure,
+    )
+    expect(layout.blocks.map((block) => block.id)).not.toContain('customer')
+    expect(layout.blocks.map((block) => block.id)).not.toContain('note')
+    const texts = layout.ops
+      .filter((op): op is Extract<(typeof layout.ops)[number], { type: 'text' }> => op.type === 'text')
+      .map((op) => op.text)
+      .join('\n')
+    expect(texts).not.toContain('Khách Giả')
+    expect(texts).not.toContain('Ghi chú: Giao trước cổng')
+    expect(texts).toContain('Cơm gà nướng')
+  })
+
   it('trả vị trí từng khối theo thứ tự mẫu và bỏ khối rỗng', () => {
     const layout = layoutBill(DOC, DEFAULT_BILL_TEMPLATE, measure)
     expect(layout.blocks.map((block) => block.id)).toEqual([

@@ -36,11 +36,11 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { to: '/admin/templates', label: 'Mẫu lựa chọn', icon: LayoutTemplate },
   { to: '/admin/customers', label: 'Khách', icon: Users },
   { to: '/admin/chat', label: 'Chat', icon: MessageSquareText },
-  { to: '/admin/feedback', label: 'Góp ý', icon: MessageSquare },
   { to: '/admin/stats', label: 'Thống kê', icon: ChartColumn },
-  { to: '/admin/qr', label: 'QR', icon: QrCode },
   { to: '/admin/settings', label: 'Cấu hình', icon: Settings },
   { to: '/admin/database', label: 'CSDL', icon: Database },
+  { to: '/admin/qr', label: 'QR', icon: QrCode },
+  { to: '/admin/feedback', label: 'Góp ý', icon: MessageSquare },
 ]
 
 /**

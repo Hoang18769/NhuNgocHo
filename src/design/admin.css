@@ -3150,6 +3150,14 @@
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
+.admin-bill-template__section.is-hidden .admin-bill-template__section-label {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.admin-bill-template__section-hidden {
+  color: var(--color-muted);
+  font-size: 0.85em;
+}
 .admin-bill-template__section-actions {
   display: flex;
   gap: 0;

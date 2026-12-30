@@ -172,6 +172,7 @@ export function layoutBill(
 
   const ops: BillDrawOp[] = []
   const blocks: BillBlockSpan[] = []
+  const hidden = new Set<string>(template.hidden ?? [])
   let y = m.padding
   let drewAny = false
 
@@ -217,6 +218,7 @@ export function layoutBill(
   }
 
   for (const rawId of template.sections) {
+    if (hidden.has(rawId)) continue
     if (!sectionHasContent(rawId, doc, template)) continue
     addGap()
     drewAny = true

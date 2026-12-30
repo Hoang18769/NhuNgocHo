@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { ChevronDown, ChevronUp, GripVertical } from 'lucide-react'
+import { Eye, EyeOff, ChevronDown, ChevronUp, GripVertical } from 'lucide-react'
 import {
   BILL_SIZES,
   BILL_SIZE_LABELS,
@@ -7,6 +7,7 @@ import {
   nearestIndexByY,
   reorderSections,
   sectionLabel,
+  toggleSectionHidden,
   type BillSectionId,
   type BillTemplate,
 } from '@/lib/billTemplate'
@@ -258,7 +259,8 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
           Thứ tự khối trên hoá đơn
         </span>
         <p className="admin-field__hint">
-          Kéo tay nắm để đổi thứ tự, hoặc dùng nút lên/xuống. Ảnh xem trước đổi theo ngay.
+          Kéo tay nắm để đổi thứ tự, nút lên/xuống để dịch chuyển, nút con mắt để ẩn/hiện khối
+          trên hoá đơn. Ảnh xem trước đổi theo ngay.
         </p>
         <ol
           className="admin-bill-template__sections"
@@ -269,13 +271,15 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
             const label = sectionLabel(id)
             const isDragging = draggingId === id
             const isActive = activeId === id
+            const isHidden = value.hidden.includes(id)
             return (
               <li
                 key={id}
                 data-section-id={id}
+                data-hidden={isHidden ? 'true' : 'false'}
                 className={`admin-bill-template__section${isActive ? ' is-active' : ''}${
                   isDragging ? ' is-dragging' : ''
-                }`}
+                }${isHidden ? ' is-hidden' : ''}`}
                 onPointerEnter={() => setHoveredId(id)}
                 onPointerLeave={() => setHoveredId((cur) => (cur === id ? null : cur))}
                 onFocusCapture={() => setHoveredId(id)}
@@ -297,8 +301,26 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
                 <span className="admin-bill-template__section-index" aria-hidden="true">
                   {index + 1}
                 </span>
-                <span className="admin-bill-template__section-label">{label}</span>
+                <span className="admin-bill-template__section-label">
+                  {label}
+                  {isHidden ? <span className="admin-bill-template__section-hidden"> · Ẩn</span> : null}
+                </span>
                 <span className="admin-bill-template__section-actions">
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    aria-label={isHidden ? `Hiện ${label}` : `Ẩn ${label}`}
+                    title={isHidden ? `Hiện ${label}` : `Ẩn ${label}`}
+                    aria-pressed={isHidden}
+                    onClick={() =>
+                      onChange((prev) => ({
+                        ...prev,
+                        hidden: toggleSectionHidden(prev.hidden, id),
+                      }))
+                    }
+                  >
+                    {isHidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                  </button>
                   <button
                     type="button"
                     className="button button--ghost button--sm"

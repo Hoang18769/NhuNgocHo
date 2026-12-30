@@ -165,6 +165,14 @@ describe('A08Settings — FR-40/FR-41', () => {
     expect(screen.getByText(/Khoảng cách giao tối đa/)).toBeTruthy()
     expect(screen.getByText(/Đơn tối thiểu cho pickup hẹn giờ/)).toBeTruthy()
   })
+
+  it('trên trình duyệt/PWA có nút tải APK quản trị trong Cấu hình', async () => {
+    fetchShopSettings.mockResolvedValue(makeSettings())
+    renderSettings()
+    const link = await screen.findByRole('link', { name: 'Tải APK quản trị' })
+    expect(link).toHaveAttribute('href', '/admin-app/nhungocho-admin.apk')
+    expect(link).toHaveAttribute('download')
+  })
 })
 
 describe('A08Settings — mẫu hoá đơn (FR-51, D-67)', () => {
