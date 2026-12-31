@@ -3130,6 +3130,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* Tăng hit area để dễ cầm hơn trên mobile. */
+  min-width: 32px;
+  min-height: 32px;
   color: var(--color-text-muted);
   cursor: grab;
   touch-action: none;
@@ -3138,6 +3141,15 @@
 }
 .admin-bill-template__handle:active {
   cursor: grabbing;
+}
+/* Nhóm nút ↑↓ đặt ngay sau grip, trước số thứ tự.
+   Tách biệt hoàn toàn khỏi nhóm Ẩn/Hiện + Tuỳ chỉnh ở cuối.
+   Nút bị disable mờ nhưng vẫn chiếm chỗ để vị trí không dịch chuyển. */
+.admin-bill-template__section-move {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0;
 }
 .admin-bill-template__section-index {
   flex: none;

@@ -22,6 +22,10 @@ const AUTH_ERROR = 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tr
 export async function restoreAdminNativeSession(): Promise<boolean> {
   const native = getAdminNativeSession()
   if (!native) return false
+  // Token native đã hết hạn — không gọi setSession để tránh emit SIGNED_OUT
+  // oan khi Supabase JS không refresh được access_token cũ.
+  const nowSec = Math.floor(Date.now() / 1000)
+  if (native.expiresAt > 0 && native.expiresAt <= nowSec) return false
   try {
     const { data } = await supabase.auth.getSession()
     const webExpires = data.session?.expires_at ?? 0

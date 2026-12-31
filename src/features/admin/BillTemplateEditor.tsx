@@ -319,40 +319,9 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
                 >
                   <GripVertical size={18} aria-hidden="true" />
                 </button>
-                <span className="admin-bill-template__section-index" aria-hidden="true">
-                  {index + 1}
-                </span>
-                <span className="admin-bill-template__section-label">
-                  {label}
-                  {isHidden ? <span className="admin-bill-template__section-hidden"> · Ẩn</span> : null}
-                </span>
-                <span className="admin-bill-template__section-actions">
-                  <button
-                    type="button"
-                    className="button button--ghost button--sm"
-                    aria-label={`Tuỳ chỉnh ${label}`}
-                    title={`Tuỳ chỉnh ${label}`}
-                    aria-expanded={isExpanded}
-                    aria-controls={`${baseLabel}-custom`}
-                    onClick={() => setExpandedId((cur) => (cur === id ? null : id))}
-                  >
-                    <SlidersHorizontal size={16} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--sm"
-                    aria-label={isHidden ? `Hiện ${label}` : `Ẩn ${label}`}
-                    title={isHidden ? `Hiện ${label}` : `Ẩn ${label}`}
-                    aria-pressed={isHidden}
-                    onClick={() =>
-                      onChange((prev) => ({
-                        ...prev,
-                        hidden: toggleSectionHidden(prev.hidden, id),
-                      }))
-                    }
-                  >
-                    {isHidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
-                  </button>
+                {/* Nút ↑↓ đặt ngay cạnh grip, tách biệt khỏi nhóm Tuỳ chỉnh/Ẩn/Hiện
+                    để tránh chạm nhầm khi mở panel tuỳ chỉnh. */}
+                <span className="admin-bill-template__section-move">
                   <button
                     type="button"
                     className="button button--ghost button--sm"
@@ -382,6 +351,42 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
                     }
                   >
                     <ChevronDown size={16} aria-hidden="true" />
+                  </button>
+                </span>
+                <span className="admin-bill-template__section-index" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <span className="admin-bill-template__section-label">
+                  {label}
+                  {isHidden ? <span className="admin-bill-template__section-hidden"> · Ẩn</span> : null}
+                </span>
+                {/* Nhóm Tuỳ chỉnh + Ẩn/Hiện — tách biệt bằng khoảng cách đủ lớn. */}
+                <span className="admin-bill-template__section-actions">
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    aria-label={isHidden ? `Hiện ${label}` : `Ẩn ${label}`}
+                    title={isHidden ? `Hiện ${label}` : `Ẩn ${label}`}
+                    aria-pressed={isHidden}
+                    onClick={() =>
+                      onChange((prev) => ({
+                        ...prev,
+                        hidden: toggleSectionHidden(prev.hidden, id),
+                      }))
+                    }
+                  >
+                    {isHidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    aria-label={`Tuỳ chỉnh ${label}`}
+                    title={`Tuỳ chỉnh ${label}`}
+                    aria-expanded={isExpanded}
+                    aria-controls={`${baseLabel}-custom`}
+                    onClick={() => setExpandedId((cur) => (cur === id ? null : id))}
+                  >
+                    <SlidersHorizontal size={16} aria-hidden="true" />
                   </button>
                 </span>
 

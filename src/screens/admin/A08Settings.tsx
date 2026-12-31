@@ -63,9 +63,9 @@ function parseInput(field: SettingField, raw: string): Json {
   if (field.kind === 'number') {
     if (raw.trim() === '') return null
     const value = Number(raw)
-    if (Number.isNaN(value)) throw new Error(`“${field.label}” phải là số.`)
+    if (Number.isNaN(value)) throw new Error(`"${field.label}" phải là số.`)
     if (field.min !== undefined && value < field.min) {
-      throw new Error(`“${field.label}” không được nhỏ hơn ${field.min}.`)
+      throw new Error(`"${field.label}" không được nhỏ hơn ${field.min}.`)
     }
     return value
   }
@@ -84,7 +84,13 @@ export function A08Settings() {
   const [reloadKey, setReloadKey] = useState(0)
   const [message, setMessage] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
+  // Trạng thái mở/đóng từng mục lớn trong trang Cấu hình.
   const [hoursOpen, setHoursOpen] = useState(false)
+  const [billOpen, setBillOpen] = useState(false)
+  const [printOpen, setPrintOpen] = useState(false)
+  const [androidOpen, setAndroidOpen] = useState(false)
+  const [pushOpen, setPushOpen] = useState(false)
+  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({})
   const [billTemplate, setBillTemplate] = useState<BillTemplate>(() => ({
     ...DEFAULT_BILL_TEMPLATE,
     sections: [...DEFAULT_BILL_TEMPLATE.sections],
@@ -182,14 +188,14 @@ export function A08Settings() {
   }, [reloadKey])
 
   async function saveField(field: SettingField) {
-    if (field.risky && !window.confirm(`Bạn chắc chắn muốn thay đổi “${field.label}”?`)) return
+    if (field.risky && !window.confirm(`Bạn chắc chắn muốn thay đổi "${field.label}"?`)) return
     setError(null)
     setMessage(null)
     setSavingKey(field.key)
     try {
       const value = parseInput(field, drafts[field.key] ?? '')
       await saveSettingValue(field.key, value)
-      const msg = `Đã lưu “${field.label}”.`
+      const msg = `Đã lưu "${field.label}".`
       setMessage(msg)
       notifySuccess(msg)
     } catch (err) {
@@ -310,12 +316,13 @@ export function A08Settings() {
         >
           <OperationsPanel onChanged={() => setReloadKey((key) => key + 1)} />
 
+          {/* Giờ mở cửa */}
           <button
             type="button"
             className="admin-subheading admin-collapse__toggle"
             aria-expanded={hoursOpen}
             aria-controls="admin-opening-hours"
-            onClick={() => setHoursOpen((open) => !open)}
+            onClick={() => setHoursOpen((o) => !o)}
           >
             <span>Giờ mở cửa</span>
             <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
@@ -372,238 +379,298 @@ export function A08Settings() {
             })}
           </div>
 
+          {/* Mẫu hoá đơn */}
           <div className="admin-panel admin-bill-template" style={{ marginBottom: 'var(--space-4)' }}>
-            <p className="admin-subheading">Mẫu hoá đơn</p>
-            <p className="admin-field__hint">
-              Thông tin quán trên đầu hoá đơn, lời cảm ơn cuối bill, kích thước ảnh in và thứ tự
-              khối (kéo thả để sắp xếp, xem trước ngay bên cạnh).
-            </p>
-            <BillTemplateEditor value={billTemplate} onChange={setBillTemplate} />
-
-            <div className="admin-actions">
-              <button
-                type="button"
-                className="button button--primary"
-                disabled={savingKey === BILL_TEMPLATE_KEY}
-                onClick={() => void saveBill()}
-              >
-                {savingKey === BILL_TEMPLATE_KEY ? 'Đang lưu…' : 'Lưu mẫu hoá đơn'}
-              </button>
-            </div>
-          </div>
-
-          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
-            <p className="admin-subheading">Hình thức in hoá đơn</p>
-            <p className="admin-field__hint">
-              Hình thức in lưu trong cấu hình quán (DB). Tự động chỉ mở đúng app in đã chọn tới
-              màn hình chỉnh sửa ảnh — không tự bấm in. Nếu app chưa cài hoặc không mở được, app
-              sẽ tự quay về bảng chia sẻ (thủ công).
-            </p>
-            <div role="radiogroup" aria-label="Hình thức in">
-              <label
-                className="admin-field-row"
-                style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-2)', cursor: 'pointer' }}
-              >
-                <input
-                  type="radio"
-                  name="print-mode"
-                  value="manual"
-                  checked={printMode === 'manual'}
-                  disabled={savingKey === PRINT_MODE_KEY}
-                  onChange={() => void changePrintMode('manual')}
-                />
-                <span>Thủ công — hiển thị bảng chia sẻ để chọn app (mặc định)</span>
-              </label>
-              <label
-                className="admin-field-row"
-                style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-1)', cursor: 'pointer' }}
-              >
-                <input
-                  type="radio"
-                  name="print-mode"
-                  value="auto"
-                  checked={printMode === 'auto'}
-                  disabled={savingKey === PRINT_MODE_KEY}
-                  onChange={() => void changePrintMode('auto')}
-                />
-                <span>Tự động — mở thẳng app in đã chọn</span>
-              </label>
-            </div>
-            {printMode === 'auto' ? (
-              <div
-                role="radiogroup"
-                aria-label="Ứng dụng in"
-                style={{ marginTop: 'var(--space-2)' }}
-              >
-                <p className="admin-field__hint">
-                  Ứng dụng in tự động (chỉ lưu trên thiết bị này):
-                </p>
-                {PRINT_APPS.map((app) => (
-                  <label
-                    key={app.key}
-                    className="admin-field-row"
-                    style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-1)', cursor: 'pointer' }}
-                  >
-                    <input
-                      type="radio"
-                      name="print-app"
-                      value={app.key}
-                      checked={printApp === app.key}
-                      onChange={() => setPrintAppState(setPrintApp(app.key))}
-                    />
-                    <span>{app.label}</span>
-                  </label>
-                ))}
-                {printApp === 'hereprint' ? (
-                  <p className="admin-field__hint">
-                    HerePrint bắt buộc kết nối máy in trước khi vào màn hình chỉnh sửa ảnh; nếu chưa
-                    kết nối, app sẽ dừng ở màn hình kết nối máy in.
-                  </p>
-                ) : null}
+            <button
+              type="button"
+              className="admin-subheading admin-collapse__toggle"
+              aria-expanded={billOpen}
+              aria-controls="admin-bill-template-body"
+              onClick={() => setBillOpen((o) => !o)}
+            >
+              <span>Mẫu hoá đơn</span>
+              <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
+            </button>
+            <div id="admin-bill-template-body" hidden={!billOpen}>
+              <p className="admin-field__hint">
+                Thông tin quán trên đầu hoá đơn, lời cảm ơn cuối bill, kích thước ảnh in và thứ tự
+                khối (kéo thả để sắp xếp, xem trước ngay bên cạnh).
+              </p>
+              <BillTemplateEditor value={billTemplate} onChange={setBillTemplate} />
+              <div className="admin-actions">
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={savingKey === BILL_TEMPLATE_KEY}
+                  onClick={() => void saveBill()}
+                >
+                  {savingKey === BILL_TEMPLATE_KEY ? 'Đang lưu…' : 'Lưu mẫu hoá đơn'}
+                </button>
               </div>
-            ) : null}
-            <p className="admin-field__hint">
-              Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt. Tạm thời chế độ Tự động
-              và lựa chọn app cũng mở bảng chia sẻ để chọn app (chờ hoàn thiện mở thẳng tới màn
-              hình chỉnh sửa ảnh cho app in cold-start). Công tắc “Tự động in trong Aiyin” ở mục
-              “Ứng dụng Android” vẫn là tuỳ chọn riêng (mặc định tắt).
-            </p>
+            </div>
           </div>
 
+          {/* Hình thức in hoá đơn */}
           <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
-            <p className="admin-subheading">Ứng dụng Android</p>
-            {appInfo ? (
-              <>
-                <p className="admin-field__hint">
-                  Phiên bản {appInfo.versionName} (mã {appInfo.versionCode}). Ứng dụng tự kiểm tra
-                  bản mới khi mở; bấm nút để kiểm tra ngay.
-                </p>
-                <div className="admin-actions">
-                  <button
-                    type="button"
-                    className="button button--secondary"
-                    onClick={() => checkAdminAppUpdate()}
-                  >
-                    Kiểm tra cập nhật
-                  </button>
-                </div>
+            <button
+              type="button"
+              className="admin-subheading admin-collapse__toggle"
+              aria-expanded={printOpen}
+              aria-controls="admin-print-body"
+              onClick={() => setPrintOpen((o) => !o)}
+            >
+              <span>Hình thức in hoá đơn</span>
+              <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
+            </button>
+            <div id="admin-print-body" hidden={!printOpen}>
+              <p className="admin-field__hint">
+                Hình thức in lưu trong cấu hình quán (DB). Tự động chỉ mở đúng app in đã chọn tới
+                màn hình chỉnh sửa ảnh — không tự bấm in. Nếu app chưa cài hoặc không mở được, app
+                sẽ tự quay về bảng chia sẻ (thủ công).
+              </p>
+              <div role="radiogroup" aria-label="Hình thức in">
                 <label
                   className="admin-field-row"
-                  style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
+                  style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-2)', cursor: 'pointer' }}
                 >
                   <input
-                    type="checkbox"
-                    checked={autoPrintEnabled}
-                    onChange={(event) => {
-                      const next = event.target.checked
-                      setAutoPrintEnabled(next)
-                      setAdminAutoPrintEnabled(next)
-                    }}
+                    type="radio"
+                    name="print-mode"
+                    value="manual"
+                    checked={printMode === 'manual'}
+                    disabled={savingKey === PRINT_MODE_KEY}
+                    onChange={() => void changePrintMode('manual')}
                   />
-                  <span>Tự động in trong Aiyin</span>
+                  <span>Thủ công — hiển thị bảng chia sẻ để chọn app (mặc định)</span>
                 </label>
-                <p className="admin-field__hint">
-                  Mặc định tắt. Khi bật, bấm “In bill” sẽ tự mở Aiyin và tự bấm In → Lập tức in (độ
-                  đậm 2) — cần bật Cài đặt → Trợ năng → “Tự động in hoá đơn”. Tắt để tránh ảnh hưởng
-                  ứng dụng ngân hàng.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="admin-field__hint">
-                  Tải APK quản trị để cài trên điện thoại Android (mở trong trình duyệt điện thoại
-                  rồi cho phép cài ứng dụng không rõ nguồn). Tự động in trong Aiyin cần bật Trợ
-                  năng → “Tự động in hoá đơn”.
-                </p>
-                <div className="admin-actions">
-                  <a
-                    className="button button--primary"
-                    href="/admin-app/nhungocho-admin.apk"
-                    download="nhungocho-admin.apk"
-                  >
-                    Tải APK quản trị
-                  </a>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
-            <p className="admin-subheading">Thông báo đẩy (admin)</p>
-            {appInfo ? (
-              <>
-                <p className="admin-field__hint">
-                  Báo đơn mới/request, nhắc duyệt request mỗi 10 phút, khách đồng ý hoặc từ chối
-                  đề xuất và tin nhắn khách — kể cả khi đóng ứng dụng (dịch vụ nền của app). Mặc
-                  định tắt.
-                </p>
                 <label
                   className="admin-field-row"
-                  style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
+                  style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-1)', cursor: 'pointer' }}
                 >
                   <input
-                    type="checkbox"
-                    checked={nativeNotifEnabled}
-                    disabled={nativeNotifBusy}
-                    onChange={(event) => void toggleNativeNotifications(event.target.checked)}
+                    type="radio"
+                    name="print-mode"
+                    value="auto"
+                    checked={printMode === 'auto'}
+                    disabled={savingKey === PRINT_MODE_KEY}
+                    onChange={() => void changePrintMode('auto')}
                   />
-                  <span>Thông báo đơn mới &amp; tin nhắn khách</span>
+                  <span>Tự động — mở thẳng app in đã chọn</span>
                 </label>
-                {nativeNotifMessage ? (
-                  <p className="admin-form-message" role="status">
-                    {nativeNotifMessage}
+              </div>
+              {printMode === 'auto' ? (
+                <div
+                  role="radiogroup"
+                  aria-label="Ứng dụng in"
+                  style={{ marginTop: 'var(--space-2)' }}
+                >
+                  <p className="admin-field__hint">
+                    Ứng dụng in tự động (chỉ lưu trên thiết bị này):
                   </p>
-                ) : null}
-                <p className="admin-field__hint">
-                  Lần đầu bật, Android sẽ hỏi quyền thông báo (Android 13+). Nếu không nhận được
-                  khi đóng app, hãy cho phép ứng dụng chạy nền/tắt tối ưu pin (ColorOS) và kiểm
-                  tra cài đặt thông báo.
-                </p>
-                <div className="admin-actions">
-                  <button
-                    type="button"
-                    className="button button--secondary"
-                    onClick={() => {
-                      openAdminNotificationSettings()
-                    }}
-                  >
-                    Mở cài đặt thông báo
-                  </button>
+                  {PRINT_APPS.map((app) => (
+                    <label
+                      key={app.key}
+                      className="admin-field-row"
+                      style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-1)', cursor: 'pointer' }}
+                    >
+                      <input
+                        type="radio"
+                        name="print-app"
+                        value={app.key}
+                        checked={printApp === app.key}
+                        onChange={() => setPrintAppState(setPrintApp(app.key))}
+                      />
+                      <span>{app.label}</span>
+                    </label>
+                  ))}
+                  {printApp === 'hereprint' ? (
+                    <p className="admin-field__hint">
+                      HerePrint bắt buộc kết nối máy in trước khi vào màn hình chỉnh sửa ảnh; nếu
+                      chưa kết nối, app sẽ dừng ở màn hình kết nối máy in.
+                    </p>
+                  ) : null}
                 </div>
-              </>
-            ) : (
-              <>
-                <p className="admin-field__hint">
-                  Bật để nhận thông báo hệ thống (Android) khi có đơn mới hoặc tin nhắn mới, kể cả khi đóng tab.
-                </p>
-                {adminPushSupported ? (
-                  <div className="admin-field-row">
+              ) : null}
+              <p className="admin-field__hint">
+                Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt. Tạm thời chế độ Tự
+                động và lựa chọn app cũng mở bảng chia sẻ để chọn app (chờ hoàn thiện mở thẳng
+                tới màn hình chỉnh sửa ảnh cho app in cold-start). Công tắc "Tự động in trong
+                Aiyin" ở mục "Ứng dụng Android" vẫn là tuỳ chọn riêng (mặc định tắt).
+              </p>
+            </div>
+          </div>
+
+          {/* Ứng dụng Android */}
+          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+            <button
+              type="button"
+              className="admin-subheading admin-collapse__toggle"
+              aria-expanded={androidOpen}
+              aria-controls="admin-android-body"
+              onClick={() => setAndroidOpen((o) => !o)}
+            >
+              <span>Ứng dụng Android</span>
+              <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
+            </button>
+            <div id="admin-android-body" hidden={!androidOpen}>
+              {appInfo ? (
+                <>
+                  <p className="admin-field__hint">
+                    Phiên bản {appInfo.versionName} (mã {appInfo.versionCode}). Ứng dụng tự kiểm
+                    tra bản mới khi mở; bấm nút để kiểm tra ngay.
+                  </p>
+                  <div className="admin-actions">
                     <button
                       type="button"
-                      className={`button ${adminPushSubscribed ? 'button--secondary' : 'button--primary'}`}
-                      onClick={() => void toggleAdminPush()}
-                      disabled={adminPushBusy}
+                      className="button button--secondary"
+                      onClick={() => checkAdminAppUpdate()}
                     >
-                      {adminPushBusy ? 'Đang xử lý…' : adminPushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
+                      Kiểm tra cập nhật
                     </button>
-                    {adminPushMessage ? <p className="admin-form-message" role="status">{adminPushMessage}</p> : null}
                   </div>
-                ) : (
-                  <p className="admin-field__hint">Thiết bị/trình duyệt không hỗ trợ thông báo đẩy.</p>
-                )}
-              </>
-            )}
+                  <label
+                    className="admin-field-row"
+                    style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={autoPrintEnabled}
+                      onChange={(event) => {
+                        const next = event.target.checked
+                        setAutoPrintEnabled(next)
+                        setAdminAutoPrintEnabled(next)
+                      }}
+                    />
+                    <span>Tự động in trong Aiyin</span>
+                  </label>
+                  <p className="admin-field__hint">
+                    Mặc định tắt. Khi bật, bấm "In bill" sẽ tự mở Aiyin và tự bấm In → Lập tức in
+                    (độ đậm 2) — cần bật Cài đặt → Trợ năng → "Tự động in hoá đơn". Tắt để tránh
+                    ảnh hưởng ứng dụng ngân hàng.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="admin-field__hint">
+                    Tải APK quản trị để cài trên điện thoại Android (mở trong trình duyệt điện
+                    thoại rồi cho phép cài ứng dụng không rõ nguồn). Tự động in trong Aiyin cần
+                    bật Trợ năng → "Tự động in hoá đơn".
+                  </p>
+                  <div className="admin-actions">
+                    <a
+                      className="button button--primary"
+                      href="/admin-app/nhungocho-admin.apk"
+                      download="nhungocho-admin.apk"
+                    >
+                      Tải APK quản trị
+                    </a>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
+          {/* Thông báo đẩy */}
+          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+            <button
+              type="button"
+              className="admin-subheading admin-collapse__toggle"
+              aria-expanded={pushOpen}
+              aria-controls="admin-push-body"
+              onClick={() => setPushOpen((o) => !o)}
+            >
+              <span>Thông báo đẩy (admin)</span>
+              <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
+            </button>
+            <div id="admin-push-body" hidden={!pushOpen}>
+              {appInfo ? (
+                <>
+                  <p className="admin-field__hint">
+                    Báo đơn mới/request, nhắc duyệt request mỗi 10 phút, khách đồng ý hoặc từ
+                    chối đề xuất và tin nhắn khách — kể cả khi đóng ứng dụng (dịch vụ nền của
+                    app). Mặc định tắt.
+                  </p>
+                  <label
+                    className="admin-field-row"
+                    style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={nativeNotifEnabled}
+                      disabled={nativeNotifBusy}
+                      onChange={(event) => void toggleNativeNotifications(event.target.checked)}
+                    />
+                    <span>Thông báo đơn mới &amp; tin nhắn khách</span>
+                  </label>
+                  {nativeNotifMessage ? (
+                    <p className="admin-form-message" role="status">
+                      {nativeNotifMessage}
+                    </p>
+                  ) : null}
+                  <p className="admin-field__hint">
+                    Lần đầu bật, Android sẽ hỏi quyền thông báo (Android 13+). Nếu không nhận
+                    được khi đóng app, hãy cho phép ứng dụng chạy nền/tắt tối ưu pin (ColorOS) và
+                    kiểm tra cài đặt thông báo.
+                  </p>
+                  <div className="admin-actions">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => { openAdminNotificationSettings() }}
+                    >
+                      Mở cài đặt thông báo
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="admin-field__hint">
+                    Bật để nhận thông báo hệ thống (Android) khi có đơn mới hoặc tin nhắn mới, kể
+                    cả khi đóng tab.
+                  </p>
+                  {adminPushSupported ? (
+                    <div className="admin-field-row">
+                      <button
+                        type="button"
+                        className={`button ${adminPushSubscribed ? 'button--secondary' : 'button--primary'}`}
+                        onClick={() => void toggleAdminPush()}
+                        disabled={adminPushBusy}
+                      >
+                        {adminPushBusy ? 'Đang xử lý…' : adminPushSubscribed ? 'Tắt thông báo đẩy' : 'Bật thông báo đẩy'}
+                      </button>
+                      {adminPushMessage ? <p className="admin-form-message" role="status">{adminPushMessage}</p> : null}
+                    </div>
+                  ) : (
+                    <p className="admin-field__hint">Thiết bị/trình duyệt không hỗ trợ thông báo đẩy.</p>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Các nhóm cấu hình từ DB */}
           {SETTING_GROUPS.map((group) => {
             const rows = group.fields
               .map((field) => settings.find((row) => row.key === field.key))
               .filter((row): row is SettingRow => Boolean(row))
             if (rows.length === 0) return null
+            const isOpen = groupOpen[group.title] ?? false
+            const groupId = `admin-group-${group.title.replace(/\s+/g, '-').toLowerCase()}`
             return (
               <div key={group.title}>
-                <p className="admin-subheading">{group.title}</p>
-                <div className="admin-list">
+                <button
+                  type="button"
+                  className="admin-subheading admin-collapse__toggle"
+                  aria-expanded={isOpen}
+                  aria-controls={groupId}
+                  onClick={() =>
+                    setGroupOpen((prev) => ({ ...prev, [group.title]: !prev[group.title] }))
+                  }
+                >
+                  <span>{group.title}</span>
+                  <ChevronDown className="admin-collapse__chevron" aria-hidden="true" />
+                </button>
+                <div className="admin-list" id={groupId} hidden={!isOpen}>
                   {group.fields.map((field) => {
                     const row = settings.find((setting) => setting.key === field.key)
                     if (!row) return null

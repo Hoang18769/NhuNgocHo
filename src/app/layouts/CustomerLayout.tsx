@@ -106,7 +106,19 @@ export function CustomerLayout() {
       void load()
     }
     void load()
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      // TOKEN_REFRESHED và USER_UPDATED không ảnh hưởng đến trạng thái đăng nhập;
+      // gọi load() lúc token đang refresh gây race: getSession() trả rỗng tạm thời
+      // → customerId bị reset → flash "phiên hết hạn".
+      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return
+      if (event === 'SIGNED_OUT') {
+        if (!cancelled) {
+          setCustomerId(null)
+          setMustChangePin(false)
+          setAuthLoaded(true)
+        }
+        return
+      }
       void load()
     })
     window.addEventListener(CUSTOMER_UPDATED_EVENT, onCustomerUpdated)

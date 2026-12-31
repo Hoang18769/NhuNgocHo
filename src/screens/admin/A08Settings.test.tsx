@@ -174,6 +174,9 @@ describe('A08Settings — FR-40/FR-41', () => {
   it('trên trình duyệt/PWA có nút tải APK quản trị trong Cấu hình', async () => {
     fetchShopSettings.mockResolvedValue(makeSettings())
     renderSettings()
+    // Mục "Ứng dụng Android" mặc định thu gọn — bấm mở trước.
+    const toggle = await screen.findByRole('button', { name: /Ứng dụng Android/ })
+    fireEvent.click(toggle)
     const link = await screen.findByRole('link', { name: 'Tải APK quản trị' })
     expect(link).toHaveAttribute('href', '/admin-app/nhungocho-admin.apk')
     expect(link).toHaveAttribute('download')
@@ -194,6 +197,9 @@ describe('A08Settings — FR-40/FR-41', () => {
       openNotificationSettings,
     }
     renderSettings()
+    // Mục "Thông báo đẩy (admin)" mặc định thu gọn — bấm mở trước.
+    const pushToggle = await screen.findByRole('button', { name: /Thông báo đẩy/ })
+    fireEvent.click(pushToggle)
     const checkbox = await screen.findByRole('checkbox', { name: /Thông báo đơn mới/ })
     expect(checkbox).not.toBeChecked()
     fireEvent.click(checkbox)
@@ -207,6 +213,9 @@ describe('A08Settings — FR-40/FR-41', () => {
   it('hình thức in mặc định thủ công; chọn tự động lưu DB, chọn app lưu localStorage', async () => {
     fetchShopSettings.mockResolvedValue(makeSettings())
     renderSettings()
+    // Mục "Hình thức in hoá đơn" mặc định thu gọn — bấm mở trước.
+    const printToggle = await screen.findByRole('button', { name: /Hình thức in hoá đơn/ })
+    fireEvent.click(printToggle)
     await screen.findByText('Hình thức in hoá đơn')
     const manual = screen.getByRole('radio', { name: /Thủ công/ })
     const auto = screen.getByRole('radio', { name: /Tự động/ })
@@ -235,6 +244,9 @@ describe('A08Settings — FR-40/FR-41', () => {
       { key: 'print_mode', value: 'auto', description: '' } as unknown as SettingRow,
     ])
     renderSettings()
+    // Mục "Hình thức in hoá đơn" mặc định thu gọn — bấm mở trước.
+    const printToggle = await screen.findByRole('button', { name: /Hình thức in hoá đơn/ })
+    fireEvent.click(printToggle)
     const auto = await screen.findByRole('radio', { name: /Tự động/ })
     expect(auto).toBeChecked()
     expect(screen.getByRole('radio', { name: 'HerePrint' })).toBeChecked()
@@ -259,8 +271,11 @@ describe('A08Settings — mẫu hoá đơn (FR-51, D-67)', () => {
     fetchShopSettings.mockResolvedValue([...makeSettings(), BILL_ROW])
     renderSettings()
 
-    expect(await screen.findByText('Mẫu hoá đơn')).toBeTruthy()
-    expect(screen.getByLabelText('Tên quán')).toHaveValue('Quán Giả')
+    // Mục "Mẫu hoá đơn" mặc định thu gọn — bấm mở trước.
+    const billToggle = await screen.findByRole('button', { name: /Mẫu hoá đơn/ })
+    fireEvent.click(billToggle)
+
+    expect(await screen.findByLabelText('Tên quán')).toHaveValue('Quán Giả')
     expect(screen.getByLabelText('Địa chỉ quán')).toHaveValue('1 Đường Giả')
     expect(screen.getByRole('button', { name: 'Vừa' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByAltText('Xem trước hoá đơn')).toBeTruthy()
