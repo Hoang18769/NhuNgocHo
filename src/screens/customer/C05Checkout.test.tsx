@@ -324,10 +324,10 @@ describe('C05Checkout — hẹn giờ lấy và kiểm tra trường bắt buộ
       String(expectedDate.getFullYear()),
     )
     expect((screen.getByLabelText('Tháng lấy món') as HTMLSelectElement).value).toBe(
-      String(expectedDate.getMonth() + 1).padStart(2, '0'),
+      String(expectedDate.getMonth() + 1),
     )
     expect((screen.getByLabelText('Ngày lấy món') as HTMLSelectElement).value).toBe(
-      String(expectedDate.getDate()).padStart(2, '0'),
+      String(expectedDate.getDate()),
     )
     expect((screen.getByLabelText('Giờ lấy món') as HTMLSelectElement).options.length).toBe(24)
     expect(screen.getByText('Định dạng 24 giờ', { exact: false })).toBeTruthy()

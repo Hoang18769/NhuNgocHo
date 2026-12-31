@@ -1,9 +1,9 @@
 {
-  "versionCode": 8,
-  "versionName": "1.0.7",
+  "versionCode": 9,
+  "versionName": "1.0.8",
   "apkUrl": "/admin-app/nhungocho-admin.apk",
-  "sha256": "29f33050bfd5efd2a12750d52228c4c2bc5c0156652e57071e90d1a01d03f29b",
-  "size": 73800,
-  "publishedAt": "2026-12-31T02:24:03.661Z",
-  "notes": "Ẩn thông báo thường trực của dịch vụ theo dõi đơn (kênh ẩn tối thiểu), tối ưu giao diện giỏ hàng và tuỳ chỉnh hoá đơn."
+  "sha256": "a26717bd4a539709796cfc20f9b96c80bb72a065b52aa0b7b323eebba8ff169d",
+  "size": 73796,
+  "publishedAt": "2026-12-31T17:36:45.368Z",
+  "notes": "Bản 1.0.8 đồng nhất package và chữ ký debug & release để cập nhật đè, không tạo app mới. Nếu máy còn bản debug cũ (.debug) hãy gỡ một lần."
 }
