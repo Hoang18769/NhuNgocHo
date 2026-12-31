@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Trash2, X } from 'lucide-react'
 import { formatVnd } from '@/lib/money'
@@ -55,6 +55,16 @@ export function ReceiptPanel({
   } = useCart()
   const isDelivery = orderType === 'delivery'
   const receiptRef = useRef<HTMLElement>(null)
+  const orderNoteRef = useRef<HTMLTextAreaElement>(null)
+
+  // Ghi chú đơn tự giãn theo nội dung, co lại khi xoá bớt; không mở rộng sẵn.
+  useLayoutEffect(() => {
+    const textarea = orderNoteRef.current
+    if (!textarea) return
+    textarea.style.height = 'auto'
+    const next = textarea.scrollHeight > 0 ? Math.min(textarea.scrollHeight, 160) : 0
+    textarea.style.height = next > 0 ? `${next}px` : ''
+  }, [orderNote, open, lines.length])
 
   // Mở lại giỏ là kiểm lại với server (spec C-04: R-27).
   useEffect(() => {
@@ -167,8 +177,6 @@ export function ReceiptPanel({
                   <span className="receipt__cols-amt">TIỀN</span>
                   <span />
                 </div>
-                <div className="receipt__rule receipt__rule--dashed" />
-
                 <div className="receipt__items">
                   {lines.map((line) => {
                     const check = checks[line.key]
@@ -247,21 +255,17 @@ export function ReceiptPanel({
                   })}
                 </div>
 
-                <div className="receipt__rule receipt__rule--dashed" />
-
                 {/* Ghi chú chung của đơn (spec C-04) — khác ghi chú từng món. */}
                 <label className="receipt__order-note">
                   <span>Ghi chú cho đơn</span>
                   <textarea
+                    ref={orderNoteRef}
                     maxLength={200}
-                    rows={2}
-                    placeholder="Ví dụ: giao trước 12h, gọi trước khi tới…"
+                    rows={1}
                     value={orderNote}
                     onChange={(event) => setOrderNote(event.target.value)}
                   />
                 </label>
-
-                <div className="receipt__rule receipt__rule--dashed" />
 
                 {/* Phí ship: quán báo sau, không hiện số (spec C-04). */}
                 {isDelivery ? (
@@ -287,7 +291,6 @@ export function ReceiptPanel({
             )}
 
             <p className="receipt__thanks">CẢM ƠN QUÝ KHÁCH!</p>
-            <div className="receipt__barcode" aria-hidden="true" />
           </div>
 
           {/* Footer cố định (ngoài vùng cuộn): tạm tính, ghi chú giá tham khảo, CTA. */}

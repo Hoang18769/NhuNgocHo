@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BILL_FONT_SCALE_MAX,
+  BILL_FONT_SCALE_MIN,
   BILL_SECTIONS,
   DEFAULT_BILL_TEMPLATE,
+  defaultBlockConfig,
+  getBlockConfig,
   moveSection,
   parseBillTemplate,
   reorderSections,
+  resetBlockConfig,
   sectionLabel,
   toggleSectionHidden,
+  updateBlockConfig,
 } from './billTemplate'
 
 describe('parseBillTemplate (FR-51)', () => {
@@ -78,6 +84,83 @@ describe('moveSection', () => {
     for (const section of BILL_SECTIONS) {
       expect(sectionLabel(section.id)).toBe(section.label)
     }
+  })
+})
+
+describe('tuỳ chỉnh sâu từng khối (FR-51, D-76)', () => {
+  it('dữ liệu cũ chưa có blocks vẫn dùng mặc định cho mọi khối', () => {
+    const template = parseBillTemplate({ shopName: 'Quán Giả' })
+    expect(template.blocks).toEqual(DEFAULT_BILL_TEMPLATE.blocks)
+    for (const section of BILL_SECTIONS) {
+      expect(getBlockConfig(template, section.id)).toEqual(defaultBlockConfig(section.id))
+    }
+  })
+
+  it('đọc blocks hợp lệ: giữ tiêu đề/nhãn/trường, kẹp cỡ chữ, bỏ căn lề khối không hỗ trợ', () => {
+    const template = parseBillTemplate({
+      blocks: {
+        order: {
+          title: ' ĐƠN HÀNG ',
+          align: 'right',
+          fontScale: 1.2,
+          fields: { code: false, type: true, unknown: false },
+          labels: { codePrefix: 'Số', createdPrefix: '', unknown: 'x' },
+        },
+        items: { align: 'right', fontScale: 99, fields: { detail: false } },
+        totals: { fontScale: 0.1 },
+        header: { title: 'Không dùng', align: 'left', labels: { phonePrefix: 'SĐT' } },
+        'khong-co': { title: 'x' },
+      },
+    })
+    const order = getBlockConfig(template, 'order')
+    expect(order.title).toBe(' ĐƠN HÀNG ')
+    expect(order.align).toBe('right')
+    expect(order.fontScale).toBe(1.2)
+    expect(order.fields).toEqual({ code: false, type: true, time: true, created: true })
+    expect(order.labels).toEqual({ codePrefix: 'Số', createdPrefix: '' })
+
+    const items = getBlockConfig(template, 'items')
+    expect(items.align).toBe('left')
+    expect(items.fontScale).toBe(BILL_FONT_SCALE_MAX)
+    expect(items.fields).toEqual({ detail: false, amount: true })
+
+    expect(getBlockConfig(template, 'totals').fontScale).toBe(BILL_FONT_SCALE_MIN)
+    const header = getBlockConfig(template, 'header')
+    expect(header.title).toBe('')
+    expect(header.align).toBe('left')
+    expect(header.labels.phonePrefix).toBe('SĐT')
+    expect(Object.keys(template.blocks)).not.toContain('khong-co')
+  })
+
+  it('updateBlockConfig chỉ đổi khối được chọn và ép ràng buộc; reset trả về mặc định', () => {
+    let template = updateBlockConfig(DEFAULT_BILL_TEMPLATE, 'customer', (block) => ({
+      ...block,
+      title: 'KHÁCH HÀNG',
+      align: 'right',
+      fontScale: 9,
+      fields: { ...block.fields, phone: false },
+      labels: { ...block.labels, customerPrefix: 'Khách hàng' },
+    }))
+    const customer = getBlockConfig(template, 'customer')
+    expect(customer.title).toBe('KHÁCH HÀNG')
+    expect(customer.align).toBe('right')
+    expect(customer.fontScale).toBe(BILL_FONT_SCALE_MAX)
+    expect(customer.fields.phone).toBe(false)
+    expect(customer.fields.name).toBe(true)
+    expect(customer.labels.customerPrefix).toBe('Khách hàng')
+    expect(getBlockConfig(template, 'order')).toEqual(defaultBlockConfig('order'))
+
+    template = updateBlockConfig(template, 'items', (block) => ({
+      ...block,
+      align: 'right',
+      fontScale: 0.75,
+    }))
+    expect(getBlockConfig(template, 'items').align).toBe('left')
+    expect(getBlockConfig(template, 'items').fontScale).toBe(0.75)
+
+    const reset = resetBlockConfig(template, 'customer')
+    expect(getBlockConfig(reset, 'customer')).toEqual(defaultBlockConfig('customer'))
+    expect(getBlockConfig(reset, 'items').fontScale).toBe(0.75)
   })
 })
 

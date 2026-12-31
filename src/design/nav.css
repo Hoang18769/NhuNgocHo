@@ -667,19 +667,13 @@
   margin: var(--space-3) 0;
 }
 
-.receipt__rule--dashed {
-  height: 0;
-  background: none;
-  border-top: 1px dashed var(--neutral-400);
-}
-
 /* Mỗi dòng món: tên · số lượng · giá · xoá trên một hàng ngang.
  * Bề rộng cột số lượng khai một chỗ để header và dòng dữ liệu dùng chung. */
 .receipt {
-  /* Cột số lượng chỉ cần vừa "− 1 +"; cột tiền vừa "25.000đ". Giữ chặt để
+  /* Cột số lượng vừa "− 1 +" với nút 32px; cột tiền vừa "25.000đ". Giữ chặt để
    * nhường chỗ cho tên món. */
-  --receipt-qty-col: 5.25rem;
-  --receipt-amt-col: 5rem;
+  --receipt-qty-col: 5rem;
+  --receipt-amt-col: 4.75rem;
 }
 
 .receipt__item-row {
@@ -715,7 +709,10 @@
 
 .receipt__item {
   padding: var(--space-2) 0;
-  border-bottom: 1px dotted var(--neutral-300);
+}
+
+.receipt__item + .receipt__item {
+  border-top: 1px solid rgb(0 0 0 / 0.06);
 }
 
 .receipt__name {
@@ -762,14 +759,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 0;
 }
 
 .receipt__step {
-  min-width: var(--touch-target);
-  width: var(--touch-target);
-  height: var(--touch-target);
-  min-height: var(--touch-target);
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
   padding: 0;
   border-radius: var(--radius-sm);
   border: 1px solid var(--neutral-300);
@@ -779,6 +776,7 @@
   font-weight: var(--weight-bold);
   line-height: 1;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .receipt__step:hover {
@@ -786,7 +784,7 @@
 }
 
 .receipt__step-value {
-  min-width: 20px;
+  min-width: 16px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-size: var(--text-sm);
@@ -853,15 +851,18 @@
 
 .receipt__order-note textarea {
   width: 100%;
-  min-height: 44px;
+  min-height: 36px;
+  max-height: 160px;
   padding: var(--space-2);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
+  line-height: var(--leading-normal);
   color: var(--neutral-800);
   background: #fff;
-  border: 1px dashed var(--neutral-400);
+  border: 1px solid var(--neutral-300);
   border-radius: var(--radius-sm);
-  /* Không cho kéo giãn: tờ giấy cao cố định, kéo sẽ phá bố cục. */
+  overflow-y: auto;
+  /* Không cho kéo giãn: chiều cao do nội dung tự điều chỉnh. */
   resize: none;
 }
 
@@ -882,7 +883,7 @@
 .receipt__footer {
   flex: none;
   padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: 1px dashed var(--neutral-400);
+  border-top: 1px solid rgb(0 0 0 / 0.08);
   background: #fdfdfa;
 }
 
@@ -896,28 +897,12 @@
 }
 
 .receipt__thanks {
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-4) 0 var(--space-1);
   text-align: center;
   font-size: var(--text-sm);
   letter-spacing: 0.16em;
   font-weight: var(--weight-bold);
   color: var(--neutral-800);
-}
-
-/* Barcode trang trí thuần CSS (không phải mã thật). */
-.receipt__barcode {
-  height: 44px;
-  margin: 0 auto var(--space-2);
-  width: 78%;
-  background-image: repeating-linear-gradient(
-    90deg,
-    var(--neutral-900) 0 2px,
-    transparent 2px 4px,
-    var(--neutral-900) 4px 5px,
-    transparent 5px 8px,
-    var(--neutral-900) 8px 11px,
-    transparent 11px 12px
-  );
 }
 
 /* Nằm trong footer cố định, ngay dưới dòng TẠM TÍNH. */

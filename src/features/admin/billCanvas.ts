@@ -1,14 +1,22 @@
 import { formatVnd } from '@/lib/money'
-import type { BillSectionId, BillSize, BillTemplate } from '@/lib/billTemplate'
+import {
+  getBlockConfig,
+  sectionDefFor,
+  type BillBlockConfig,
+  type BillSectionId,
+  type BillSize,
+  type BillTemplate,
+} from '@/lib/billTemplate'
 import { formatSignedVnd, type BillDoc } from './bill'
 
 /**
- * Vẽ hoá đơn thành ảnh PNG (FR-51, D-67).
+ * Vẽ hoá đơn thành ảnh PNG (FR-51, D-67, D-76).
  *
  * Bố cục dọc gọn: chiều rộng theo 3 mức kích thước, chiều cao theo nội dung;
  * các trường ngắn ghép chung đoạn/ngắt dòng, món chỉ chiếm thêm dòng khi tên
  * hoặc lựa chọn/ghi chú dài. Tách phần tính toán (layoutBill, test được bằng
- * thước đo giả) khỏi phần vẽ canvas thật.
+ * thước đo giả) khỏi phần vẽ canvas thật. Mỗi khối đọc tuỳ chỉnh sâu
+ * (tiêu đề, nhãn, trường bật/tắt, căn lề, hệ số cỡ chữ) từ `template.blocks`.
  */
 
 export type TextMeasurer = (text: string, font: string) => number
@@ -122,30 +130,53 @@ export function wrapText(
   return lines
 }
 
-function sectionHasContent(id: string, doc: BillDoc, template: BillTemplate): boolean {
+/** Trường con có đang bật không (thiếu thì coi như bật, khớp mặc định). */
+function fieldEnabled(block: BillBlockConfig, key: string): boolean {
+  return block.fields[key] !== false
+}
+
+/** Nhãn tuỳ chỉnh; thiếu thì dùng nhãn mặc định (rỗng = cố ý bỏ chữ trước). */
+function labelText(block: BillBlockConfig, key: string, fallback: string): string {
+  const value = block.labels[key]
+  return typeof value === 'string' ? value.trim() : fallback
+}
+
+function sectionHasContent(
+  id: BillSectionId,
+  doc: BillDoc,
+  template: BillTemplate,
+  block: BillBlockConfig,
+): boolean {
+  const def = sectionDefFor(id)
+  const hasTitle = def.supportsTitle && block.title.trim().length > 0
+  const on = (key: string) => fieldEnabled(block, key)
+
   switch (id) {
     case 'header':
       return Boolean(
-        template.shopName.trim() || template.shopAddress.trim() || template.shopPhone.trim(),
+        (on('shopName') && template.shopName.trim()) ||
+          (on('shopAddress') && template.shopAddress.trim()) ||
+          (on('shopPhone') && template.shopPhone.trim()),
       )
     case 'order':
-      return true
+      return hasTitle || on('code') || on('type') || on('time') || on('created')
     case 'customer':
       return Boolean(
-        doc.customerName ||
-          doc.customerPhone ||
-          doc.deliveryRecipient ||
-          doc.deliveryAddress ||
-          doc.locateNote,
+        hasTitle ||
+          (on('name') && doc.customerName) ||
+          (on('phone') && doc.customerPhone) ||
+          (on('recipient') && doc.deliveryRecipient) ||
+          (on('address') && doc.deliveryAddress) ||
+          (on('locateNote') && doc.locateNote),
       )
     case 'items':
       return doc.items.length > 0
     case 'totals':
       return true
     case 'payment':
-      return Boolean(doc.payment.trim())
+      return Boolean(doc.payment.trim() || hasTitle)
     case 'note':
-      return Boolean(doc.note && doc.note.trim())
+      return Boolean((doc.note && doc.note.trim()) || hasTitle)
     case 'footer':
       return Boolean(template.footer.trim())
     default:
@@ -176,12 +207,6 @@ export function layoutBill(
   let y = m.padding
   let drewAny = false
 
-  const fTitle = billFont(700, m.title)
-  const fBody = billFont(400, m.body)
-  const fStrong = billFont(600, m.body)
-  const fBodyBold = billFont(700, m.body)
-  const fSmall = billFont(400, m.small)
-  const fTotal = billFont(700, m.total)
   const lineHeight = (size: number) => size * m.lineHeight
 
   function paragraph(
@@ -219,35 +244,57 @@ export function layoutBill(
 
   for (const rawId of template.sections) {
     if (hidden.has(rawId)) continue
-    if (!sectionHasContent(rawId, doc, template)) continue
+    const def = sectionDefFor(rawId)
+    const block = getBlockConfig(template, rawId)
+    if (!sectionHasContent(rawId, doc, template, block)) continue
     addGap()
     drewAny = true
     const blockTop = y
 
+    const scale = block.fontScale
+    const titleSize = m.title * scale
+    const bodySize = m.body * scale
+    const smallSize = m.small * scale
+    const totalSize = m.total * scale
+    const fTitle = billFont(700, titleSize)
+    const fBody = billFont(400, bodySize)
+    const fStrong = billFont(600, bodySize)
+    const fBodyBold = billFont(700, bodySize)
+    const fSmall = billFont(400, smallSize)
+    const fTotal = billFont(700, totalSize)
+    const align = def.supportsAlign ? block.align : 'left'
+
+    const title = def.supportsTitle ? block.title.trim() : ''
+    if (title) {
+      paragraph(title, { font: fStrong, size: bodySize, color: ink, align })
+    }
+
     switch (rawId) {
       case 'header': {
-        if (template.shopName.trim()) {
+        if (fieldEnabled(block, 'shopName') && template.shopName.trim()) {
           paragraph(template.shopName.trim(), {
             font: fTitle,
-            size: m.title,
+            size: titleSize,
             color: ink,
-            align: 'center',
+            align,
           })
         }
-        if (template.shopAddress.trim()) {
+        if (fieldEnabled(block, 'shopAddress') && template.shopAddress.trim()) {
           paragraph(template.shopAddress.trim(), {
             font: fSmall,
-            size: m.small,
+            size: smallSize,
             color: muted,
-            align: 'center',
+            align,
           })
         }
-        if (template.shopPhone.trim()) {
-          paragraph(`ĐT: ${template.shopPhone.trim()}`, {
+        if (fieldEnabled(block, 'shopPhone') && template.shopPhone.trim()) {
+          const prefix = labelText(block, 'phonePrefix', 'ĐT')
+          const phone = template.shopPhone.trim()
+          paragraph(prefix ? `${prefix}: ${phone}` : phone, {
             font: fSmall,
-            size: m.small,
+            size: smallSize,
             color: muted,
-            align: 'center',
+            align,
           })
         }
         y += 3
@@ -256,48 +303,105 @@ export function layoutBill(
       }
 
       case 'order': {
-        const meta = [
-          `Đơn ${doc.code}`,
-          doc.typeLabel,
-          doc.timeLabel,
-          `Đặt ${doc.createdAt}`,
-        ].filter(Boolean)
-        paragraph(meta.join(' · '), { font: fStrong, size: m.body, color: ink })
+        const meta: string[] = []
+        if (fieldEnabled(block, 'code')) {
+          const prefix = labelText(block, 'codePrefix', 'Đơn')
+          meta.push(prefix ? `${prefix} ${doc.code}` : doc.code)
+        }
+        if (fieldEnabled(block, 'type') && doc.typeLabel) meta.push(doc.typeLabel)
+        if (fieldEnabled(block, 'time') && doc.timeLabel) meta.push(doc.timeLabel)
+        if (fieldEnabled(block, 'created')) {
+          const prefix = labelText(block, 'createdPrefix', 'Đặt')
+          meta.push(prefix ? `${prefix} ${doc.createdAt}` : doc.createdAt)
+        }
+        if (meta.length > 0) {
+          paragraph(meta.join(' · '), { font: fStrong, size: bodySize, color: ink, align })
+        }
         break
       }
 
       case 'customer': {
-        const who = [doc.customerName, doc.customerPhone].filter(Boolean).join(' · ')
-        if (who) paragraph(`Khách: ${who}`, { font: fBody, size: m.body, color: ink })
-        const contact = [doc.customerName, doc.customerPhone].filter(Boolean).join(' · ')
-        if (doc.deliveryRecipient && doc.deliveryRecipient !== contact) {
-          paragraph(`Giao cho: ${doc.deliveryRecipient}`, { font: fBody, size: m.body, color: ink })
+        const whoParts: string[] = []
+        if (fieldEnabled(block, 'name') && doc.customerName) whoParts.push(doc.customerName)
+        if (fieldEnabled(block, 'phone') && doc.customerPhone) whoParts.push(doc.customerPhone)
+        const who = whoParts.join(' · ')
+        if (who) {
+          const prefix = labelText(block, 'customerPrefix', 'Khách')
+          paragraph(prefix ? `${prefix}: ${who}` : who, {
+            font: fBody,
+            size: bodySize,
+            color: ink,
+            align,
+          })
         }
-        if (doc.deliveryAddress || doc.locateNote) {
-          const address = doc.deliveryAddress ? `Đ/c: ${doc.deliveryAddress}` : 'Đ/c: —'
-          const locate = doc.locateNote ? ` (${doc.locateNote})` : ''
-          paragraph(`${address}${locate}`, { font: fBody, size: m.body, color: ink })
+        const contact = [doc.customerName, doc.customerPhone].filter(Boolean).join(' · ')
+        if (
+          fieldEnabled(block, 'recipient') &&
+          doc.deliveryRecipient &&
+          doc.deliveryRecipient !== contact
+        ) {
+          const prefix = labelText(block, 'recipientPrefix', 'Giao cho')
+          paragraph(prefix ? `${prefix}: ${doc.deliveryRecipient}` : doc.deliveryRecipient, {
+            font: fBody,
+            size: bodySize,
+            color: ink,
+            align,
+          })
+        }
+        const addrOn = fieldEnabled(block, 'address')
+        const locateOn = fieldEnabled(block, 'locateNote')
+        const hasAddressLine = (addrOn && Boolean(doc.deliveryAddress)) || (locateOn && Boolean(doc.locateNote))
+        if (hasAddressLine) {
+          if (addrOn) {
+            const prefix = labelText(block, 'addressPrefix', 'Đ/c')
+            const address = doc.deliveryAddress
+              ? prefix
+                ? `${prefix}: ${doc.deliveryAddress}`
+                : doc.deliveryAddress
+              : prefix
+                ? `${prefix}: —`
+                : '—'
+            const locate = locateOn && doc.locateNote ? ` (${doc.locateNote})` : ''
+            paragraph(`${address}${locate}`, {
+              font: fBody,
+              size: bodySize,
+              color: ink,
+              align,
+            })
+          } else if (doc.locateNote) {
+            const prefix = labelText(block, 'locatePrefix', 'Ghi chú tìm nhà')
+            paragraph(prefix ? `${prefix}: ${doc.locateNote}` : doc.locateNote, {
+              font: fBody,
+              size: bodySize,
+              color: ink,
+              align,
+            })
+          }
         }
         break
       }
 
       case 'items': {
-        const amountCol =
-          Math.max(0, ...doc.items.map((item) => measure(formatVnd(item.amount), fBodyBold))) + 8
+        const showAmount = fieldEnabled(block, 'amount')
+        const showDetail = fieldEnabled(block, 'detail')
+        const amountCol = showAmount
+          ? Math.max(0, ...doc.items.map((item) => measure(formatVnd(item.amount), fBodyBold))) + 8
+          : 0
         const nameWidth = Math.max(40, contentWidth - amountCol)
         doc.items.forEach((item, index) => {
           const startY = y
           const nameLines = wrapText(`${item.qty} × ${item.name}`, fStrong, nameWidth, measure)
-          const amountText = formatVnd(item.amount)
-          ops.push({
-            type: 'text',
-            x: right,
-            y: startY,
-            text: amountText,
-            font: fBodyBold,
-            align: 'right',
-            color: ink,
-          })
+          if (showAmount) {
+            ops.push({
+              type: 'text',
+              x: right,
+              y: startY,
+              text: formatVnd(item.amount),
+              font: fBodyBold,
+              align: 'right',
+              color: ink,
+            })
+          }
           for (const line of nameLines) {
             ops.push({
               type: 'text',
@@ -308,10 +412,10 @@ export function layoutBill(
               align: 'left',
               color: ink,
             })
-            y += lineHeight(m.body)
+            y += lineHeight(bodySize)
           }
-          if (item.detail) {
-            paragraph(item.detail, { font: fSmall, size: m.small, color: muted })
+          if (showDetail && item.detail) {
+            paragraph(item.detail, { font: fSmall, size: smallSize, color: muted })
           }
           if (index < doc.items.length - 1) y += 3
         })
@@ -319,27 +423,42 @@ export function layoutBill(
       }
 
       case 'totals': {
-        const rows: { label: string; value: string; kind: 'normal' | 'total' }[] = [
-          { label: 'Tạm tính', value: formatVnd(doc.subtotal), kind: 'normal' },
-        ]
-        if (doc.deliveryFee !== null) {
-          rows.push({ label: 'Phí ship', value: formatVnd(doc.deliveryFee), kind: 'normal' })
-        }
-        for (const adjustment of doc.adjustments) {
+        const rows: { label: string; value: string; kind: 'normal' | 'total' }[] = []
+        if (fieldEnabled(block, 'subtotal')) {
           rows.push({
-            label: adjustment.label,
-            value: formatSignedVnd(adjustment.amount),
+            label: labelText(block, 'subtotal', 'Tạm tính'),
+            value: formatVnd(doc.subtotal),
             kind: 'normal',
           })
         }
-        rows.push({ label: 'Tổng', value: formatVnd(doc.total), kind: 'total' })
+        if (fieldEnabled(block, 'deliveryFee') && doc.deliveryFee !== null) {
+          rows.push({
+            label: labelText(block, 'deliveryFee', 'Phí ship'),
+            value: formatVnd(doc.deliveryFee),
+            kind: 'normal',
+          })
+        }
+        if (fieldEnabled(block, 'adjustments')) {
+          for (const adjustment of doc.adjustments) {
+            rows.push({
+              label: adjustment.label,
+              value: formatSignedVnd(adjustment.amount),
+              kind: 'normal',
+            })
+          }
+        }
+        rows.push({
+          label: labelText(block, 'total', 'Tổng'),
+          value: formatVnd(doc.total),
+          kind: 'total',
+        })
 
         for (const row of rows) {
           if (row.kind === 'total') {
             y += 3
             rule(false)
             y += 4
-            const size = m.total
+            const size = totalSize
             const font = fTotal
             const valueWidth = measure(row.value, font)
             const labelWidth = Math.max(40, contentWidth - valueWidth - 8)
@@ -351,7 +470,7 @@ export function layoutBill(
               y += lineHeight(size)
             }
           } else {
-            const size = m.body
+            const size = bodySize
             const font = fBody
             const valueWidth = measure(row.value, font)
             const labelWidth = Math.max(40, contentWidth - valueWidth - 8)
@@ -369,13 +488,25 @@ export function layoutBill(
       }
 
       case 'payment': {
-        paragraph(`Thanh toán: ${doc.payment}`, { font: fBody, size: m.body, color: ink })
+        const label = labelText(block, 'prefix', 'Thanh toán')
+        paragraph(label ? `${label}: ${doc.payment}` : doc.payment, {
+          font: fBody,
+          size: bodySize,
+          color: ink,
+          align,
+        })
         break
       }
 
       case 'note': {
         if (doc.note) {
-          paragraph(`Ghi chú: ${doc.note}`, { font: fBody, size: m.body, color: ink })
+          const label = labelText(block, 'prefix', 'Ghi chú')
+          paragraph(label ? `${label}: ${doc.note}` : doc.note, {
+            font: fBody,
+            size: bodySize,
+            color: ink,
+            align,
+          })
         }
         break
       }
@@ -386,9 +517,9 @@ export function layoutBill(
         y += 5
         paragraph(template.footer.trim(), {
           font: fSmall,
-          size: m.small,
+          size: smallSize,
           color: muted,
-          align: 'center',
+          align,
         })
         break
       }

@@ -652,12 +652,25 @@ public class NotificationPollingService extends Service {
         messages.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
         manager.createNotificationChannel(messages);
 
-        NotificationChannel service = new NotificationChannel(
-                CHANNEL_SERVICE, "Theo dõi đơn mới", NotificationManager.IMPORTANCE_LOW);
-        service.setDescription("Thông báo thường trực khi bật báo đơn mới trong ứng dụng.");
-        service.setShowBadge(false);
-        service.setSound(null, null);
-        manager.createNotificationChannel(service);
+        // Kênh ẩn tối thiểu: Android bắt buộc foreground service phải có thông báo.
+        // IMPORTANCE_MIN không hiện icon trên thanh trạng thái, không âm/rung; nội dung
+        // để trống + icon trong suốt để gần như không thấy trong khay thông báo.
+        NotificationChannel existing = manager.getNotificationChannel(CHANNEL_SERVICE);
+        if (existing != null && existing.getImportance() != NotificationManager.IMPORTANCE_MIN) {
+            // Kênh cũ tạo với IMPORTANCE_LOW (bản 1.0.4/1.0.5): xoá để áp mức MIN.
+            manager.deleteNotificationChannel(CHANNEL_SERVICE);
+            existing = null;
+        }
+        if (existing == null) {
+            NotificationChannel service = new NotificationChannel(
+                    CHANNEL_SERVICE, "Theo dõi đơn mới", NotificationManager.IMPORTANCE_MIN);
+            service.setDescription("Dịch vụ nền theo dõi đơn mới và tin nhắn khách.");
+            service.setShowBadge(false);
+            service.setSound(null, null);
+            service.enableVibration(false);
+            service.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+            manager.createNotificationChannel(service);
+        }
     }
 
     private static Notification buildOngoingNotification(Context context) {
@@ -669,14 +682,16 @@ public class NotificationPollingService extends Service {
                 open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(context, CHANNEL_SERVICE)
-                .setSmallIcon(R.drawable.ic_stat_notify)
-                .setContentTitle(context.getString(R.string.app_name))
-                .setContentText("Đang theo dõi đơn mới và tin nhắn khách.")
+                .setSmallIcon(R.drawable.ic_stat_silent)
+                .setContentTitle("")
+                .setContentText("")
                 .setContentIntent(pi)
-                .setOngoing(true)
+                .setOngoing(false)
                 .setShowWhen(false)
+                .setOnlyAlertOnce(true)
+                .setPriority(Notification.PRIORITY_MIN)
                 .setCategory(Notification.CATEGORY_SERVICE)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setVisibility(Notification.VISIBILITY_SECRET)
                 .build();
     }
 

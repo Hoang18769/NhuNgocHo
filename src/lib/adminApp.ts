@@ -15,6 +15,7 @@ export type AdminNativeBridge = {
   saveFileBase64?: (base64: string, fileName: string, mime: string) => string | boolean
   getAppInfo?: () => string
   checkUpdate?: () => string | boolean
+  vibrate?: (milliseconds: number) => string | boolean
   getAutoPrintEnabled?: () => string | boolean
   setAutoPrintEnabled?: (enabled: boolean) => string | boolean
   getNotificationsEnabled?: () => string | boolean
@@ -113,6 +114,26 @@ export function checkAdminAppUpdate(): boolean {
     return parseBridgeResult(bridge.checkUpdate()).ok
   } catch {
     return false
+  }
+}
+
+/** Rung nhẹ phản hồi khi giữ/kéo (native ưu tiên; trình duyệt dùng navigator.vibrate). */
+export function vibrateDevice(milliseconds: number): void {
+  const duration = Math.max(1, Math.min(200, Math.round(milliseconds)))
+  const bridge = getAdminNativeBridge()
+  if (bridge && typeof bridge.vibrate === 'function') {
+    try {
+      if (parseBridgeResult(bridge.vibrate(duration)).ok) return
+    } catch {
+      // Rơi về navigator.vibrate.
+    }
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(duration)
+    } catch {
+      // Bỏ qua.
+    }
   }
 }
 

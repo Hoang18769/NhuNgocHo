@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { bumpTable, cachedFetch, clearCache, peekCache } from './cache'
+import { bumpTable, cachedByRevision, cachedFetch, clearCache, peekCache } from './cache'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -76,5 +76,111 @@ describe('cache dữ liệu theo bảng', () => {
     await cachedFetch('menu:test', () => Promise.resolve({ ok: 1 }), { tables: [], ttlMs: 60_000 })
     expect(peekCache('menu:test')).toEqual({ ok: 1 })
     expect(peekCache('menu:chưa-có')).toBeNull()
+  })
+})
+
+describe('cache theo revision server (D-77)', () => {
+  beforeEach(() => {
+    clearCache()
+  })
+
+  it('chỉ tải lại khi revision server mới hơn; bằng/cũ hơn dùng cache dù hết TTL', async () => {
+    let revision = 5
+    const getServerRevision = vi.fn(async () => revision)
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({ price: 30000 })
+      .mockResolvedValueOnce({ price: 35000 })
+    const options = {
+      tables: ['products'],
+      ttlMs: 1,
+      persist: false,
+      getServerRevision,
+    }
+
+    expect(await cachedByRevision('menu:public', fetcher, options)).toEqual({ price: 30000 })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    await sleep(10)
+    expect(await cachedByRevision('menu:public', fetcher, options)).toEqual({ price: 30000 })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    revision = 4
+    expect(await cachedByRevision('menu:public', fetcher, options)).toEqual({ price: 30000 })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    revision = 6
+    expect(await cachedByRevision('menu:public', fetcher, options)).toEqual({ price: 35000 })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+
+    expect(await cachedByRevision('menu:public', fetcher, options)).toEqual({ price: 35000 })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(getServerRevision).toHaveBeenCalledTimes(5)
+  })
+
+  it('lần đầu chưa có cache thì tải toàn bộ và lưu revision server', async () => {
+    const getServerRevision = vi.fn(async () => 10)
+    const fetcher = vi.fn().mockResolvedValue({ items: [1, 2] })
+
+    const data = await cachedByRevision('menu:admin', fetcher, {
+      tables: ['products'],
+      ttlMs: 60_000,
+      persist: false,
+      getServerRevision,
+    })
+
+    expect(data).toEqual({ items: [1, 2] })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(getServerRevision).toHaveBeenCalledTimes(1)
+  })
+
+  it('không đọc được revision server thì quay về TTL + bảng và trả cache cũ khi tải lỗi', async () => {
+    const getServerRevision = vi
+      .fn<() => Promise<number | null>>()
+      .mockRejectedValue(new Error('offline'))
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce('cũ')
+      .mockResolvedValueOnce('mới')
+      .mockRejectedValueOnce(new Error('mất mạng'))
+    const options = {
+      tables: ['products'],
+      ttlMs: 60_000,
+      persist: false,
+      getServerRevision,
+    }
+
+    expect(await cachedByRevision('menu:fallback', fetcher, options)).toBe('cũ')
+    expect(await cachedByRevision('menu:fallback', fetcher, options)).toBe('cũ')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    bumpTable('products')
+    expect(await cachedByRevision('menu:fallback', fetcher, options)).toBe('mới')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+
+    bumpTable('products')
+    expect(await cachedByRevision('menu:fallback', fetcher, options)).toBe('mới')
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('gộp lời gọi song song (kể cả lúc hỏi revision) vào một request', async () => {
+    let resolveRevision: (value: number) => void = () => {}
+    const getServerRevision = vi.fn(
+      () =>
+        new Promise<number>((done) => {
+          resolveRevision = done
+        }),
+    )
+    const fetcher = vi.fn().mockResolvedValue('xong')
+    const options = { tables: [], ttlMs: 60_000, persist: false, getServerRevision }
+
+    const first = cachedByRevision('menu:parallel', fetcher, options)
+    const second = cachedByRevision('menu:parallel', fetcher, options)
+    resolveRevision(3)
+
+    await expect(first).resolves.toBe('xong')
+    await expect(second).resolves.toBe('xong')
+    expect(getServerRevision).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 })

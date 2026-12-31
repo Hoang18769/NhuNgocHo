@@ -83,6 +83,7 @@ export const ADMIN_TABLES: AdminTableDef[] = [
   // Hệ thống (chỉ đọc)
   { name: 'admins', label: 'Tài khoản quản trị', group: 'Hệ thống' },
   { name: 'load_adjustments', label: 'Điều chỉnh tải', group: 'Hệ thống' },
+  { name: 'menu_revision', label: 'Phiên bản menu', group: 'Hệ thống' },
 
   // View (chỉ đọc)
   { name: 'v_customer_summary', label: 'Tổng hợp khách', group: 'View' },

@@ -21,6 +21,8 @@ type CacheEntry = {
   at: number
   /** Bản đếm của các bảng liên quan tại lúc tải. */
   revisions: Record<string, number>
+  /** Phiên bản dữ liệu phía server tại lúc tải (D-77, nếu có). */
+  serverRevision?: number
 }
 
 const memory = new Map<string, CacheEntry>()
@@ -71,7 +73,9 @@ function readStorage(key: string): CacheEntry | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<CacheEntry> | null
     if (!parsed || typeof parsed.at !== 'number' || !('data' in parsed)) return null
-    return { data: parsed.data, at: parsed.at, revisions: parsed.revisions ?? {} }
+    const entry: CacheEntry = { data: parsed.data, at: parsed.at, revisions: parsed.revisions ?? {} }
+    if (typeof parsed.serverRevision === 'number') entry.serverRevision = parsed.serverRevision
+    return entry
   } catch {
     return null
   }
@@ -140,6 +144,82 @@ export async function cachedFetch<T>(
     .finally(() => {
       inflight.delete(key)
     })
+
+  inflight.set(key, request)
+  return request
+}
+
+export type RevisionCacheOptions = {
+  /** Các bảng mà dữ liệu phụ thuộc (dùng khi không đọc được revision server). */
+  tables?: readonly string[]
+  /** Thời gian coi là tươi khi không đọc được revision server. */
+  ttlMs: number
+  /** Lưu qua lần mở lại (chỉ dữ liệu công khai). */
+  persist?: boolean
+  /** Đọc phiên bản dữ liệu phía server; `null`/lỗi thì quay về TTL + bảng. */
+  getServerRevision: () => Promise<number | null>
+}
+
+/**
+ * Cache theo phiên bản phía server (D-77): luôn hỏi revision server trước.
+ * Chỉ tải lại toàn bộ dữ liệu khi revision server mới hơn revision đã lưu;
+ * bằng hoặc cũ hơn thì dùng cache, không gọi fetcher. Nếu không đọc được
+ * revision server (mất mạng, migration chưa áp), quay về hành vi cũ: dùng
+ * cache còn tươi theo TTL + bảng, hết hạn thì tải lại; tải lỗi mà có cache
+ * thì trả cache cũ để app vẫn dùng được.
+ */
+export async function cachedByRevision<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  options: RevisionCacheOptions,
+): Promise<T> {
+  const pending = inflight.get(key)
+  if (pending) return pending as Promise<T>
+
+  const request = (async () => {
+    const entry = readEntry(key, options.persist ?? false)
+    let serverRevision: number | null = null
+    try {
+      const value = await options.getServerRevision()
+      if (typeof value === 'number' && Number.isFinite(value)) serverRevision = value
+    } catch {
+      serverRevision = null
+    }
+
+    if (
+      entry &&
+      serverRevision !== null &&
+      typeof entry.serverRevision === 'number' &&
+      serverRevision <= entry.serverRevision
+    ) {
+      return entry.data as T
+    }
+
+    const ttlOptions: CacheOptions = { tables: options.tables, ttlMs: options.ttlMs }
+    if (entry && serverRevision === null && isFresh(entry, ttlOptions)) {
+      return entry.data as T
+    }
+
+    let data: T
+    try {
+      data = await fetcher()
+    } catch (error) {
+      if (entry && serverRevision === null) return entry.data as T
+      throw error
+    }
+
+    const next: CacheEntry = {
+      data,
+      at: Date.now(),
+      revisions: snapshotRevisions(options.tables),
+    }
+    if (serverRevision !== null) next.serverRevision = serverRevision
+    memory.set(key, next)
+    if (options.persist) writeStorage(key, next)
+    return data
+  })().finally(() => {
+    inflight.delete(key)
+  })
 
   inflight.set(key, request)
   return request

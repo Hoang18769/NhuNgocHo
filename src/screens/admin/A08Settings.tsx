@@ -463,9 +463,10 @@ export function A08Settings() {
               </div>
             ) : null}
             <p className="admin-field__hint">
-              Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt; tự động mở app in chỉ
-              hoạt động trong APK quản trị. Công tắc “Tự động in trong Aiyin” ở mục “Ứng dụng
-              Android” vẫn là tuỳ chọn riêng (mặc định tắt).
+              Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt. Tạm thời chế độ Tự động
+              và lựa chọn app cũng mở bảng chia sẻ để chọn app (chờ hoàn thiện mở thẳng tới màn
+              hình chỉnh sửa ảnh cho app in cold-start). Công tắc “Tự động in trong Aiyin” ở mục
+              “Ứng dụng Android” vẫn là tuỳ chọn riêng (mặc định tắt).
             </p>
           </div>
 

@@ -3,6 +3,7 @@ package vn.nhungocho.admin;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -11,6 +12,9 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
@@ -23,6 +27,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -37,6 +42,13 @@ public class AdminBridge {
     private static final String AIYIN_PACKAGE = "com.aiyin.metaprint";
     private static final String FLASHLABEL_PACKAGE = "com.flashlabel.flashlabelpro";
     private static final String HEREPRINT_PACKAGE = "com.hprt.hereprint";
+    /**
+     * Tạm thời tắt mở thẳng app in tới editor: Aiyin cold-start chưa ổn định
+     * (đôi khi dừng Trang chủ, retry từ nền bị Android BAL_BLOCK). Khi tắt,
+     * mode "auto" và lựa chọn app đều mở bảng chia sẻ (chooser) như thủ công.
+     * Xem task chưa xong tại docs/tasks.md mục 12s.
+     */
+    private static final boolean AUTO_PRINT_DIRECT_ENABLED = false;
 
     private final Activity activity;
 
@@ -80,7 +92,8 @@ public class AdminBridge {
             }
             Uri uri = LocalFileProvider.uriForFile(activity, "print", safeName);
 
-            boolean autoMode = "auto".equalsIgnoreCase(mode == null ? "" : mode.trim());
+            boolean autoMode = AUTO_PRINT_DIRECT_ENABLED
+                    && "auto".equalsIgnoreCase(mode == null ? "" : mode.trim());
             String normalizedApp = normalizePrintApp(appKey);
             AtomicReference<String> error = new AtomicReference<>();
             AtomicReference<String> target = new AtomicReference<>("chooser");
@@ -99,12 +112,13 @@ public class AdminBridge {
                                             targetPackage,
                                             uri,
                                             Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                    activity.startActivity(send);
-                                    target.set(normalizedApp);
-                                    openedAuto = true;
-                                    if ("aiyin".equals(normalizedApp)) {
-                                        PrintAutomationService.begin(
-                                                activity.getApplicationContext(), uri);
+                                    if (openAutoShareChooser(uri, targetPackage)) {
+                                        target.set(normalizedApp);
+                                        openedAuto = true;
+                                        if ("aiyin".equals(normalizedApp)) {
+                                            PrintAutomationService.begin(
+                                                    activity.getApplicationContext(), uri);
+                                        }
                                     }
                                 } catch (ActivityNotFoundException e) {
                                     openedAuto = false;
@@ -147,8 +161,9 @@ public class AdminBridge {
         // Không setData: setData() sẽ xoá MIME type (giống Chrome/PWA share chỉ
         // gửi EXTRA_STREAM + ClipData, nhờ vậy app in mở màn chỉnh sửa ảnh).
         send.setClipData(ClipData.newUri(activity.getContentResolver(), "Hoá đơn", uri));
-        send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_NEW_DOCUMENT
+        // Giống hệt flags ChooserActivity gửi khi chọn app từ bảng share (không có
+        // NEW_TASK) để Aiyin cold-start vào editor thay vì dừng ở Trang chủ.
+        send.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT
                 | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
                 | Intent.FLAG_ACTIVITY_FORWARD_RESULT
                 | Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP
@@ -156,10 +171,45 @@ public class AdminBridge {
         return send;
     }
 
+    /**
+     * Mở app đích qua đúng đường của bảng share: dựng chooser hệ thống nhưng
+     * loại tất cả app khác, chỉ giữ activity share của app đích. ChooserActivity
+     * thấy còn đúng 1 lựa chọn sẽ tự launch app đó (EXTRA_AUTO_LAUNCH_SINGLE_CHOICE)
+     * — giống người dùng chọn app trong bảng share, nên Aiyin cold-start vẫn vào editor.
+     */
+    private boolean openAutoShareChooser(Uri uri, String targetPackage) {
+        PackageManager pm = activity.getPackageManager();
+        Intent probe = buildBillShareIntent(uri);
+        List<ResolveInfo> shareTargets = pm.queryIntentActivities(
+                probe, PackageManager.MATCH_DEFAULT_ONLY);
+        ArrayList<ComponentName> exclude = new ArrayList<>();
+        ComponentName kept = null;
+        for (ResolveInfo info : shareTargets) {
+            if (info.activityInfo == null) continue;
+            ComponentName cn = new ComponentName(
+                    info.activityInfo.packageName, info.activityInfo.name);
+            if (kept == null && targetPackage.equals(info.activityInfo.packageName)) {
+                kept = cn;
+                continue;
+            }
+            exclude.add(cn);
+        }
+        if (kept == null) return false;
+        Intent send = buildBillShareIntent(uri);
+        Intent chooser = Intent.createChooser(send, "In hoá đơn");
+        chooser.putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS,
+                exclude.toArray(new ComponentName[0]));
+        chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, true);
+        activity.startActivity(chooser);
+        return true;
+    }
+
     private void openBillShareChooser(Uri uri) {
         Intent send = buildBillShareIntent(uri);
         send.setPackage(null);
         Intent chooser = Intent.createChooser(send, "Chia sẻ hoá đơn");
+        chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false);
         chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         activity.startActivity(chooser);
     }
@@ -272,6 +322,29 @@ public class AdminBridge {
     public String checkUpdate() {
         activity.runOnUiThread(() -> UpdateManager.checkForUpdate(activity, true));
         return ok(null);
+    }
+
+    /** Rung phản hồi khi giữ/kéo trên web (quyền VIBRATE trong manifest). */
+    @JavascriptInterface
+    public String vibrate(int milliseconds) {
+        try {
+            int duration = Math.max(1, Math.min(200, milliseconds));
+            Vibrator vibrator;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager manager = activity.getSystemService(VibratorManager.class);
+                vibrator = manager == null ? null : manager.getDefaultVibrator();
+            } else {
+                vibrator = activity.getSystemService(Vibrator.class);
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) return ok(null);
+            vibrator.vibrate(
+                    VibrationEffect.createOneShot(
+                            duration,
+                            VibrationEffect.DEFAULT_AMPLITUDE));
+            return ok(null);
+        } catch (Exception e) {
+            return fail("Không rung được.");
+        }
     }
 
     /** Công tắc tự động in trong Aiyin (mặc định tắt, lưu SharedPreferences). */

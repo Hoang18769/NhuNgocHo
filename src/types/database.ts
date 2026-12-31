@@ -229,6 +229,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"menu_revision": {
+                  Row: {
+                    "id": number,"revision": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: number,"revision"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "id"?: number,"revision"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"message_refs": {
                   Row: {
                     "id": number,"message_id": number,"note": string | null,"order_id": number | null,"order_item_id": number | null,"product_id": number | null

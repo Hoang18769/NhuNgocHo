@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BILL_TEMPLATE, type BillTemplate } from '@/lib/billTemplate'
+import {
+  DEFAULT_BILL_TEMPLATE,
+  updateBlockConfig,
+  type BillTemplate,
+} from '@/lib/billTemplate'
 import type { BillDoc } from './bill'
 import { BILL_METRICS, layoutBill, wrapText, type TextMeasurer } from './billCanvas'
 
@@ -162,6 +166,123 @@ describe('layoutBill (FR-51)', () => {
     expect(texts).not.toContain('Khách Giả')
     expect(texts).not.toContain('Ghi chú: Giao trước cổng')
     expect(texts).toContain('Cơm gà nướng')
+  })
+
+  it('tuỳ chỉnh sâu: tiêu đề khối, nhãn chữ, căn lề và hệ số cỡ chữ', () => {
+    const template = updateBlockConfig(
+      updateBlockConfig(DEFAULT_BILL_TEMPLATE, 'order', (block) => ({
+        ...block,
+        title: 'THÔNG TIN ĐƠN',
+        align: 'right',
+        fontScale: 1.2,
+        labels: { ...block.labels, codePrefix: 'Số', createdPrefix: 'Lúc' },
+      })),
+      'payment',
+      (block) => ({
+        ...block,
+        align: 'center',
+        labels: { ...block.labels, prefix: 'Thu' },
+      }),
+    )
+    const layout = layoutBill(DOC, template, measure)
+    const texts = layout.ops.filter(
+      (op): op is Extract<(typeof layout.ops)[number], { type: 'text' }> => op.type === 'text',
+    )
+    const title = texts.find((op) => op.text === 'THÔNG TIN ĐƠN')
+    expect(title).toBeTruthy()
+    expect(title?.align).toBe('right')
+    expect(title?.x).toBe(448 - 18)
+    expect(title?.font).toContain('36px')
+
+    const meta = texts.find((op) => op.text.includes('Số 2512-005'))
+    expect(meta?.text.startsWith('Số 2512-005 · Giao')).toBe(true)
+    expect(meta?.align).toBe('right')
+    expect(meta?.font).toContain('36px')
+    const metaTail = texts.find((op) => op.text.includes('Lúc 30/12/2026 08:30'))
+    expect(metaTail?.align).toBe('right')
+    expect(metaTail?.font).toContain('36px')
+
+    const payment = texts.find((op) => op.text.includes('Thu:'))
+    expect(payment?.text.startsWith('Thu: Chuyển khoản')).toBe(true)
+    expect(payment?.align).toBe('center')
+    expect(payment?.x).toBe(18 + (448 - 36) / 2)
+    expect(texts.map((op) => op.text).join(' ')).toContain('Chuyển khoản · Đã thu')
+
+    const baseTexts = layoutBill(DOC, DEFAULT_BILL_TEMPLATE, measure).ops.filter(
+      (op): op is Extract<(typeof layout.ops)[number], { type: 'text' }> => op.type === 'text',
+    )
+    expect(baseTexts.find((op) => op.text.includes('Đơn 2512-005'))?.font).toContain('30px')
+    expect(baseTexts.find((op) => op.text.includes('Thanh toán:'))?.align).toBe('left')
+
+    const bigger = layoutBill(
+      DOC,
+      updateBlockConfig(DEFAULT_BILL_TEMPLATE, 'header', (block) => ({
+        ...block,
+        fontScale: 1.5,
+      })),
+      measure,
+    )
+    expect(bigger.height).toBeGreaterThan(layoutBill(DOC, DEFAULT_BILL_TEMPLATE, measure).height)
+  })
+
+  it('tắt trường con thì bỏ khỏi hoá đơn; khối hết nội dung thì không vẽ', () => {
+    const flatOf = (layout: ReturnType<typeof layoutBill>) =>
+      layout.ops
+        .filter(
+          (op): op is Extract<(typeof layout.ops)[number], { type: 'text' }> => op.type === 'text',
+        )
+        .map((op) => op.text)
+        .join('\n')
+
+    let template = updateBlockConfig(DEFAULT_BILL_TEMPLATE, 'customer', (block) => ({
+      ...block,
+      fields: {
+        ...block.fields,
+        phone: false,
+        recipient: false,
+        address: false,
+        locateNote: false,
+      },
+    }))
+    let layout = layoutBill(DOC, template, measure)
+    let flat = flatOf(layout)
+    expect(flat).toContain('Khách: Khách Giả')
+    expect(flat).not.toContain('0900000009')
+    expect(flat).not.toContain('12 Đường Giả')
+    expect(flat).not.toContain('Giao cho')
+    expect(layout.blocks.map((block) => block.id)).toContain('customer')
+
+    template = updateBlockConfig(template, 'customer', (block) => ({
+      ...block,
+      fields: { ...block.fields, name: false },
+    }))
+    layout = layoutBill(DOC, template, measure)
+    expect(layout.blocks.map((block) => block.id)).not.toContain('customer')
+
+    template = updateBlockConfig(DEFAULT_BILL_TEMPLATE, 'items', (block) => ({
+      ...block,
+      fields: { ...block.fields, detail: false, amount: false },
+    }))
+    layout = layoutBill(DOC, template, measure)
+    flat = flatOf(layout)
+    expect(flat).toContain('1 × Cơm gà nướng')
+    expect(flat).not.toContain('Lớn · + Trứng chiên')
+    expect(flat).not.toContain('55.000đ')
+
+    template = updateBlockConfig(DEFAULT_BILL_TEMPLATE, 'totals', (block) => ({
+      ...block,
+      fields: { ...block.fields, subtotal: false, adjustments: false },
+      labels: { ...block.labels, deliveryFee: 'Ship', total: 'Cần thu' },
+    }))
+    layout = layoutBill(DOC, template, measure)
+    flat = flatOf(layout)
+    expect(flat).not.toContain('Tạm tính')
+    expect(flat).not.toContain('135.000đ')
+    expect(flat).not.toContain('giảm giá')
+    expect(flat).not.toContain('−5.000đ')
+    expect(flat).toContain('Ship')
+    expect(flat).toContain('Cần thu')
+    expect(flat).toContain('140.000đ')
   })
 
   it('trả vị trí từng khối theo thứ tự mẫu và bỏ khối rỗng', () => {

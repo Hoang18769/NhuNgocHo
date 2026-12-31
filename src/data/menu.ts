@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
-import { cachedFetch } from './cache'
+import { cachedByRevision } from './cache'
+import { fetchMenuRevision } from './menuRevision'
 
 export type Category = Database['public']['Tables']['categories']['Row']
 export type Product = Database['public']['Tables']['products']['Row']
@@ -55,7 +56,7 @@ export function variantGroupsForProduct(
   return [...own, ...shared]
 }
 
-/** Menu ít đổi; realtime báo bảng nào đổi thì cache tự cũ đi. */
+/** Dự phòng khi không đọc được revision server; bình thường so revision trước khi tải. */
 const MENU_TTL_MS = 5 * 60_000
 
 async function loadMenuData(): Promise<MenuData> {
@@ -82,13 +83,15 @@ async function loadMenuData(): Promise<MenuData> {
 
 /**
  * Toàn bộ dữ liệu menu công khai cho C-02, C-17, giỏ và đặt lại.
- * Dùng cache: mở lại màn trong TTL mà menu chưa đổi thì không gọi API.
- * Giá thật vẫn do server tính khi đặt (NFR-01), nên cache không đổi giá.
+ * D-77: hỏi revision server (một truy vấn nhỏ); chỉ tải lại toàn bộ menu khi
+ * revision server mới hơn bản đã lưu. Giá thật vẫn do server tính khi đặt
+ * (NFR-01), nên cache không đổi giá.
  */
 export async function fetchMenuData(): Promise<MenuData> {
-  return cachedFetch('menu:public', loadMenuData, {
+  return cachedByRevision('menu:public', loadMenuData, {
     tables: MENU_TABLES,
     ttlMs: MENU_TTL_MS,
     persist: true,
+    getServerRevision: fetchMenuRevision,
   })
 }

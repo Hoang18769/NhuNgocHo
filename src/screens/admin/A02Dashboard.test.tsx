@@ -142,7 +142,8 @@ describe('A02Dashboard long-press chọn app in', () => {
     expect(screen.getByText('Aiyin')).toBeInTheDocument()
     expect(screen.getByText('FlashLabel Pro')).toBeInTheDocument()
     expect(screen.getByText('HerePrint')).toBeInTheDocument()
-    expect(container.querySelector('[data-print-cancel]')?.textContent).toContain('Huỷ')
+    expect(container.querySelector('[data-print-cancel]')).not.toBeNull()
+    expect(container.querySelector('[data-print-cancel]')?.getAttribute('aria-label')).toBe('Huỷ in')
 
     const flash = container.querySelector('[data-print-app="flashlabel"]') as HTMLElement
     ;(document as unknown as { elementFromPoint: () => HTMLElement }).elementFromPoint = () => flash

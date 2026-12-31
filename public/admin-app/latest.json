@@ -1,9 +1,9 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.5",
+  "versionCode": 8,
+  "versionName": "1.0.7",
   "apkUrl": "/admin-app/nhungocho-admin.apk",
-  "sha256": "a01d8fe2b9ad6454df06dec3acb7a8fdb60cd871237be64d2765e627447a7891",
-  "size": 71912,
-  "publishedAt": "2026-12-30T18:46:33.256Z",
-  "notes": "In hoá đơn: cấu hình hình thức in trong DB (manual mặc định = bảng chia sẻ, auto = mở app đã chọn tới editor); chọn Aiyin / FlashLabel Pro / HerePrint lưu localStorage; app chưa cài/không mở được tự fallback bảng chia sẻ."
+  "sha256": "29f33050bfd5efd2a12750d52228c4c2bc5c0156652e57071e90d1a01d03f29b",
+  "size": 73800,
+  "publishedAt": "2026-12-31T02:24:03.661Z",
+  "notes": "Ẩn thông báo thường trực của dịch vụ theo dõi đơn (kênh ẩn tối thiểu), tối ưu giao diện giỏ hàng và tuỳ chỉnh hoá đơn."
 }

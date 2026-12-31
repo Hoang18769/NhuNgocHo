@@ -160,6 +160,60 @@ describe('BillTemplateEditor — mẫu hoá đơn trực quan (A-08)', () => {
     expect(document.querySelector('[data-preview-section="customer"]')).toBeTruthy()
   })
 
+  it('mở panel tuỳ chỉnh khối: sửa tiêu đề, căn lề, cỡ chữ, trường con, nhãn và đặt lại', () => {
+    render(<Harness />)
+    const toggle = screen.getByRole('button', { name: 'Tuỳ chỉnh Mã đơn, giờ đặt, loại đơn' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Tuỳ chỉnh: Mã đơn, giờ đặt, loại đơn')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Tiêu đề khối'), {
+      target: { value: 'THÔNG TIN ĐƠN' },
+    })
+    expect(screen.getByLabelText('Tiêu đề khối')).toHaveValue('THÔNG TIN ĐƠN')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phải' }))
+    expect(screen.getByRole('button', { name: 'Phải' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Trái' })).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.change(screen.getByLabelText(/Cỡ chữ/), { target: { value: '120' } })
+    expect(screen.getByText('Cỡ chữ (120%)')).toBeTruthy()
+
+    const typeCheckbox = screen.getByRole('checkbox', { name: /Hiện Loại đơn/ })
+    expect(typeCheckbox).toBeChecked()
+    fireEvent.click(typeCheckbox)
+    expect(typeCheckbox).not.toBeChecked()
+
+    const labelInput = screen.getByLabelText('Chữ trước mã đơn')
+    expect(labelInput).toHaveValue('Đơn')
+    fireEvent.change(labelInput, { target: { value: 'Số' } })
+    expect(labelInput).toHaveValue('Số')
+
+    // Ảnh xem trước vẫn vẽ lại; panel còn mở và giữ giá trị sau khi sửa.
+    expect(screen.getByAltText('Xem trước hoá đơn')).toHaveAttribute(
+      'src',
+      'data:image/png;base64,AAAA',
+    )
+    expect(screen.getByLabelText('Tiêu đề khối')).toHaveValue('THÔNG TIN ĐƠN')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Đặt lại Mã đơn, giờ đặt, loại đơn' }),
+    )
+    expect(screen.getByLabelText('Tiêu đề khối')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Trái' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Cỡ chữ (100%)')).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: /Hiện Loại đơn/ })).toBeChecked()
+    expect(screen.getByLabelText('Chữ trước mã đơn')).toHaveValue('Đơn')
+
+    // Khối không hỗ trợ căn lề/tiêu đề không hiện trường tương ứng.
+    fireEvent.click(screen.getByRole('button', { name: 'Tuỳ chỉnh Danh sách món' }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByLabelText('Tiêu đề khối')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Phải' })).toBeNull()
+    expect(screen.getByRole('checkbox', { name: /Hiện Thành tiền món/ })).toBeChecked()
+  })
+
   it('vẫn đổi thứ tự bằng nút lên/xuống và làm nổi khối đang chọn trong xem trước', () => {
     render(<Harness />)
 

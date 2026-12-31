@@ -39,6 +39,8 @@ import { formatVnd } from '@/lib/money'
 import { paymentMethodLabel } from '@/lib/payment'
 import type { BillTemplate } from '@/lib/billTemplate'
 import { PRINT_APPS, parsePrintApp, type PrintAppKey } from '@/lib/printSettings'
+import { vibrateDevice } from '@/lib/adminApp'
+import { computePrintPickerPlacement } from './printPickerLayout'
 import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
 import { isOverdue } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
@@ -432,6 +434,11 @@ function OrderCard({
   const [printing, setPrinting] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerTarget, setPickerTarget] = useState<PrintPickerTarget>(null)
+  const [pickerOrigin, setPickerOrigin] = useState<{ x: number; y: number } | null>(null)
+  const [pickerViewport, setPickerViewport] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }))
   const pressTimerRef = useRef<number | null>(null)
   const pressStartRef = useRef<{ x: number; y: number } | null>(null)
   const pickerOpenRef = useRef(false)
@@ -506,6 +513,7 @@ function OrderCard({
       if (pickerTargetRef.current === target) return
       pickerTargetRef.current = target
       setPickerTarget(target)
+      if (target) vibrateDevice(8)
     }
     function finish(event: PointerEvent, cancelled: boolean) {
       const target = cancelled ? null : targetAt(event.clientX, event.clientY)
@@ -513,11 +521,15 @@ function OrderCard({
       pickerTargetRef.current = null
       setPickerOpen(false)
       setPickerTarget(null)
+      setPickerOrigin(null)
       if (target === 'cancel') {
         notifyInfo('Đã huỷ in.')
         return
       }
       if (target) void printWithApp(target)
+    }
+    const onResize = () => {
+      setPickerViewport({ width: window.innerWidth, height: window.innerHeight })
     }
     const onPointerMove = (event: PointerEvent) => handleMove(event)
     const onPointerUp = (event: PointerEvent) => finish(event, false)
@@ -525,11 +537,13 @@ function OrderCard({
     const onTouchMove = (event: TouchEvent) => {
       if (event.cancelable) event.preventDefault()
     }
+    window.addEventListener('resize', onResize)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
     document.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => {
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
@@ -551,13 +565,16 @@ function OrderCard({
     clearPress()
     pressStartRef.current = { x: event.clientX, y: event.clientY }
     pressTimerRef.current = window.setTimeout(() => {
+      const origin = pressStartRef.current ?? { x: event.clientX, y: event.clientY }
       pressTimerRef.current = null
       pressStartRef.current = null
       pickerOpenRef.current = true
       pickerTargetRef.current = null
+      setPickerOrigin(origin)
+      setPickerViewport({ width: window.innerWidth, height: window.innerHeight })
       setPickerOpen(true)
       setPickerTarget(null)
-      if (typeof navigator.vibrate === 'function') navigator.vibrate(20)
+      vibrateDevice(25)
       void loadPrintOrder().catch(() => {})
     }, 500)
   }
@@ -575,6 +592,15 @@ function OrderCard({
   }
 
   const hasCancelRequest = Boolean(order.cancel_requested_at)
+  const pickerPlacement =
+    pickerOpen && pickerOrigin
+      ? computePrintPickerPlacement(
+          pickerOrigin.x,
+          pickerOrigin.y,
+          pickerViewport.width,
+          pickerViewport.height,
+        )
+      : null
 
   return (
     <>
@@ -902,37 +928,40 @@ function OrderCard({
       </div>
     </div>
 
-    {pickerOpen ? (
+    {pickerOpen && pickerPlacement ? (
       <div
         className="admin-print-picker"
         role="dialog"
         aria-modal="true"
         aria-label="Chọn ứng dụng in"
       >
-        <p className="admin-print-picker__hint">
-          Kéo tới ứng dụng in rồi thả tay (hoặc thả vào ô đỏ để huỷ) · #{order.code}
-        </p>
-        <div className="admin-print-picker__apps">
-          {PRINT_APPS.map((app) => (
+        {pickerPlacement.apps.map(({ key, left, top }) => {
+          const app = PRINT_APPS.find((item) => item.key === key)
+          if (!app) return null
+          const active = pickerTarget === key
+          return (
             <div
-              key={app.key}
-              data-print-app={app.key}
-              className={`admin-print-picker__app${pickerTarget === app.key ? ' is-active' : ''}`}
-              aria-label={`In bằng ${app.label}`}
+              key={key}
+              data-print-app={key}
+              className={`admin-print-picker__target admin-print-picker__app${active ? ' is-active' : ''}`}
+              style={{ left: `${left}px`, top: `${top}px` }}
+              aria-label={`In bằng ${app.label}${key === 'hereprint' ? ' (cần kết nối máy in)' : ''}`}
             >
               <Printer aria-hidden="true" />
               <span>{app.label}</span>
-              {app.key === 'hereprint' ? <small>cần kết nối máy in</small> : null}
             </div>
-          ))}
-        </div>
+          )
+        })}
         <div
           data-print-cancel
-          className={`admin-print-picker__cancel${pickerTarget === 'cancel' ? ' is-active' : ''}`}
+          className={`admin-print-picker__target admin-print-picker__cancel${pickerTarget === 'cancel' ? ' is-active' : ''}`}
+          style={{
+            left: `${pickerPlacement.cancel.left}px`,
+            top: `${pickerPlacement.cancel.top}px`,
+          }}
           aria-label="Huỷ in"
         >
           <X aria-hidden="true" />
-          <span>Huỷ</span>
         </div>
       </div>
     ) : null}

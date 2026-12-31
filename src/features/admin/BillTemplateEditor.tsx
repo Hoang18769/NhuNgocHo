@@ -1,13 +1,28 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Eye, EyeOff, ChevronDown, ChevronUp, GripVertical } from 'lucide-react'
 import {
+  Eye,
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
+  GripVertical,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react'
+import {
+  BILL_ALIGNS,
+  BILL_FONT_SCALE_MAX,
+  BILL_FONT_SCALE_MIN,
   BILL_SIZES,
   BILL_SIZE_LABELS,
+  getBlockConfig,
   moveSection,
   nearestIndexByY,
   reorderSections,
+  resetBlockConfig,
+  sectionDefFor,
   sectionLabel,
   toggleSectionHidden,
+  updateBlockConfig,
   type BillSectionId,
   type BillTemplate,
 } from '@/lib/billTemplate'
@@ -82,6 +97,7 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
   const dragRef = useRef<DragState | null>(null)
   const [draggingId, setDraggingId] = useState<BillSectionId | null>(null)
   const [hoveredId, setHoveredId] = useState<BillSectionId | null>(null)
+  const [expandedId, setExpandedId] = useState<BillSectionId | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const preview = useMemo(() => buildPreview(value), [value])
   const activeId = draggingId ?? hoveredId
@@ -249,8 +265,8 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
           <p className="admin-field__hint">Không xem trước được trên thiết bị này.</p>
         )}
         <p className="admin-field__hint">
-          Ảnh xem trước dùng đơn giả, cập nhật theo thứ tự khối, kích thước và nội dung. Bấm “Lưu
-          mẫu hoá đơn” để áp dụng khi in.
+          Ảnh xem trước dùng đơn giả, cập nhật theo thứ tự khối, kích thước, tuỳ chỉnh từng khối
+          và nội dung. Bấm “Lưu mẫu hoá đơn” để áp dụng khi in.
         </p>
       </div>
 
@@ -259,8 +275,9 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
           Thứ tự khối trên hoá đơn
         </span>
         <p className="admin-field__hint">
-          Kéo tay nắm để đổi thứ tự, nút lên/xuống để dịch chuyển, nút con mắt để ẩn/hiện khối
-          trên hoá đơn. Ảnh xem trước đổi theo ngay.
+          Kéo tay nắm để đổi thứ tự, nút lên/xuống để dịch chuyển, nút con mắt để ẩn/hiện khối,
+          nút “Tuỳ chỉnh” để sửa tiêu đề, nhãn, trường con, căn lề và cỡ chữ từng khối. Ảnh xem
+          trước đổi theo ngay.
         </p>
         <ol
           className="admin-bill-template__sections"
@@ -269,9 +286,13 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
         >
           {value.sections.map((id, index) => {
             const label = sectionLabel(id)
+            const def = sectionDefFor(id)
+            const block = getBlockConfig(value, id)
             const isDragging = draggingId === id
             const isActive = activeId === id
             const isHidden = value.hidden.includes(id)
+            const isExpanded = expandedId === id
+            const baseLabel = `bill-${id}`
             return (
               <li
                 key={id}
@@ -279,7 +300,7 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
                 data-hidden={isHidden ? 'true' : 'false'}
                 className={`admin-bill-template__section${isActive ? ' is-active' : ''}${
                   isDragging ? ' is-dragging' : ''
-                }${isHidden ? ' is-hidden' : ''}`}
+                }${isHidden ? ' is-hidden' : ''}${isExpanded ? ' is-expanded' : ''}`}
                 onPointerEnter={() => setHoveredId(id)}
                 onPointerLeave={() => setHoveredId((cur) => (cur === id ? null : cur))}
                 onFocusCapture={() => setHoveredId(id)}
@@ -306,6 +327,17 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
                   {isHidden ? <span className="admin-bill-template__section-hidden"> · Ẩn</span> : null}
                 </span>
                 <span className="admin-bill-template__section-actions">
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    aria-label={`Tuỳ chỉnh ${label}`}
+                    title={`Tuỳ chỉnh ${label}`}
+                    aria-expanded={isExpanded}
+                    aria-controls={`${baseLabel}-custom`}
+                    onClick={() => setExpandedId((cur) => (cur === id ? null : id))}
+                  >
+                    <SlidersHorizontal size={16} aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     className="button button--ghost button--sm"
@@ -352,6 +384,179 @@ export function BillTemplateEditor({ value, onChange }: BillTemplateEditorProps)
                     <ChevronDown size={16} aria-hidden="true" />
                   </button>
                 </span>
+
+                {isExpanded ? (
+                  <div
+                    id={`${baseLabel}-custom`}
+                    className="admin-bill-template__custom"
+                    data-custom-section={id}
+                  >
+                    <div className="admin-bill-template__custom-head">
+                      <span className="admin-bill-template__custom-title">
+                        Tuỳ chỉnh: {label}
+                      </span>
+                      <button
+                        type="button"
+                        className="button button--ghost button--sm"
+                        aria-label={`Đặt lại ${label}`}
+                        title={`Đặt lại ${label}`}
+                        onClick={() => onChange((prev) => resetBlockConfig(prev, id))}
+                      >
+                        <RotateCcw size={14} aria-hidden="true" />
+                        Đặt lại
+                      </button>
+                    </div>
+                    <div className="admin-bill-template__custom-grid">
+                      {def.supportsTitle ? (
+                        <div className="admin-field admin-bill-template__wide">
+                          <label
+                            className="admin-field__label"
+                            htmlFor={`${baseLabel}-title`}
+                          >
+                            Tiêu đề khối
+                          </label>
+                          <input
+                            id={`${baseLabel}-title`}
+                            className="admin-input"
+                            value={block.title}
+                            placeholder="Để trống = không hiện tiêu đề"
+                            onChange={(event) => {
+                              const next = event.target.value
+                              onChange((prev) =>
+                                updateBlockConfig(prev, id, (cur) => ({ ...cur, title: next })),
+                              )
+                            }}
+                          />
+                        </div>
+                      ) : null}
+
+                      {def.supportsAlign ? (
+                        <div className="admin-field">
+                          <span
+                            className="admin-field__label"
+                            id={`${baseLabel}-align-label`}
+                          >
+                            Căn lề
+                          </span>
+                          <div
+                            className="admin-bill-template__align"
+                            role="group"
+                            aria-labelledby={`${baseLabel}-align-label`}
+                          >
+                            {BILL_ALIGNS.map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                className={`button button--sm ${
+                                  block.align === option.value
+                                    ? 'button--primary'
+                                    : 'button--secondary'
+                                }`}
+                                aria-pressed={block.align === option.value}
+                                onClick={() =>
+                                  onChange((prev) =>
+                                    updateBlockConfig(prev, id, (cur) => ({
+                                      ...cur,
+                                      align: option.value,
+                                    })),
+                                  )
+                                }
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="admin-field">
+                        <label
+                          className="admin-field__label"
+                          htmlFor={`${baseLabel}-font`}
+                        >
+                          Cỡ chữ ({Math.round(block.fontScale * 100)}%)
+                        </label>
+                        <input
+                          id={`${baseLabel}-font`}
+                          className="admin-bill-template__range"
+                          type="range"
+                          min={Math.round(BILL_FONT_SCALE_MIN * 100)}
+                          max={Math.round(BILL_FONT_SCALE_MAX * 100)}
+                          step={5}
+                          value={Math.round(block.fontScale * 100)}
+                          onChange={(event) => {
+                            const next = Number(event.target.value) / 100
+                            onChange((prev) =>
+                              updateBlockConfig(prev, id, (cur) => ({
+                                ...cur,
+                                fontScale: next,
+                              })),
+                            )
+                          }}
+                        />
+                      </div>
+
+                      {def.fields.length > 0 ? (
+                        <div className="admin-field admin-bill-template__wide">
+                          <span className="admin-field__label">Trường hiển thị</span>
+                          <div className="admin-bill-template__custom-checks">
+                            {def.fields.map((field) => (
+                              <label key={field.key} className="admin-bill-template__check">
+                                <input
+                                  type="checkbox"
+                                  checked={block.fields[field.key] !== false}
+                                  aria-label={`Hiện ${field.label} — ${label}`}
+                                  onChange={(event) => {
+                                    const next = event.target.checked
+                                    onChange((prev) =>
+                                      updateBlockConfig(prev, id, (cur) => ({
+                                        ...cur,
+                                        fields: { ...cur.fields, [field.key]: next },
+                                      })),
+                                    )
+                                  }}
+                                />
+                                <span>{field.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {def.labels.length > 0 ? (
+                        <div className="admin-field admin-bill-template__wide">
+                          <span className="admin-field__label">Nhãn chữ</span>
+                          <div className="admin-bill-template__custom-grid">
+                            {def.labels.map((labelDef) => (
+                              <div key={labelDef.key} className="admin-field">
+                                <label
+                                  className="admin-field__label"
+                                  htmlFor={`${baseLabel}-label-${labelDef.key}`}
+                                >
+                                  {labelDef.label}
+                                </label>
+                                <input
+                                  id={`${baseLabel}-label-${labelDef.key}`}
+                                  className="admin-input"
+                                  value={block.labels[labelDef.key] ?? labelDef.fallback}
+                                  onChange={(event) => {
+                                    const next = event.target.value
+                                    onChange((prev) =>
+                                      updateBlockConfig(prev, id, (cur) => ({
+                                        ...cur,
+                                        labels: { ...cur.labels, [labelDef.key]: next },
+                                      })),
+                                    )
+                                  }}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </li>
             )
           })}

@@ -13,6 +13,7 @@ import {
   sendAdminNativeSession,
   setAdminAutoPrintEnabled,
   setAdminNotificationsEnabled,
+  vibrateDevice,
 } from './adminApp'
 
 beforeEach(() => {
@@ -90,6 +91,22 @@ describe('adminApp bridge helper', () => {
     })
     expect(checkAdminAppUpdate()).toBe(true)
     expect(checkUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('vibrateDevice ưu tiên bridge native rồi fallback navigator.vibrate', () => {
+    const vibrate = vi.fn().mockReturnValue('{"ok":true}')
+    window.NhuNgocHoAdmin = { vibrate }
+    vibrateDevice(25)
+    expect(vibrate).toHaveBeenCalledWith(25)
+    delete window.NhuNgocHoAdmin
+    const navVibrate = vi.fn()
+    Object.defineProperty(navigator, 'vibrate', { value: navVibrate, configurable: true })
+    try {
+      vibrateDevice(300)
+      expect(navVibrate).toHaveBeenCalledWith(200)
+    } finally {
+      delete (navigator as unknown as { vibrate?: unknown }).vibrate
+    }
   })
 
   it('công tắc tự động in trong Aiyin đọc/ghi qua native và mặc định tắt', () => {

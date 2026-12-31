@@ -1,7 +1,8 @@
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
-import { bumpTable, cachedFetch } from './cache'
+import { bumpTable, cachedByRevision } from './cache'
 import { MENU_TABLES } from './menu'
+import { fetchMenuRevision } from './menuRevision'
 import { matchesProductSearch } from './productSearch'
 
 export type Category = Database['public']['Tables']['categories']['Row']
@@ -32,7 +33,7 @@ export const ADMIN_MENU_TABLES = [
   'variant_template_choices',
 ] as const
 
-/** Menu admin ít đổi và chỉ một người sửa; realtime vẫn đánh dấu khi đổi. */
+/** Dự phòng khi không đọc được revision server; bình thường so revision trước khi tải. */
 const ADMIN_MENU_TTL_MS = 2 * 60_000
 
 /** Đánh dấu cache menu cũ sau khi ghi thành công (kể cả khi realtime chưa nối). */
@@ -72,13 +73,16 @@ async function loadAdminMenu(): Promise<AdminMenuData> {
 }
 
 /**
- * Dùng cache: A-06 và A-07 mở qua lại không phải tải lại 7 bảng mỗi lần.
- * Sau mỗi lần lưu, hàm ghi bên dưới tự đánh dấu cache cũ.
+ * D-77: A-06/A-07/A-15/A-16 dùng cache lưu qua localStorage; hỏi revision server
+ * trước và chỉ tải lại 7 bảng khi revision mới hơn bản đã lưu. Sau mỗi lần lưu,
+ * hàm ghi bên dưới vẫn đánh dấu cache cũ (dự phòng khi mất realtime/revision).
  */
 export async function fetchAdminMenu(): Promise<AdminMenuData> {
-  return cachedFetch('menu:admin', loadAdminMenu, {
+  return cachedByRevision('menu:admin', loadAdminMenu, {
     tables: ADMIN_MENU_TABLES,
     ttlMs: ADMIN_MENU_TTL_MS,
+    persist: true,
+    getServerRevision: fetchMenuRevision,
   })
 }
 
