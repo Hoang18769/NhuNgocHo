@@ -1606,6 +1606,20 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* Ngữ cảnh đơn khi quán mở chat từ một đơn (A-02/A-03). */
+.admin-chat-order-ref {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
 .admin-chat-back {
   display: inline-flex;
   align-items: center;
@@ -1686,6 +1700,10 @@
 
   .admin-chat-thread__composer {
     padding: var(--space-3);
+  }
+
+  .admin-chat-order-ref {
+    padding: var(--space-2) var(--space-3);
   }
 
   .admin-order-card__actions .button {

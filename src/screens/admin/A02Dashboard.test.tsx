@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrderDetail, OrderWithItems } from '@/data/orders'
 import { DEFAULT_BILL_TEMPLATE } from '@/lib/billTemplate'
@@ -100,10 +100,18 @@ const DETAIL = {
   adjustments: [],
 } as unknown as OrderDetail
 
+function LocationDisplay() {
+  const location = useLocation()
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>
+}
+
 function renderDashboard() {
   return render(
-    <MemoryRouter>
-      <A02Dashboard />
+    <MemoryRouter initialEntries={['/admin']}>
+      <Routes>
+        <Route path="/admin" element={<A02Dashboard />} />
+        <Route path="/admin/chat" element={<LocationDisplay />} />
+      </Routes>
     </MemoryRouter>,
   )
 }
@@ -116,7 +124,7 @@ async function openPicker(container: HTMLElement) {
     vi.advanceTimersByTime(500)
   })
   vi.useRealTimers()
-  const dialog = screen.getByRole('dialog', { name: 'Chọn ứng dụng in' })
+  const dialog = screen.getByRole('dialog', { name: 'Thao tác đơn' })
   return dialog
 }
 
@@ -142,8 +150,9 @@ describe('A02Dashboard long-press chọn app in', () => {
     expect(screen.getByText('Aiyin')).toBeInTheDocument()
     expect(screen.getByText('FlashLabel Pro')).toBeInTheDocument()
     expect(screen.getByText('HerePrint')).toBeInTheDocument()
+    expect(screen.getByText('Nhắn khách')).toBeInTheDocument()
     expect(container.querySelector('[data-print-cancel]')).not.toBeNull()
-    expect(container.querySelector('[data-print-cancel]')?.getAttribute('aria-label')).toBe('Huỷ in')
+    expect(container.querySelector('[data-print-cancel]')?.getAttribute('aria-label')).toBe('Huỷ thao tác')
 
     const flash = container.querySelector('[data-print-app="flashlabel"]') as HTMLElement
     ;(document as unknown as { elementFromPoint: () => HTMLElement }).elementFromPoint = () => flash
@@ -159,8 +168,25 @@ describe('A02Dashboard long-press chọn app in', () => {
       printMode: 'auto',
       printApp: 'flashlabel',
     })
-    expect(screen.queryByRole('dialog', { name: 'Chọn ứng dụng in' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Thao tác đơn' })).toBeNull()
     await screen.findByText('Đã in')
+  })
+
+  it('kéo vào nút Nhắn khách mở chat theo đơn đó', async () => {
+    const { container } = renderDashboard()
+    await screen.findByText('#2512-101')
+    await openPicker(container)
+    const chat = container.querySelector('[data-print-chat]') as HTMLElement
+    ;(document as unknown as { elementFromPoint: () => HTMLElement }).elementFromPoint = () => chat
+    act(() => {
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 250, clientY: 360, bubbles: true }))
+    })
+    expect(chat.className).toContain('is-active')
+    act(() => {
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 250, clientY: 360, bubbles: true }))
+    })
+    expect(printOrderBill).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/admin/chat?order=101'))
   })
 
   it('thả vào ô X đỏ thì huỷ, không gọi in', async () => {
@@ -173,8 +199,8 @@ describe('A02Dashboard long-press chọn app in', () => {
       window.dispatchEvent(new MouseEvent('pointerup', { clientX: 80, clientY: 500, bubbles: true }))
     })
     expect(printOrderBill).not.toHaveBeenCalled()
-    expect(notifyInfo).toHaveBeenCalledWith('Đã huỷ in.')
-    expect(screen.queryByRole('dialog', { name: 'Chọn ứng dụng in' })).toBeNull()
+    expect(notifyInfo).toHaveBeenCalledWith('Đã huỷ.')
+    expect(screen.queryByRole('dialog', { name: 'Thao tác đơn' })).toBeNull()
   })
 
   it('thả tay trước 500ms không mở bảng chọn app', async () => {
@@ -191,7 +217,7 @@ describe('A02Dashboard long-press chọn app in', () => {
       vi.advanceTimersByTime(400)
     })
     vi.useRealTimers()
-    expect(screen.queryByRole('dialog', { name: 'Chọn ứng dụng in' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Thao tác đơn' })).toBeNull()
   })
 
   it('chặn context-menu/copy trong thẻ đơn nhưng cho phép ở mã đơn', async () => {

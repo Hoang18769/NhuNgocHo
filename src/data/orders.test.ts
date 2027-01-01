@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toOrderWithItems } from './orders'
+import { orderChatContact, toOrderWithItems } from './orders'
 
 const baseItem = {
   order_id: 1,
@@ -73,5 +73,26 @@ describe('toOrderWithItems', () => {
   it('đơn không có món trả mảng rỗng, không nổ', () => {
     const result = toOrderWithItems({ id: 3, order_items: null })
     expect(result.items).toEqual([])
+  })
+})
+
+describe('orderChatContact', () => {
+  it('ưu tiên khách có tài khoản', () => {
+    expect(orderChatContact({ customer_id: 12, guest_token: null })).toEqual({
+      kind: 'customer',
+      customerId: 12,
+    })
+  })
+
+  it('dùng guest_token đã cắt khoảng trắng cho khách vãng lai', () => {
+    expect(orderChatContact({ customer_id: null, guest_token: '  guest-token-123  ' })).toEqual({
+      kind: 'guest',
+      guestToken: 'guest-token-123',
+    })
+  })
+
+  it('đơn không có khách hay mã vãng lai trả null', () => {
+    expect(orderChatContact({ customer_id: null, guest_token: null })).toBeNull()
+    expect(orderChatContact({ customer_id: null, guest_token: '   ' })).toBeNull()
   })
 })

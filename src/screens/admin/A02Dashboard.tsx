@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { friendlyDataError } from '@/lib/errors'
 import { notifyError, notifyInfo, notifySuccess } from '@/lib/notify'
-import { Link } from 'react-router-dom'
-import { Printer, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { MessageSquareText, Printer, RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import {
@@ -48,7 +48,7 @@ import { printOrderBill } from '@/features/admin/billShare'
 import { useBillTemplate } from '@/features/admin/useBillTemplate'
 
 type View = 'queue' | 'prep' | 'recent'
-type PrintPickerTarget = PrintAppKey | 'cancel' | null
+type PrintPickerTarget = PrintAppKey | 'chat' | 'cancel' | null
 
 // (Tabs removed; /admin shows queue only. Prep is side content; recent moved to stats.)
 
@@ -424,6 +424,7 @@ function OrderCard({
   run: (orderId: number, action: () => Promise<void>) => Promise<void>
   templateRef: { current: BillTemplate }
 }) {
+  const navigate = useNavigate()
   const busy = busyId === order.id
   const claimed = order.payment_status === 'claimed'
   const [proposeOpen, setProposeOpen] = useState(false)
@@ -505,6 +506,7 @@ function OrderCard({
         : null
       const appEl = el?.closest?.('[data-print-app]') as HTMLElement | null
       if (appEl) return parsePrintApp(appEl.dataset.printApp)
+      if (el?.closest?.('[data-print-chat]')) return 'chat'
       if (el?.closest?.('[data-print-cancel]')) return 'cancel'
       return null
     }
@@ -523,7 +525,11 @@ function OrderCard({
       setPickerTarget(null)
       setPickerOrigin(null)
       if (target === 'cancel') {
-        notifyInfo('Đã huỷ in.')
+        notifyInfo('Đã huỷ.')
+        return
+      }
+      if (target === 'chat') {
+        navigate(`/admin/chat?order=${order.id}`)
         return
       }
       if (target) void printWithApp(target)
@@ -549,7 +555,7 @@ function OrderCard({
       window.removeEventListener('pointercancel', onPointerCancel)
       document.removeEventListener('touchmove', onTouchMove)
     }
-  }, [pickerOpen, printWithApp])
+  }, [pickerOpen, printWithApp, navigate, order.id])
 
   function handlePressStart(event: ReactPointerEvent<HTMLDivElement>) {
     if (printingRef.current || pickerOpenRef.current) return
@@ -933,7 +939,7 @@ function OrderCard({
         className="admin-print-picker"
         role="dialog"
         aria-modal="true"
-        aria-label="Chọn ứng dụng in"
+        aria-label="Thao tác đơn"
       >
         {pickerPlacement.apps.map(({ key, left, top }) => {
           const app = PRINT_APPS.find((item) => item.key === key)
@@ -953,13 +959,25 @@ function OrderCard({
           )
         })}
         <div
+          data-print-chat
+          className={`admin-print-picker__target admin-print-picker__app admin-print-picker__chat${pickerTarget === 'chat' ? ' is-active' : ''}`}
+          style={{
+            left: `${pickerPlacement.chat.left}px`,
+            top: `${pickerPlacement.chat.top}px`,
+          }}
+          aria-label="Nhắn khách về đơn này"
+        >
+          <MessageSquareText aria-hidden="true" />
+          <span>Nhắn khách</span>
+        </div>
+        <div
           data-print-cancel
           className={`admin-print-picker__target admin-print-picker__cancel${pickerTarget === 'cancel' ? ' is-active' : ''}`}
           style={{
             left: `${pickerPlacement.cancel.left}px`,
             top: `${pickerPlacement.cancel.top}px`,
           }}
-          aria-label="Huỷ in"
+          aria-label="Huỷ thao tác"
         >
           <X aria-hidden="true" />
         </div>

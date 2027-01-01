@@ -2,6 +2,7 @@ import type { PrintAppKey } from '@/lib/printSettings'
 
 export type PrintPickerPlacement = {
   apps: { key: PrintAppKey; left: number; top: number }[]
+  chat: { left: number; top: number }
   cancel: { left: number; top: number }
 }
 
@@ -15,6 +16,7 @@ const APP_ANGLES: readonly { key: PrintAppKey; angleDeg: number }[] = [
   { key: 'flashlabel', angleDeg: -90 },
   { key: 'hereprint', angleDeg: -30 },
 ]
+const CHAT_ANGLE = 30
 const CANCEL_ANGLE = 90
 
 function point(cx: number, cy: number, angleDeg: number) {
@@ -31,8 +33,9 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Tính tọa độ (viewport) cho 3 nút app xòe vòng cung phía trên điểm nhấn và nút
- * X đỏ phía dưới; kẹp cụm nút trong màn hình để không bị cắt ở mép.
+ * Tính tọa độ (viewport) cho 3 nút app in xòe vòng cung phía trên điểm nhấn,
+ * nút Nhắn khách bên phải và nút X đỏ phía dưới; kẹp cụm nút trong màn hình
+ * để không bị cắt ở mép.
  */
 export function computePrintPickerPlacement(
   originX: number,
@@ -41,7 +44,11 @@ export function computePrintPickerPlacement(
   viewportHeight: number,
 ): PrintPickerPlacement {
   const sideExtent =
-    RADIUS * Math.abs(Math.cos(((APP_ANGLES[0]?.angleDeg ?? -150) * Math.PI) / 180)) +
+    RADIUS *
+      Math.max(
+        ...APP_ANGLES.map(({ angleDeg }) => Math.abs(Math.cos((angleDeg * Math.PI) / 180))),
+        Math.abs(Math.cos((CHAT_ANGLE * Math.PI) / 180)),
+      ) +
     APP_HALF +
     PADDING
   const topExtent = RADIUS + APP_HALF + PADDING
@@ -61,6 +68,7 @@ export function computePrintPickerPlacement(
       key,
       ...point(cx, cy, angleDeg),
     })),
+    chat: point(cx, cy, CHAT_ANGLE),
     cancel: point(cx, cy, CANCEL_ANGLE),
   }
 }

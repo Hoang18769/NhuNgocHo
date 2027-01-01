@@ -5,8 +5,15 @@ import { friendlyDataError } from '@/lib/errors'
 import { ScreenState } from '@/components/ScreenState'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader'
 import { supabase } from '@/lib/supabase'
-import { adminMarkConversationRead, adminReply, fetchOrder } from '@/data/orders'
-import type { OrderDetail } from '@/data/orders'
+import {
+  adminMarkConversationRead,
+  adminReply,
+  ensureOrderConversation,
+  fetchOrder,
+  findOrderConversation,
+  orderChatContact,
+} from '@/data/orders'
+import type { OrderChatContact, OrderDetail } from '@/data/orders'
 import { formatDateTime } from '@/lib/datetime'
 import { handleTabListKeyDown } from '@/features/admin/useDialogKeyboard'
 import type { Database } from '@/types/database'
@@ -114,15 +121,20 @@ export function A10Chat() {
   const [error, setError] = useState<string | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
-  const [view, setView] = useState<'list' | 'conversation'>('list')
+  const [view, setView] = useState<'list' | 'conversation'>(() =>
+    requestedOrder ? 'conversation' : 'list',
+  )
   const [pendingOrderRef, setPendingOrderRef] = useState<{ id: number; code: string } | null>(null)
+  /** Đơn chưa có hội thoại: giữ liên hệ của khách để tạo hội thoại ở lần gửi đầu. */
+  const [pendingContact, setPendingContact] = useState<OrderChatContact | null>(null)
+  const [orderUnavailable, setOrderUnavailable] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [messageRefs, setMessageRefs] = useState<MessageRef[]>([])
   const [orderDetails, setOrderDetails] = useState<Record<number, OrderDetail | null>>({})
   const fetchedOrdersRef = useRef<Set<number>>(new Set())
   const [loadedFor, setLoadedFor] = useState<{ id: number; key: number } | null>(null)
   const [loadError, setLoadError] = useState<{ id: number; key: number; message: string } | null>(null)
-  const [sendError, setSendError] = useState<{ id: number; message: string } | null>(null)
+  const [sendError, setSendError] = useState<{ id: number | null; message: string } | null>(null)
   const [body, setBody] = useState('')
   const [sending, setSending] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -143,28 +155,15 @@ export function A10Chat() {
         setState(data.length === 0 ? 'empty' : 'success')
         if (activeId === null) {
           let nextActive: number | null = null
-          // A-03 "Nhắn khách": mở chat kèm tham chiếu đơn, chọn hội thoại của khách đó.
-          if (requestedOrder) {
-            try {
-              const order = await fetchOrder(requestedOrder)
-              if (!cancelled) setPendingOrderRef({ id: requestedOrder, code: order?.code ?? String(requestedOrder) })
-              if (order?.customer_id && data.length > 0) {
-                const conv = data.find((c) => c.customer_id === order.customer_id)
-                if (conv) nextActive = conv.id
-              }
-            } catch {
-              if (!cancelled) setPendingOrderRef({ id: requestedOrder, code: String(requestedOrder) })
-            }
-          }
-          if (nextActive === null && requestedConversation && data.length > 0) {
+          if (!requestedOrder && requestedConversation && data.length > 0) {
             nextActive = data.find((conv) => conv.id === requestedConversation)?.id ?? null
           }
-          if (nextActive === null && !requestedOrder && data.length > 0) {
+          if (nextActive === null && !requestedOrder && !requestedConversation && data.length > 0) {
             nextActive = data[0]?.id ?? null
           }
           if (nextActive !== null) {
             setActiveId(nextActive)
-            if (requestedOrder || requestedConversation) setView('conversation')
+            if (requestedConversation) setView('conversation')
           }
         }
       })
@@ -176,6 +175,61 @@ export function A10Chat() {
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey])
+
+  // A-03/A-02 "Nhắn khách": mở chat kèm ngữ cảnh đơn. Tìm hội thoại của khách
+  // (tài khoản hoặc khách vãng lai theo guest_token); chưa có thì soạn nháp,
+  // hội thoại được tạo ở lần gửi đầu tiên.
+  useEffect(() => {
+    if (!requestedOrder) return
+    let cancelled = false
+    async function resolveOrderChat() {
+      try {
+        const order = await fetchOrder(requestedOrder!)
+        if (cancelled) return
+        const code = order?.code ?? String(requestedOrder)
+        const contact = order ? orderChatContact(order) : null
+        if (!contact) {
+          setPendingOrderRef(null)
+          setPendingContact(null)
+          setOrderUnavailable(
+            order
+              ? `Đơn #${code} không có khách hàng hay thiết bị khách vãng lai để nhắn tin.`
+              : `Không tìm thấy đơn #${requestedOrder}.`,
+          )
+          return
+        }
+        let conv: Conversation | null = null
+        try {
+          conv = await findOrderConversation(contact)
+        } catch {
+          conv = null
+        }
+        if (cancelled) return
+        setOrderUnavailable(null)
+        setPendingOrderRef({ id: requestedOrder!, code })
+        if (conv) {
+          setPendingContact(null)
+          setConversations((prev) =>
+            prev.some((item) => item.id === conv!.id) ? prev : [conv as Conversation, ...prev],
+          )
+          setActiveId(conv.id)
+          setView('conversation')
+        } else {
+          setPendingContact(contact)
+          setView('conversation')
+        }
+      } catch {
+        if (cancelled) return
+        setPendingOrderRef(null)
+        setPendingContact(null)
+        setOrderUnavailable(`Không tải được đơn #${requestedOrder} để mở chat.`)
+      }
+    }
+    void resolveOrderChat()
+    return () => {
+      cancelled = true
+    }
+  }, [requestedOrder])
 
   // (Global channel đã chuyển sang AdminLayout để chạy trên mọi route.)
 
@@ -350,18 +404,41 @@ export function A10Chat() {
   }, [view, activeId])
 
   async function send() {
-    if (!body.trim() || activeId === null) return
+    const text = body.trim()
+    if (!text || sending) return
+    if (activeId === null && !pendingContact) return
+    const targetId = activeId
     setSendError(null)
     setSending(true)
     try {
-      await adminReply(activeId, body.trim(), {
+      let convId = targetId
+      let createdConv: Conversation | null = null
+      if (convId === null) {
+        if (!pendingContact) return
+        createdConv = await ensureOrderConversation(pendingContact)
+        convId = createdConv.id
+      }
+      await adminReply(convId, text, {
         orderId: pendingOrderRef?.id,
       })
       setBody('')
       setPendingOrderRef(null)
+      setPendingContact(null)
+      if (createdConv) {
+        const newConv: Conversation = {
+          ...createdConv,
+          last_message_body: text,
+          last_message_sender: 'staff',
+        }
+        setConversations((prev) =>
+          prev.some((item) => item.id === newConv.id) ? prev : [newConv, ...prev],
+        )
+        setActiveId(newConv.id)
+        setView('conversation')
+      }
       // Realtime sẽ tự thêm tin mới; không cần reload
     } catch (err) {
-      setSendError({ id: activeId, message: friendlyDataError(err) })
+      setSendError({ id: targetId, message: friendlyDataError(err) })
     } finally {
       setSending(false)
     }
@@ -375,12 +452,52 @@ export function A10Chat() {
   const messagesLoading = activeId !== null && !messagesLoaded
   const messageError =
     (activeId !== null && loadError?.id === activeId && loadError.key === reloadKey ? loadError.message : null) ??
-    (activeId !== null && sendError?.id === activeId ? sendError.message : null)
+    (sendError && sendError.id === activeId ? sendError.message : null)
 
   function openConversation(id: number) {
     setActiveId(id)
     setView('conversation')
     setPendingOrderRef(null)
+    setPendingContact(null)
+    setOrderUnavailable(null)
+    setSendError(null)
+  }
+
+  function renderComposer(placeholder: string) {
+    const canSend = !sending && body.trim().length > 0 && (activeId !== null || pendingContact !== null)
+    return (
+      <div className="admin-chat-thread__composer">
+        <textarea
+          className="admin-input admin-textarea--short"
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          maxLength={1000}
+          placeholder={placeholder}
+          aria-label="Nội dung trả lời"
+          onKeyDown={(e) => {
+            if (
+              e.key === 'Enter' &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing &&
+              e.keyCode !== 229
+            ) {
+              e.preventDefault()
+              void send()
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="admin-chat-send"
+          disabled={!canSend}
+          onClick={() => void send()}
+          aria-label={sending ? 'Đang gửi tin nhắn' : 'Gửi tin nhắn'}
+          aria-busy={sending}
+        >
+          <Send aria-hidden="true" />
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -389,6 +506,8 @@ export function A10Chat() {
         title={
           view === 'conversation' && activeConv ? (
             <span>{conversationLabel(activeConv)}</span>
+          ) : view === 'conversation' && pendingOrderRef ? (
+            <span>Đơn #{pendingOrderRef.code}</span>
           ) : undefined
         }
       />
@@ -412,10 +531,7 @@ export function A10Chat() {
                     ? 'admin-row admin-chat-list__row active'
                     : 'admin-row admin-chat-list__row'
                 }
-                onClick={() => {
-                  setActiveId(conversation.id)
-                  setView('conversation')
-                }}
+                onClick={() => openConversation(conversation.id)}
               >
                 <span className="admin-row__main">
                   <span className="admin-row__title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -440,7 +556,7 @@ export function A10Chat() {
 
         {/* Hội thoại đang chọn (phải) */}
         <div className="admin-chat-thread">
-          {activeConv ? (
+          {view === 'conversation' ? (
             <>
               {/* Hàng trên cùng: nút back + chuyển nhanh 5 đoạn gần nhất */}
               <div
@@ -475,8 +591,10 @@ export function A10Chat() {
                 ))}
               </div>
 
-              {/* Mobile: tên khách gọn thay cho header chung đã ẩn, nằm dưới dải chọn chat ngang. */}
-              <h2 className="admin-chat-customer">{conversationLabel(activeConv)}</h2>
+              {activeConv ? (
+                <>
+                  {/* Mobile: tên khách gọn thay cho header chung đã ẩn, nằm dưới dải chọn chat ngang. */}
+                  <h2 className="admin-chat-customer">{conversationLabel(activeConv)}</h2>
 
               {/* Tin nhắn */}
               <div className="admin-chat-thread__messages" ref={messagesRef} aria-busy={messagesLoading}>
@@ -587,43 +705,43 @@ export function A10Chat() {
                 )}
               </div>
 
-              {/* Ô soạn tin: input và nút gửi cùng một hàng, nút là icon. */}
-              <div className="admin-chat-thread__composer">
-                <textarea
-                  className="admin-input admin-textarea--short"
-                  value={body}
-                  onChange={(event) => setBody(event.target.value)}
-                  maxLength={1000}
-                  placeholder="Trả lời khách…"
-                  aria-label="Nội dung trả lời"
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing &&
-                      e.keyCode !== 229
-                    ) {
-                      e.preventDefault()
-                      void send()
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="admin-chat-send"
-                  disabled={sending || !body.trim()}
-                  onClick={() => void send()}
-                  aria-label={sending ? 'Đang gửi tin nhắn' : 'Gửi tin nhắn'}
-                  aria-busy={sending}
-                >
-                  <Send aria-hidden="true" />
-                </button>
-              </div>
+                  {pendingOrderRef ? (
+                    <div className="admin-chat-order-ref">
+                      Đang nhắn về đơn #{pendingOrderRef.code}
+                    </div>
+                  ) : null}
+
+                  {/* Ô soạn tin: input và nút gửi cùng một hàng, nút là icon. */}
+                  {renderComposer('Trả lời khách…')}
+                </>
+              ) : pendingContact && pendingOrderRef ? (
+                <>
+                  <h2 className="admin-chat-customer">Đơn #{pendingOrderRef.code}</h2>
+                  <div className="admin-chat-thread__messages" ref={messagesRef}>
+                    {messageError ? <p className="admin-error">{messageError}</p> : null}
+                    <p className="admin-field__hint">
+                      Chưa có hội thoại với khách của đơn #{pendingOrderRef.code}. Gửi tin nhắn đầu tiên để bắt đầu.
+                    </p>
+                  </div>
+                  <div className="admin-chat-order-ref">
+                    Đang nhắn về đơn #{pendingOrderRef.code}
+                  </div>
+                  {renderComposer(`Nhắn khách về đơn #${pendingOrderRef.code}…`)}
+                </>
+              ) : orderUnavailable ? (
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', padding: '1rem', textAlign: 'center' }}>
+                  {orderUnavailable}
+                </div>
+              ) : requestedOrder ? (
+                <div className="admin-chat-thread__loading">
+                  <ScreenState state="loading" loadingLabel="Đang mở chat cho đơn…" />
+                </div>
+              ) : (
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
+                  Chọn một hội thoại để xem tin nhắn
+                </div>
+              )}
             </>
-          ) : pendingOrderRef ? (
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', padding: '1rem' }}>
-              Chưa có hội thoại với khách của đơn #{pendingOrderRef.code}. Khách cần nhắn tin trước.
-            </div>
           ) : (
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
               Chọn một hội thoại để xem tin nhắn

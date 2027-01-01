@@ -140,6 +140,63 @@ export async function fetchOrderEvents(orderId: number): Promise<OrderEvent[]> {
   return data ?? []
 }
 
+// ---- Chat theo đơn (A-02/A-03 mở A-10 kèm ngữ cảnh đơn) ----
+export type OrderConversation = Database['public']['Tables']['conversations']['Row']
+
+export type OrderChatContact =
+  | { kind: 'customer'; customerId: number }
+  | { kind: 'guest'; guestToken: string }
+
+/** Khách của đơn có thể nhận chat: tài khoản, hoặc mã khách vãng lai gắn lúc đặt đơn. */
+export function orderChatContact(
+  order: Pick<Order, 'customer_id' | 'guest_token'>,
+): OrderChatContact | null {
+  if (order.customer_id != null) return { kind: 'customer', customerId: order.customer_id }
+  const guestToken = order.guest_token?.trim()
+  if (guestToken) return { kind: 'guest', guestToken }
+  return null
+}
+
+/** Tìm hội thoại đã có của khách theo đơn (không tạo mới). */
+export async function findOrderConversation(
+  contact: OrderChatContact,
+): Promise<OrderConversation | null> {
+  const query = supabase.from('conversations').select('*')
+  const filtered =
+    contact.kind === 'customer'
+      ? query.eq('customer_id', contact.customerId)
+      : query.eq('guest_token', contact.guestToken)
+  const { data, error } = await filtered.limit(1)
+  if (error) throw new Error(error.message)
+  return ((data ?? [])[0] as OrderConversation | undefined) ?? null
+}
+
+/**
+ * Tạo hội thoại cho khách của đơn nếu chưa có để quán chủ động nhắn trước.
+ * Quyền admin đã có policy `admin_all` trên conversations, không cần RPC mới.
+ */
+export async function ensureOrderConversation(
+  contact: OrderChatContact,
+): Promise<OrderConversation> {
+  const existing = await findOrderConversation(contact)
+  if (existing) return existing
+  const insert: Database['public']['Tables']['conversations']['Insert'] =
+    contact.kind === 'customer'
+      ? { customer_id: contact.customerId }
+      : { guest_token: contact.guestToken }
+  const { data, error } = await supabase.from('conversations').insert(insert).select('*')
+  if (error) {
+    if (/duplicate key|23505/i.test(error.message)) {
+      const again = await findOrderConversation(contact)
+      if (again) return again
+    }
+    throw new Error(error.message)
+  }
+  const created = (data ?? [])[0] as OrderConversation | undefined
+  if (!created) throw new Error('Không tạo được hội thoại.')
+  return created
+}
+
 // ---- RPC theo spec §3.2 ----
 export async function adminApproveRequest(orderId: number): Promise<void> {
   const { error } = await supabase.rpc('admin_approve_request', { p_order_id: orderId })
