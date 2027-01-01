@@ -3439,3 +3439,119 @@
     padding: var(--space-2) var(--space-2) var(--space-2) 26px;
   }
 }
+
+/* Phẳng hoá card lồng card (ui-design.md §4.2: tránh nested rounded containers).
+   Card cha là .admin-panel / .admin-dialog / .admin-customer-detail; phần con
+   không lặp lại nền, viền, bo góc hay shadow — chỉ dùng đường phân cách. */
+
+.admin-panel .admin-panel {
+  gap: var(--space-3);
+  padding: var(--space-4) 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.admin-panel .admin-row,
+.admin-customer-detail .admin-row {
+  padding: var(--space-2) 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-panel .admin-list > .admin-row + .admin-row,
+.admin-customer-detail .admin-list > .admin-row + .admin-row,
+.admin-dialog .admin-row + .admin-row {
+  border-top: 1px solid var(--color-border);
+}
+
+.admin-panel .admin-field-row {
+  padding: var(--space-2) 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-panel .admin-table-wrap,
+.admin-dialog .admin-table-wrap {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-panel .admin-mobile-record {
+  padding: var(--space-3) 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-panel .admin-mobile-record + .admin-mobile-record {
+  border-top: 1px solid var(--color-border);
+}
+
+.admin-panel .admin-bill-template__preview {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-panel .admin-bill-template__stage {
+  padding: var(--space-1) var(--space-1) var(--space-1) 30px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-panel .admin-bill-template__section {
+  padding: var(--space-2) 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.admin-panel .admin-bill-template__section.is-active,
+.admin-panel .admin-bill-template__section.is-expanded {
+  background: var(--color-primary-soft);
+}
+
+.admin-panel .admin-bill-template__section.is-dragging {
+  border-bottom: 1px dashed var(--color-primary);
+  background: var(--color-primary-soft);
+  cursor: grabbing;
+}
+
+.admin-panel .admin-bill-template__custom {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.admin-dialog .admin-panel {
+  gap: var(--space-3);
+  padding: var(--space-3) 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.admin-dialog .admin-row {
+  padding: var(--space-2) 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 420px) {
+  .admin-panel .admin-bill-template__stage {
+    padding: 8px 8px 8px 26px;
+  }
+}

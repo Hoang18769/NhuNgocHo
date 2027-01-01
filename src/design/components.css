@@ -381,16 +381,21 @@
 .landing__steps-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
 }
 
+/* Bước phẳng trong .landing__steps: chỉ phân cách bằng đường kẻ. */
 .landing__step {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border);
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.landing__step + .landing__step {
+  border-top: 1px solid var(--color-border);
 }
 
 .landing__step-num {
@@ -1782,26 +1787,27 @@ dialog.sheet--menu-item::backdrop {
 .checkout-order-types,
 .checkout-payment-options {
   display: grid;
-  gap: var(--space-2);
+  gap: 0;
 }
 
+/* Hàng lựa chọn phẳng trong .checkout-section (không lồng card bo góc). */
 .checkout-order-type,
 .checkout-payment-option {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-height: 64px;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .checkout-order-type:has(input:checked),
 .checkout-payment-option:has(input:checked) {
-  border-color: var(--color-primary);
   background: var(--color-primary-soft);
 }
 
@@ -1965,10 +1971,12 @@ dialog.sheet--menu-item::backdrop {
 .checkout-limit-note,
 .checkout-backend-note,
 .checkout-summary__note {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border: 0;
+  border-left: 3px solid var(--color-border-strong);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
@@ -1976,8 +1984,7 @@ dialog.sheet--menu-item::backdrop {
 
 .checkout-limit-note,
 .checkout-backend-note {
-  border-color: var(--color-highlight);
-  background: var(--color-highlight-soft);
+  border-left-color: var(--color-highlight);
   color: var(--color-text);
 }
 
@@ -2034,10 +2041,11 @@ dialog.sheet--menu-item::backdrop {
 
 .checkout-distance-note {
   margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border: 0;
+  border-left: 3px solid var(--color-border-strong);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
@@ -2048,14 +2056,12 @@ dialog.sheet--menu-item::backdrop {
 }
 
 .checkout-distance-note.is-ok {
-  border-color: var(--color-success);
-  background: var(--color-success-soft);
+  border-left-color: var(--color-success);
   color: var(--color-success);
 }
 
 .checkout-distance-note.is-error {
-  border-color: var(--color-danger);
-  background: var(--color-danger-soft);
+  border-left-color: var(--color-danger);
   color: var(--color-danger);
 }
 
@@ -2088,10 +2094,11 @@ dialog.sheet--menu-item::backdrop {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
   font-weight: var(--weight-regular);
 }
 
@@ -2106,10 +2113,14 @@ dialog.sheet--menu-item::backdrop {
 .address-suggestions__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.address-suggestions__list > li + li {
+  border-top: 1px solid var(--color-border);
 }
 
 .address-suggestions__item {
@@ -2118,10 +2129,10 @@ dialog.sheet--menu-item::backdrop {
   gap: var(--space-2);
   width: 100%;
   min-height: var(--touch-target);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-sm);
@@ -2140,14 +2151,12 @@ dialog.sheet--menu-item::backdrop {
 }
 
 .address-suggestions__item:hover {
-  border-color: var(--color-primary);
-  background: var(--color-surface);
+  background: var(--color-surface-muted);
 }
 
 .address-suggestions__item:focus-visible {
   outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-  border-color: var(--color-primary);
+  outline-offset: -2px;
 }
 
 .address-suggestions__status {
@@ -2240,16 +2249,17 @@ dialog.sheet--menu-item::backdrop {
 
 .map-picker__message {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-success-soft);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border-left: 3px solid var(--color-success);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-success);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
 }
 
 .map-picker__message.is-error {
-  background: var(--color-danger-soft);
+  border-left-color: var(--color-danger);
   color: var(--color-danger);
 }
 
@@ -2264,9 +2274,10 @@ dialog.sheet--menu-item::backdrop {
 
 .address-form__distance {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-success-soft);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border-left: 3px solid var(--color-success);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-success);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
@@ -2274,7 +2285,7 @@ dialog.sheet--menu-item::backdrop {
 }
 
 .address-form__distance.is-over {
-  background: var(--color-danger-soft);
+  border-left-color: var(--color-danger);
   color: var(--color-danger);
 }
 
@@ -2509,4 +2520,40 @@ dialog.sheet--menu-item::backdrop {
 [data-sonner-toaster] [data-sonner-toast].app-toast [data-icon] {
   width: 18px;
   height: 18px;
+}
+
+/* Bottom sheet món: lựa chọn/topping là hàng phẳng, không lồng card bo góc. */
+.sheet .variant-group__choices {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.sheet .variant-choice,
+.sheet .topping-row {
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--space-2) var(--space-1);
+  min-height: var(--touch-target);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.sheet .variant-choice:hover:not(.disabled) {
+  background: var(--color-surface-muted);
+}
+
+.sheet .variant-choice.selected,
+.sheet .topping-row.selected {
+  background: var(--color-primary-soft);
+  border-bottom-color: var(--color-border);
+  color: var(--color-primary);
+}
+
+.sheet .topping-row.selected {
+  color: var(--color-text);
 }

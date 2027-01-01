@@ -380,7 +380,7 @@ export function A08Settings() {
           </div>
 
           {/* Mẫu hoá đơn */}
-          <div className="admin-panel admin-bill-template" style={{ marginBottom: 'var(--space-4)' }}>
+          <div className="admin-panel admin-bill-template">
             <button
               type="button"
               className="admin-subheading admin-collapse__toggle"
@@ -411,7 +411,7 @@ export function A08Settings() {
           </div>
 
           {/* Hình thức in hoá đơn */}
-          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+          <div className="admin-panel">
             <button
               type="button"
               className="admin-subheading admin-collapse__toggle"
@@ -501,7 +501,7 @@ export function A08Settings() {
           </div>
 
           {/* Ứng dụng Android */}
-          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+          <div className="admin-panel">
             <button
               type="button"
               className="admin-subheading admin-collapse__toggle"
@@ -571,7 +571,7 @@ export function A08Settings() {
           </div>
 
           {/* Thông báo đẩy */}
-          <div className="admin-panel" style={{ marginBottom: 'var(--space-4)' }}>
+          <div className="admin-panel">
             <button
               type="button"
               className="admin-subheading admin-collapse__toggle"
