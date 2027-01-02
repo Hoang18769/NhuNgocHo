@@ -232,6 +232,7 @@ describe('A08Settings — FR-40/FR-41', () => {
     expect(window.localStorage.getItem('nhungocho.printApp.v1')).toBe('flashlabel')
     fireEvent.click(screen.getByRole('radio', { name: 'HerePrint' }))
     expect(window.localStorage.getItem('nhungocho.printApp.v1')).toBe('hereprint')
+    expect(screen.getByText(/HerePrint bắt buộc kết nối máy in.*vẫn mở qua bảng chia sẻ/)).toBeInTheDocument()
 
     fireEvent.click(manual)
     await waitFor(() => expect(savePrintMode).toHaveBeenLastCalledWith('manual'))

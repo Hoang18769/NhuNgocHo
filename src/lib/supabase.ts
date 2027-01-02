@@ -1,6 +1,14 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 import { env } from './env'
+import { authStorageKeyFromUrl, seedNativeSessionIntoWebStorage } from './adminSessionStore'
+
+export const SUPABASE_AUTH_STORAGE_KEY = authStorageKeyFromUrl(env.supabaseUrl)
+
+// APK quản trị: nếu dịch vụ thông báo nền đã tự làm mới phiên khi app đóng,
+// ghi token mới hơn vào localStorage trước khi tạo client để auth-js không thử
+// refresh bằng token cũ đã bị xoay vòng (gây đăng xuất oan khi mở app/bản mới).
+seedNativeSessionIntoWebStorage(SUPABASE_AUTH_STORAGE_KEY)
 
 /**
  * Client Supabase duy nhất cho toàn app (khoá công khai + RLS).

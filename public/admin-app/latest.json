@@ -1,9 +1,9 @@
 {
-  "versionCode": 9,
-  "versionName": "1.0.8",
+  "versionCode": 10,
+  "versionName": "1.0.9",
   "apkUrl": "/admin-app/nhungocho-admin.apk",
-  "sha256": "a26717bd4a539709796cfc20f9b96c80bb72a065b52aa0b7b323eebba8ff169d",
-  "size": 73796,
-  "publishedAt": "2026-12-31T17:36:45.368Z",
-  "notes": "Bản 1.0.8 đồng nhất package và chữ ký debug & release để cập nhật đè, không tạo app mới. Nếu máy còn bản debug cũ (.debug) hãy gỡ một lần."
+  "sha256": "47409759a183d16aa8e16918629804f8199d896bd03dbbffa6d6119cfdacc2b4",
+  "size": 74000,
+  "publishedAt": "2027-01-02T02:23:02.379Z",
+  "notes": "Bản 1.0.9: sửa lỗi tự đăng xuất khi có bản mới, cảnh báo đơn quá hạn 2 giờ, mở thẳng Aiyin/FlashLabel Pro khi in, tối ưu thông báo thường trực."
 }

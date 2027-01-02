@@ -229,4 +229,28 @@ describe('A02Dashboard long-press chọn app in', () => {
     expect(fireEvent.contextMenu(items)).toBe(false)
     expect(fireEvent.contextMenu(code)).toBe(true)
   })
+
+  it('hiện badge Quá hạn cho đơn đặt quá 2 giờ, không hiện cho đơn mới', async () => {
+    const now = Date.now()
+    const overdue = {
+      ...ORDER,
+      id: 201,
+      code: '2512-201',
+      created_at: new Date(now - 2 * 60 * 60 * 1000 - 1000).toISOString(),
+    } as unknown as OrderWithItems
+    const fresh = {
+      ...ORDER,
+      id: 202,
+      code: '2512-202',
+      created_at: new Date(now - 60 * 1000).toISOString(),
+    } as unknown as OrderWithItems
+    fetchOrderQueue.mockResolvedValue([overdue, fresh])
+    const { container } = renderDashboard()
+    await screen.findByText('#2512-201')
+    const overdueCard = screen.getByText('#2512-201').closest('.admin-order-card') as HTMLElement
+    const freshCard = screen.getByText('#2512-202').closest('.admin-order-card') as HTMLElement
+    expect(overdueCard.textContent).toContain('Quá hạn')
+    expect(freshCard.textContent).not.toContain('Quá hạn')
+    expect(container.querySelector('.admin-badge--danger')?.textContent).toBe('Quá hạn')
+  })
 })

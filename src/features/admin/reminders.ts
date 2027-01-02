@@ -52,3 +52,37 @@ export function isOverdue(order: { request_expires_at: string | null }, now: num
   if (!order.request_expires_at) return false
   return new Date(order.request_expires_at).getTime() <= now
 }
+
+/** Tạm thời: đơn quá hạn sau 2 giờ kể từ lúc đặt. */
+export const ORDER_OVERDUE_MS = 2 * 60 * 60 * 1000
+
+type AgedOrder = {
+  created_at: string
+  type: string
+  scheduled_for: string | null
+}
+
+function isSameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+/**
+ * Đơn quá hạn (tạm thời): đã đặt quá 2 giờ mà chưa xong. Không tính đơn hẹn
+ * lấy (`pickup_scheduled`) có giờ hẹn không cùng ngày (theo ngày máy quán).
+ */
+export function isOrderOverdue(order: AgedOrder, now: number = Date.now()): boolean {
+  const created = new Date(order.created_at).getTime()
+  if (!Number.isFinite(created) || now - created < ORDER_OVERDUE_MS) return false
+  if (order.type === 'pickup_scheduled') {
+    if (!order.scheduled_for) return false
+    const scheduled = new Date(order.scheduled_for)
+    if (!Number.isFinite(scheduled.getTime()) || !isSameLocalDay(scheduled, new Date(now))) {
+      return false
+    }
+  }
+  return true
+}

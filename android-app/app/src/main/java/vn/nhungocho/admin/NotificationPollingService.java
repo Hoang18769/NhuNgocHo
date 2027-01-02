@@ -57,6 +57,14 @@ public class NotificationPollingService extends Service {
 
     private static final String CHANNEL_ORDERS = "nho_orders";
     private static final String CHANNEL_MESSAGES = "nho_messages";
+    /**
+     * Kênh của thông báo thường trực foreground service. Android 14 (targetSdk 34)
+     * không cho ẩn hẳn notification của foreground service: kênh IMPORTANCE_NONE
+     * bị hệ thống nâng lên LOW (mục "Im lặng", hiện icon chuông gạch trên thanh
+     * trạng thái). Dùng IMPORTANCE_DEFAULT nhưng tắt âm/rung, icon trong suốt,
+     * tiêu đề/nội dung rỗng để không hiện icon trạng thái và không nằm trong mục
+     * "Im lặng"; thông báo đơn mới/tin nhắn khách vẫn qua 2 kênh HIGH riêng.
+     */
     private static final String CHANNEL_SERVICE = "nho_service";
 
     private static final int ONGOING_ID = 1001;
@@ -503,6 +511,10 @@ public class NotificationPollingService extends Service {
 
     /** 1 = làm mới xong, 0 = lỗi mạng tạm thời, -1 = phiên hết hạn/không hợp lệ. */
     private synchronized int refreshSession() {
+        // Khi app đang mở, web (Supabase JS) là bên làm mới token rồi đồng bộ
+        // sang SharedPreferences. Native không refresh song song để tránh hai
+        // bên cùng dùng một refresh token xoay vòng (bên thua bị đăng xuất).
+        if (MainActivity.isAppInForeground()) return 0;
         Session s = loadSession();
         if (s == null || s.refresh.isEmpty()) return -1;
         try {
@@ -652,24 +664,21 @@ public class NotificationPollingService extends Service {
         messages.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
         manager.createNotificationChannel(messages);
 
-        // Kênh ẩn tối thiểu: Android bắt buộc foreground service phải có thông báo.
-        // IMPORTANCE_MIN không hiện icon trên thanh trạng thái, không âm/rung; nội dung
-        // để trống + icon trong suốt để gần như không thấy trong khay thông báo.
-        NotificationChannel existing = manager.getNotificationChannel(CHANNEL_SERVICE);
-        if (existing != null && existing.getImportance() != NotificationManager.IMPORTANCE_MIN) {
-            // Kênh cũ tạo với IMPORTANCE_LOW (bản 1.0.4/1.0.5): xoá để áp mức MIN.
-            manager.deleteNotificationChannel(CHANNEL_SERVICE);
-            existing = null;
-        }
-        if (existing == null) {
-            NotificationChannel service = new NotificationChannel(
-                    CHANNEL_SERVICE, "Theo dõi đơn mới", NotificationManager.IMPORTANCE_MIN);
-            service.setDescription("Dịch vụ nền theo dõi đơn mới và tin nhắn khách.");
-            service.setShowBadge(false);
-            service.setSound(null, null);
-            service.enableVibration(false);
-            service.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
-            manager.createNotificationChannel(service);
+        // Android 14 bắt buộc foreground service phải có notification và tự nâng
+        // kênh IMPORTANCE_NONE lên LOW (rơi vào mục "Im lặng" -> hiện icon chuông
+        // gạch trên thanh trạng thái). Tạo kênh DEFAULT nhưng không âm/rung và
+        // dùng icon trong suốt + nội dung rỗng để không hiện trên thanh trạng thái.
+        // Kênh ID cũ `nho_service_none` (nếu có) bị xoá.
+        NotificationChannel service = new NotificationChannel(
+                CHANNEL_SERVICE, "Theo dõi đơn mới", NotificationManager.IMPORTANCE_DEFAULT);
+        service.setDescription("Dịch vụ nền theo dõi đơn mới và tin nhắn khách.");
+        service.setShowBadge(false);
+        service.setSound(null, null);
+        service.enableVibration(false);
+        service.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+        manager.createNotificationChannel(service);
+        if (manager.getNotificationChannel("nho_service_none") != null) {
+            manager.deleteNotificationChannel("nho_service_none");
         }
     }
 
@@ -687,9 +696,11 @@ public class NotificationPollingService extends Service {
                 .setContentText("")
                 .setContentIntent(pi)
                 .setOngoing(false)
+                .setSound(null)
+                .setVibrate(null)
+                .setDefaults(0)
                 .setShowWhen(false)
                 .setOnlyAlertOnce(true)
-                .setPriority(Notification.PRIORITY_MIN)
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .setVisibility(Notification.VISIBILITY_SECRET)
                 .build();

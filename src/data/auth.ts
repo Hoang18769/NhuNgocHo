@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase'
+import { SUPABASE_AUTH_STORAGE_KEY, supabase } from '@/lib/supabase'
 import { env } from '@/lib/env'
 import {
   clearAdminNativeSession,
@@ -6,6 +6,7 @@ import {
   getAdminNativeSession,
   sendAdminNativeSession,
 } from '@/lib/adminApp'
+import { readStoredWebSession, shouldAdoptNativeSession } from '@/lib/adminSessionStore'
 
 export type CurrentAdmin = {
   userId: string
@@ -22,15 +23,18 @@ const AUTH_ERROR = 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tr
 export async function restoreAdminNativeSession(): Promise<boolean> {
   const native = getAdminNativeSession()
   if (!native) return false
-  // Token native đã hết hạn — không gọi setSession để tránh emit SIGNED_OUT
-  // oan khi Supabase JS không refresh được access_token cũ.
+  // So sánh với phiên web đang lưu trong localStorage, không gọi getSession()
+  // ở đây vì nếu phiên web đã hết hạn, auth-js sẽ thử refresh bằng refresh
+  // token cũ (native đã xoay vòng) rồi xoá phiên (đăng xuất oan).
+  const web = readStoredWebSession(SUPABASE_AUTH_STORAGE_KEY)
   const nowSec = Math.floor(Date.now() / 1000)
-  if (native.expiresAt > 0 && native.expiresAt <= nowSec) return false
+  if (!shouldAdoptNativeSession(native, web, nowSec)) return false
+  const webRefresh = typeof web?.refresh_token === 'string' ? web.refresh_token : ''
+  const refreshToken = native.refreshToken || webRefresh
+  if (!refreshToken) return false
   try {
-    const { data } = await supabase.auth.getSession()
-    const webExpires = data.session?.expires_at ?? 0
-    if (data.session?.access_token && webExpires >= native.expiresAt) return false
-    const refreshToken = native.refreshToken || data.session?.refresh_token || ''
+    // setSession tự refresh bằng refresh token native hiện hành nếu access
+    // token native đã hết hạn.
     const { error } = await supabase.auth.setSession({
       access_token: native.accessToken,
       refresh_token: refreshToken,

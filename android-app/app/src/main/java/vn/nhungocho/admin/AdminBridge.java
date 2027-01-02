@@ -43,12 +43,14 @@ public class AdminBridge {
     private static final String FLASHLABEL_PACKAGE = "com.flashlabel.flashlabelpro";
     private static final String HEREPRINT_PACKAGE = "com.hprt.hereprint";
     /**
-     * Tạm thời tắt mở thẳng app in tới editor: Aiyin cold-start chưa ổn định
-     * (đôi khi dừng Trang chủ, retry từ nền bị Android BAL_BLOCK). Khi tắt,
-     * mode "auto" và lựa chọn app đều mở bảng chia sẻ (chooser) như thủ công.
-     * Xem task chưa xong tại docs/tasks.md mục 12s.
+     * Mở thẳng app in tới màn hình chỉnh sửa ảnh (không qua bảng chia sẻ) cho
+     * Aiyin và FlashLabel Pro — hai app đã kiểm chứng vào editor ổn định qua
+     * chooser một lựa chọn. HerePrint vẫn mở bảng chia sẻ vì cần kết nối máy in
+     * trước khi vào editor. Chế độ thủ công luôn mở bảng chia sẻ.
      */
-    private static final boolean AUTO_PRINT_DIRECT_ENABLED = false;
+    private static boolean supportsDirectPrint(String appKey) {
+        return "aiyin".equals(appKey) || "flashlabel".equals(appKey);
+    }
 
     private final Activity activity;
 
@@ -92,9 +94,9 @@ public class AdminBridge {
             }
             Uri uri = LocalFileProvider.uriForFile(activity, "print", safeName);
 
-            boolean autoMode = AUTO_PRINT_DIRECT_ENABLED
-                    && "auto".equalsIgnoreCase(mode == null ? "" : mode.trim());
             String normalizedApp = normalizePrintApp(appKey);
+            boolean autoMode = "auto".equalsIgnoreCase(mode == null ? "" : mode.trim())
+                    && supportsDirectPrint(normalizedApp);
             AtomicReference<String> error = new AtomicReference<>();
             AtomicReference<String> target = new AtomicReference<>("chooser");
             CountDownLatch latch = new CountDownLatch(1);

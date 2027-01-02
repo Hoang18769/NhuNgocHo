@@ -477,6 +477,12 @@
   border: 1px solid var(--color-success);
 }
 
+.admin-badge--danger {
+  background: var(--color-danger);
+  color: #fff;
+  border: 1px solid var(--color-danger);
+}
+
 .admin-table-wrap {
   max-width: 100%;
   overflow-x: auto;

@@ -26,10 +26,7 @@ import {
   syncAdminSessionToNative,
   type CurrentAdmin,
 } from '@/data/auth'
-import {
-  clearAdminNativeSession,
-  getAdminNativeBridge,
-} from '@/lib/adminApp'
+import { getAdminNativeBridge } from '@/lib/adminApp'
 import { supabase } from '@/lib/supabase'
 import { adminNotificationTarget, notificationTitle } from '@/lib/notificationText'
 import {
@@ -121,10 +118,10 @@ export function AdminLayout() {
     window.addEventListener('nhungocho-native-resume', onResume)
     document.addEventListener('visibilitychange', onResume)
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
-        clearAdminNativeSession()
-        return
-      }
+      // Không xoá phiên native ở đây: SIGNED_OUT có thể chỉ do refresh token
+      // cũ của web thất bại, còn phiên native (đã xoay vòng) vẫn hợp lệ.
+      // Đăng xuất chủ động đã xoá native trong `signOutAdmin`.
+      if (event === 'SIGNED_OUT') return
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
         setTimeout(() => {
           if (!cancelled) void sync()

@@ -42,7 +42,7 @@ import { PRINT_APPS, parsePrintApp, type PrintAppKey } from '@/lib/printSettings
 import { vibrateDevice } from '@/lib/adminApp'
 import { computePrintPickerPlacement } from './printPickerLayout'
 import { useRealtime, useWakeLock } from '@/features/admin/useAdminRealtime'
-import { isOverdue } from '@/features/admin/reminders'
+import { isOrderOverdue, isOverdue } from '@/features/admin/reminders'
 import { useDialogKeyboard } from '@/features/admin/useDialogKeyboard'
 import { printOrderBill } from '@/features/admin/billShare'
 import { useBillTemplate } from '@/features/admin/useBillTemplate'
@@ -83,6 +83,7 @@ export function A02Dashboard() {
   const [orders, setOrders] = useState<OrderWithItems[]>([])
   const [prep, setPrep] = useState<PrepRow[]>([])
   const [reloadKey, setReloadKey] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [prepOpen, setPrepOpen] = useState(false)
@@ -104,6 +105,12 @@ export function A02Dashboard() {
   const { status: realtimeStatus } = useRealtime({
     onChange: () => setReloadKey((key) => key + 1),
   })
+
+  // Cập nhật mốc thời gian mỗi phút để badge "Quá hạn" tự hiện dù không reload.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const wakeLock = useWakeLock()
   const { templateRef } = useBillTemplate()
 
@@ -321,6 +328,7 @@ export function A02Dashboard() {
             busyId={busyId}
             run={run}
             templateRef={templateRef}
+            now={now}
           />
         </div>
 
@@ -374,11 +382,13 @@ function QueueList({
   busyId,
   run,
   templateRef,
+  now,
 }: {
   orders: OrderWithItems[]
   busyId: number | null
   run: (orderId: number, action: () => Promise<void>) => Promise<void>
   templateRef: { current: BillTemplate }
+  now: number
 }) {
   const newOrders = orders.filter((order) => order.status === 'new')
   const requests = orders.filter((order) => order.status === 'request')
@@ -390,7 +400,7 @@ function QueueList({
         <>
           <p className="admin-subheading">Mới ({newOrders.length})</p>
           {newOrders.map((order) => (
-            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} />
+            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} now={now} />
           ))}
         </>
       ) : null}
@@ -399,14 +409,14 @@ function QueueList({
         <>
           <p className="admin-subheading">Yêu cầu chờ duyệt ({requests.length})</p>
           {requests.map((order) => (
-            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} />
+            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} now={now} />
           ))}
         </>
       ) : null}
 
       {others.length > 0
         ? others.map((order) => (
-            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} />
+            <OrderCard key={order.id} order={order} busyId={busyId} run={run} templateRef={templateRef} now={now} />
           ))
         : null}
     </div>
@@ -418,11 +428,13 @@ function OrderCard({
   busyId,
   run,
   templateRef,
+  now,
 }: {
   order: OrderWithItems
   busyId: number | null
   run: (orderId: number, action: () => Promise<void>) => Promise<void>
   templateRef: { current: BillTemplate }
+  now: number
 }) {
   const navigate = useNavigate()
   const busy = busyId === order.id
@@ -640,7 +652,8 @@ function OrderCard({
             <span className="admin-field__hint">{TYPE_LABELS[order.type]}</span>
             {claimed ? <span className="admin-badge admin-badge--editable">Đã báo chuyển</span> : null}
             {hasCancelRequest ? <span className="admin-badge admin-badge--readonly">Xin huỷ{order.cancel_request_late ? ' muộn' : ''}</span> : null}
-            {order.status === 'request' && isOverdue({ request_expires_at: order.request_expires_at }) ? <span className="admin-badge admin-badge--editable">Quá hạn</span> : null}
+            {isOrderOverdue(order, now) ? <span className="admin-badge admin-badge--danger">Quá hạn</span> : null}
+            {order.status === 'request' && isOverdue({ request_expires_at: order.request_expires_at }, now) ? <span className="admin-badge admin-badge--editable">Quá hạn duyệt</span> : null}
             {order.status === 'request' && order.awaiting_customer ? <span className="admin-badge admin-badge--readonly">Chờ khách xác nhận</span> : null}
             {order.status === 'request' && order.customer_confirmed_at ? <span className="admin-badge admin-badge--editable">Khách đã đồng ý đề xuất</span> : null}
             {order.needs_attention ? <span className="admin-badge" style={{ background: '#dc2626', color: '#fff' }}>Đơn cần chú ý</span> : null}

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { REMIND_EVERY_MS, isOverdue, nextReminderAt, readBoolSetting } from './reminders'
+import {
+  ORDER_OVERDUE_MS,
+  REMIND_EVERY_MS,
+  isOrderOverdue,
+  isOverdue,
+  nextReminderAt,
+  readBoolSetting,
+} from './reminders'
 
 const now = new Date('2026-12-07T10:00:00Z').getTime()
 const later = new Date('2026-12-07T10:30:00Z').toISOString()
@@ -89,5 +96,50 @@ describe('isOverdue', () => {
 
   it('không có mốc thì không coi là quá hạn', () => {
     expect(isOverdue({ request_expires_at: null }, now)).toBe(false)
+  })
+})
+
+describe('isOrderOverdue (tạm thời 2 giờ từ lúc đặt)', () => {
+  const localNow = new Date(2026, 11, 7, 10, 0, 0).getTime()
+  const hoursAgo = (hours: number) => new Date(localNow - hours * 60 * 60 * 1000).toISOString()
+
+  it('quá hạn khi đã đặt đủ 2 giờ', () => {
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(2), type: 'pickup_now', scheduled_for: null }, localNow),
+    ).toBe(true)
+  })
+
+  it('chưa quá hạn khi mới đặt dưới 2 giờ', () => {
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(1.9), type: 'pickup_now', scheduled_for: null }, localNow),
+    ).toBe(false)
+    expect(ORDER_OVERDUE_MS).toBe(7_200_000)
+  })
+
+  it('đơn giao / tại quán cũng tính quá hạn theo giờ đặt', () => {
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(3), type: 'delivery', scheduled_for: null }, localNow),
+    ).toBe(true)
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(3), type: 'dine_in', scheduled_for: null }, localNow),
+    ).toBe(true)
+  })
+
+  it('đơn hẹn lấy cùng ngày vẫn tính quá hạn', () => {
+    const scheduled = new Date(2026, 11, 7, 18, 0, 0).toISOString()
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(3), type: 'pickup_scheduled', scheduled_for: scheduled }, localNow),
+    ).toBe(true)
+  })
+
+  it('không tính đơn hẹn lấy khác ngày', () => {
+    const tomorrow = new Date(2026, 11, 8, 10, 0, 0).toISOString()
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(3), type: 'pickup_scheduled', scheduled_for: tomorrow }, localNow),
+    ).toBe(false)
+    const yesterday = new Date(2026, 11, 6, 10, 0, 0).toISOString()
+    expect(
+      isOrderOverdue({ created_at: hoursAgo(3), type: 'pickup_scheduled', scheduled_for: yesterday }, localNow),
+    ).toBe(false)
   })
 })

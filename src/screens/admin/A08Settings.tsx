@@ -485,17 +485,19 @@ export function A08Settings() {
                   ))}
                   {printApp === 'hereprint' ? (
                     <p className="admin-field__hint">
-                      HerePrint bắt buộc kết nối máy in trước khi vào màn hình chỉnh sửa ảnh; nếu
-                      chưa kết nối, app sẽ dừng ở màn hình kết nối máy in.
+                      HerePrint bắt buộc kết nối máy in trước khi vào màn hình chỉnh sửa ảnh nên
+                      vẫn mở qua bảng chia sẻ để chọn app; nếu chưa kết nối, app sẽ dừng ở màn
+                      hình kết nối máy in.
                     </p>
                   ) : null}
                 </div>
               ) : null}
               <p className="admin-field__hint">
-                Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt. Tạm thời chế độ Tự
-                động và lựa chọn app cũng mở bảng chia sẻ để chọn app (chờ hoàn thiện mở thẳng
-                tới màn hình chỉnh sửa ảnh cho app in cold-start). Công tắc "Tự động in trong
-                Aiyin" ở mục "Ứng dụng Android" vẫn là tuỳ chọn riêng (mặc định tắt).
+                Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt. Trong APK quản trị,
+                chế độ Tự động mở thẳng Aiyin và FlashLabel Pro tới màn hình chỉnh sửa ảnh;
+                HerePrint vẫn mở bảng chia sẻ để chọn app (cần kết nối máy in trước khi vào
+                chỉnh sửa). Công tắc "Tự động in trong Aiyin" ở mục "Ứng dụng Android" vẫn là
+                tuỳ chọn riêng (mặc định tắt).
               </p>
             </div>
           </div>
