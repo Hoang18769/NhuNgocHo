@@ -242,12 +242,18 @@ public class NotificationPollingService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!isEnabled(this) || !hasNotificationPermission(this) || !hasSession(this)) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
+        // Phải gọi startForeground trước mọi kiểm tra/return vì dịch vụ được
+        // khởi động bằng startForegroundService(): nếu thoát sớm mà chưa gọi,
+        // Android sẽ ném ForegroundServiceDidNotStartInTimeException và văng app.
         try {
-            Notification ongoing = buildOngoingNotification(this);
+            Notification ongoing;
+            try {
+                ongoing = buildOngoingNotification(this);
+            } catch (Exception e) {
+                ongoing = new Notification.Builder(this, CHANNEL_SERVICE)
+                        .setSmallIcon(R.drawable.ic_stat_silent)
+                        .build();
+            }
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(
                         ONGOING_ID,
@@ -258,6 +264,10 @@ public class NotificationPollingService extends Service {
             }
         } catch (Exception e) {
             Log.w(TAG, "Không hiển thị được thông báo thường trực: " + e.getClass().getSimpleName());
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!isEnabled(this) || !hasNotificationPermission(this) || !hasSession(this)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -638,47 +648,61 @@ public class NotificationPollingService extends Service {
 
     public static void createChannels(Context context) {
         if (Build.VERSION.SDK_INT < 26) return;
-        NotificationManager manager =
-                (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
+        try {
+            NotificationManager manager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
 
-        AudioAttributes audio = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                .build();
+            AudioAttributes audio = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .build();
 
-        NotificationChannel orders = new NotificationChannel(
-                CHANNEL_ORDERS, "Đơn mới & nhắc duyệt", NotificationManager.IMPORTANCE_HIGH);
-        orders.setDescription("Đơn mới, nhắc duyệt request, phản hồi đề xuất của khách.");
-        orders.enableVibration(true);
-        orders.setVibrationPattern(new long[] {0, 350, 150, 350});
-        orders.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        orders.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
-        manager.createNotificationChannel(orders);
+            if (manager.getNotificationChannel(CHANNEL_ORDERS) == null) {
+                NotificationChannel orders = new NotificationChannel(
+                        CHANNEL_ORDERS,
+                        "Đơn mới & nhắc duyệt",
+                        NotificationManager.IMPORTANCE_HIGH);
+                orders.setDescription("Đơn mới, nhắc duyệt request, phản hồi đề xuất của khách.");
+                orders.enableVibration(true);
+                orders.setVibrationPattern(new long[] {0, 350, 150, 350});
+                orders.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                orders.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
+                manager.createNotificationChannel(orders);
+            }
 
-        NotificationChannel messages = new NotificationChannel(
-                CHANNEL_MESSAGES, "Tin nhắn khách", NotificationManager.IMPORTANCE_HIGH);
-        messages.setDescription("Tin nhắn khách gửi cho quán.");
-        messages.enableVibration(true);
-        messages.setVibrationPattern(new long[] {0, 250, 120, 250});
-        messages.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        messages.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
-        manager.createNotificationChannel(messages);
+            if (manager.getNotificationChannel(CHANNEL_MESSAGES) == null) {
+                NotificationChannel messages = new NotificationChannel(
+                        CHANNEL_MESSAGES,
+                        "Tin nhắn khách",
+                        NotificationManager.IMPORTANCE_HIGH);
+                messages.setDescription("Tin nhắn khách gửi cho quán.");
+                messages.enableVibration(true);
+                messages.setVibrationPattern(new long[] {0, 250, 120, 250});
+                messages.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                messages.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
+                manager.createNotificationChannel(messages);
+            }
 
-        // Android 14 bắt buộc foreground service phải có notification và tự nâng
-        // kênh IMPORTANCE_NONE lên LOW (rơi vào mục "Im lặng" -> hiện icon chuông
-        // gạch trên thanh trạng thái). Tạo kênh DEFAULT nhưng không âm/rung và
-        // dùng icon trong suốt + nội dung rỗng để không hiện trên thanh trạng thái.
-        // Kênh ID cũ `nho_service_none` (nếu có) bị xoá.
-        NotificationChannel service = new NotificationChannel(
-                CHANNEL_SERVICE, "Theo dõi đơn mới", NotificationManager.IMPORTANCE_DEFAULT);
-        service.setDescription("Dịch vụ nền theo dõi đơn mới và tin nhắn khách.");
-        service.setShowBadge(false);
-        service.setSound(null, null);
-        service.enableVibration(false);
-        service.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
-        manager.createNotificationChannel(service);
-        if (manager.getNotificationChannel("nho_service_none") != null) {
-            manager.deleteNotificationChannel("nho_service_none");
+            // Chỉ tạo kênh foreground service khi chưa có để không ghi đè lựa chọn
+            // (tắt/ẩn) người dùng đã đặt trong Cài đặt thông báo của Android. Không
+            // xoá/tạo lại kênh mỗi lần mở app hay sau cập nhật APK.
+            if (manager.getNotificationChannel(CHANNEL_SERVICE) == null) {
+                NotificationChannel service = new NotificationChannel(
+                        CHANNEL_SERVICE,
+                        "Theo dõi đơn mới",
+                        NotificationManager.IMPORTANCE_DEFAULT);
+                service.setDescription("Dịch vụ nền theo dõi đơn mới và tin nhắn khách.");
+                service.setShowBadge(false);
+                service.setSound(null, null);
+                service.enableVibration(false);
+                service.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+                manager.createNotificationChannel(service);
+            }
+            if (manager.getNotificationChannel("nho_service_none") != null) {
+                manager.deleteNotificationChannel("nho_service_none");
+            }
+        } catch (Exception ignored) {
+            // Không để lỗi kênh thông báo làm văng ứng dụng.
         }
     }
 

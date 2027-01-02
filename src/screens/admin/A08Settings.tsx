@@ -24,10 +24,8 @@ import { BillTemplateEditor } from '@/features/admin/BillTemplateEditor'
 import {
   checkAdminAppUpdate,
   getAdminAppInfo,
-  getAdminAutoPrintEnabled,
   getAdminNotificationsEnabled,
   openAdminNotificationSettings,
-  setAdminAutoPrintEnabled,
   setAdminNotificationsEnabled,
 } from '@/lib/adminApp'
 import { uploadProductImage } from '@/data/storage'
@@ -100,7 +98,6 @@ export function A08Settings() {
   const [adminPushBusy, setAdminPushBusy] = useState(false)
   const [adminPushMessage, setAdminPushMessage] = useState<string | null>(null)
   const [appInfo] = useState(() => getAdminAppInfo())
-  const [autoPrintEnabled, setAutoPrintEnabled] = useState(() => getAdminAutoPrintEnabled())
   const [printMode, setPrintMode] = useState<PrintMode>(() => parsePrintMode(null))
   const [printApp, setPrintAppState] = useState<PrintAppKey>(() => getPrintApp())
   const [nativeNotifEnabled, setNativeNotifEnabled] = useState(() =>
@@ -496,8 +493,8 @@ export function A08Settings() {
                 Trên trình duyệt/PWA chỉ dùng bảng chia sẻ của trình duyệt. Trong APK quản trị,
                 chế độ Tự động mở thẳng Aiyin và FlashLabel Pro tới màn hình chỉnh sửa ảnh;
                 HerePrint vẫn mở bảng chia sẻ để chọn app (cần kết nối máy in trước khi vào
-                chỉnh sửa). Công tắc "Tự động in trong Aiyin" ở mục "Ứng dụng Android" vẫn là
-                tuỳ chọn riêng (mặc định tắt).
+                chỉnh sửa). APK không dùng quyền Trợ năng; sau khi mở thẳng Aiyin, bấm In trong
+                Aiyin để in.
               </p>
             </div>
           </div>
@@ -519,7 +516,7 @@ export function A08Settings() {
                 <>
                   <p className="admin-field__hint">
                     Phiên bản {appInfo.versionName} (mã {appInfo.versionCode}). Ứng dụng tự kiểm
-                    tra bản mới khi mở; bấm nút để kiểm tra ngay.
+                    tra bản mới khi mở, khi quay lại và định kỳ; bấm nút để kiểm tra ngay.
                   </p>
                   <div className="admin-actions">
                     <button
@@ -530,33 +527,12 @@ export function A08Settings() {
                       Kiểm tra cập nhật
                     </button>
                   </div>
-                  <label
-                    className="admin-field-row"
-                    style={{ gap: '8px', alignItems: 'center', marginTop: 'var(--space-3)', cursor: 'pointer' }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={autoPrintEnabled}
-                      onChange={(event) => {
-                        const next = event.target.checked
-                        setAutoPrintEnabled(next)
-                        setAdminAutoPrintEnabled(next)
-                      }}
-                    />
-                    <span>Tự động in trong Aiyin</span>
-                  </label>
-                  <p className="admin-field__hint">
-                    Mặc định tắt. Khi bật, bấm "In bill" sẽ tự mở Aiyin và tự bấm In → Lập tức in
-                    (độ đậm 2) — cần bật Cài đặt → Trợ năng → "Tự động in hoá đơn". Tắt để tránh
-                    ảnh hưởng ứng dụng ngân hàng.
-                  </p>
                 </>
               ) : (
                 <>
                   <p className="admin-field__hint">
                     Tải APK quản trị để cài trên điện thoại Android (mở trong trình duyệt điện
-                    thoại rồi cho phép cài ứng dụng không rõ nguồn). Tự động in trong Aiyin cần
-                    bật Trợ năng → "Tự động in hoá đơn".
+                    thoại rồi cho phép cài ứng dụng không rõ nguồn).
                   </p>
                   <div className="admin-actions">
                     <a

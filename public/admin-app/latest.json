@@ -1,9 +1,9 @@
 {
-  "versionCode": 10,
-  "versionName": "1.0.9",
+  "versionCode": 12,
+  "versionName": "1.0.11",
   "apkUrl": "/admin-app/nhungocho-admin.apk",
-  "sha256": "47409759a183d16aa8e16918629804f8199d896bd03dbbffa6d6119cfdacc2b4",
-  "size": 74000,
-  "publishedAt": "2027-01-02T02:23:02.379Z",
-  "notes": "Bản 1.0.9: sửa lỗi tự đăng xuất khi có bản mới, cảnh báo đơn quá hạn 2 giờ, mở thẳng Aiyin/FlashLabel Pro khi in, tối ưu thông báo thường trực."
+  "sha256": "c38acb8814413fc795ba18af0a9a88608a6afcf2bff67616b7bc3ed8b3851e42",
+  "size": 67256,
+  "publishedAt": "2027-01-02T08:23:34.944Z",
+  "notes": "Bản 1.0.11: bỏ quyền Trợ năng để tránh Play Protect chặn; vẫn mở thẳng Aiyin/FlashLabel Pro và tự báo bản mới khi mở ứng dụng."
 }

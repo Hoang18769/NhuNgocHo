@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.ValueCallback;
@@ -14,8 +17,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import java.net.URL;
 
@@ -26,6 +32,7 @@ import java.net.URL;
 public class MainActivity extends Activity {
     public static final int REQ_NOTIFICATIONS = 1002;
     private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static final String STATE_LAST_URL = "last_url";
     private static volatile boolean appInForeground = false;
 
     public static boolean isAppInForeground() {
@@ -35,6 +42,15 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ProgressBar progressBar;
     private ValueCallback<Uri[]> filePathCallback;
+    private String currentUrl;
+    private final Handler updateHandler = new Handler(Looper.getMainLooper());
+    private final Runnable updateCheckRunnable = new Runnable() {
+        @Override
+        public void run() {
+            UpdateManager.checkForUpdate(MainActivity.this, false);
+            updateHandler.postDelayed(this, UpdateManager.AUTO_CHECK_INTERVAL_MS);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,23 +58,40 @@ public class MainActivity extends Activity {
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
+        try {
+            setupWebView(savedInstanceState);
+        } catch (RuntimeException e) {
+            webView = null;
+            progressBar = null;
+            showWebViewError();
+        }
+        try {
+            NotificationPollingService.createChannels(this);
+        } catch (Exception ignored) {
+            // Lỗi kênh thông báo không được làm ứng dụng văng khi mở.
+        }
+    }
 
+    private void setupWebView(Bundle savedInstanceState) {
         FrameLayout root = new FrameLayout(this);
-        webView = new WebView(this);
+        WebView view = new WebView(this);
         root.addView(
-                webView,
+                view,
                 new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
 
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setIndeterminate(true);
+        ProgressBar progress =
+                new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
         root.addView(
-                progressBar,
+                progress,
                 new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         Math.max(2, dp(3))));
         setContentView(root);
+        webView = view;
+        progressBar = progress;
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -94,6 +127,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
+                currentUrl = url;
             }
         });
 
@@ -119,14 +153,46 @@ public class MainActivity extends Activity {
             }
         });
 
-        NotificationPollingService.createChannels(this);
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
+        // Không dùng webView.restoreState(): trạng thái WebView lưu từ bản APK
+        // cũ/tiến trình cũ có thể gây crash khi mở lại sau cập nhật. Chỉ khôi
+        // phục URL gần nhất (cùng domain) rồi tải lại trang sạch.
+        String openPath = getIntent() == null ? null : getIntent().getStringExtra("open_path");
+        String savedUrl = savedInstanceState == null
+                ? null
+                : savedInstanceState.getString(STATE_LAST_URL);
+        String initialUrl;
+        if (openPath != null && openPath.startsWith("/")) {
+            initialUrl = resolvePathUrl(openPath);
+        } else if (isAppUrl(savedUrl)) {
+            initialUrl = savedUrl;
         } else {
-            webView.loadUrl(resolveOpenUrl(getIntent()));
+            initialUrl = BuildConfig.BASE_URL;
         }
+        currentUrl = initialUrl;
+        webView.loadUrl(initialUrl);
+    }
 
-        UpdateManager.checkForUpdate(this, false);
+    private void showWebViewError() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        int pad = dp(24);
+        box.setPadding(pad, pad, pad, pad);
+        TextView message = new TextView(this);
+        message.setText("Không mở được trình duyệt nội bộ. Bấm Thử lại để mở lại ứng dụng.");
+        box.addView(message);
+        Button retry = new Button(this);
+        retry.setText("Thử lại");
+        retry.setOnClickListener(v -> recreate());
+        box.addView(retry);
+        setContentView(box);
+    }
+
+    private boolean isAppUrl(String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme();
+        return ("http".equals(scheme) || "https".equals(scheme)) && isAppHost(uri);
     }
 
     private String resolveOpenUrl(Intent intent) {
@@ -152,7 +218,9 @@ public class MainActivity extends Activity {
         String path = intent.getStringExtra("open_path");
         if (path != null && path.startsWith("/") && webView != null) {
             intent.removeExtra("open_path");
-            webView.loadUrl(resolvePathUrl(path));
+            String url = resolvePathUrl(path);
+            currentUrl = url;
+            webView.loadUrl(url);
         }
     }
 
@@ -181,8 +249,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (webView != null) {
-            webView.saveState(outState);
+        if (currentUrl != null) {
+            outState.putString(STATE_LAST_URL, currentUrl);
         }
     }
 
@@ -205,12 +273,16 @@ public class MainActivity extends Activity {
                     "window.dispatchEvent(new Event('nhungocho-native-resume'))", null);
         }
         UpdateManager.onResume(this);
+        UpdateManager.checkForUpdate(this, false);
+        updateHandler.removeCallbacks(updateCheckRunnable);
+        updateHandler.postDelayed(updateCheckRunnable, UpdateManager.AUTO_CHECK_INTERVAL_MS);
         NotificationPollingService.syncFromPrefs(this);
     }
 
     @Override
     protected void onPause() {
         appInForeground = false;
+        updateHandler.removeCallbacks(updateCheckRunnable);
         if (webView != null) {
             webView.onPause();
         }
@@ -264,6 +336,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         appInForeground = false;
+        updateHandler.removeCallbacks(updateCheckRunnable);
         if (webView != null) {
             webView.destroy();
             webView = null;

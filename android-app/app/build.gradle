@@ -8,8 +8,8 @@ def prop = { String name, String fallback ->
 
 def baseUrl = prop('nhungocho.baseUrl', 'https://nhungocho.hoang18769.workers.dev/admin')
 def updateUrl = prop('nhungocho.updateUrl', 'https://nhungocho.hoang18769.workers.dev/admin-app/latest.json')
-def appVersionCode = prop('nhungocho.versionCode', '10').toInteger()
-def appVersionName = prop('nhungocho.versionName', '1.0.9')
+def appVersionCode = prop('nhungocho.versionCode', '12').toInteger()
+def appVersionName = prop('nhungocho.versionName', '1.0.11')
 def usesCleartext = baseUrl.startsWith('http://') || updateUrl.startsWith('http://')
 def signingPropsFile = project.findProperty('nhungocho.signingProperties') != null
         ? file(project.findProperty('nhungocho.signingProperties'))

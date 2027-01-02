@@ -117,10 +117,6 @@ public class AdminBridge {
                                     if (openAutoShareChooser(uri, targetPackage)) {
                                         target.set(normalizedApp);
                                         openedAuto = true;
-                                        if ("aiyin".equals(normalizedApp)) {
-                                            PrintAutomationService.begin(
-                                                    activity.getApplicationContext(), uri);
-                                        }
                                     }
                                 } catch (ActivityNotFoundException e) {
                                     openedAuto = false;
@@ -349,36 +345,12 @@ public class AdminBridge {
         }
     }
 
-    /** Công tắc tự động in trong Aiyin (mặc định tắt, lưu SharedPreferences). */
-    @JavascriptInterface
-    public String getAutoPrintEnabled() {
-        try {
-            JSONObject json = new JSONObject();
-            json.put("ok", true);
-            json.put("enabled", PrintAutomationService.isAutoPrintEnabled(activity));
-            return json.toString();
-        } catch (Exception e) {
-            return "{\"ok\":false,\"error\":\"Không đọc được cấu hình tự động in.\"}";
-        }
-    }
-
-    @JavascriptInterface
-    public String setAutoPrintEnabled(boolean enabled) {
-        try {
-            boolean saved = PrintAutomationService.setAutoPrintEnabled(activity, enabled);
-            JSONObject json = new JSONObject();
-            json.put("ok", true);
-            json.put("enabled", saved);
-            return json.toString();
-        } catch (Exception e) {
-            return "{\"ok\":false,\"error\":\"Không lưu được cấu hình tự động in.\"}";
-        }
-    }
-
     /** Công tắc thông báo đơn mới & tin nhắn khách trong app Android. */
     @JavascriptInterface
     public String getNotificationsEnabled() {
-        return enabledJson(NotificationPollingService.isEnabled(activity));
+        boolean effective = NotificationPollingService.isEnabled(activity)
+                && NotificationPollingService.hasNotificationPermission(activity);
+        return enabledJson(effective);
     }
 
     @JavascriptInterface

@@ -35,12 +35,16 @@ import java.util.Locale;
  * cài đặt (trừ thiết bị Device Owner).
  */
 public final class UpdateManager {
-    private static final long AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000L;
+    /** Khoảng giãn cách tối thiểu giữa hai lần tự kiểm tra khi app đang mở. */
+    static final long AUTO_CHECK_INTERVAL_MS = 5L * 60 * 1000L;
     private static final String PREFS = "nhungocho_update";
+    private static final String KEY_LAST_CHECK = "last_check";
+    private static final String KEY_PROMPTED_VERSION = "prompted_version";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static boolean checking = false;
     private static boolean downloading = false;
+    private static boolean dialogShowing = false;
     private static UpdateInfo pendingInfo;
 
     private UpdateManager() {}
@@ -56,9 +60,11 @@ public final class UpdateManager {
 
     public static void checkForUpdate(Activity activity, boolean manual) {
         final Context appContext = activity.getApplicationContext();
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        final SharedPreferences prefs =
+                appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (!manual) {
-            SharedPreferences prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            long last = prefs.getLong("last_check", 0L);
+            long last = prefs.getLong(KEY_LAST_CHECK, 0L);
             if (System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MS) {
                 return;
             }
@@ -67,19 +73,12 @@ public final class UpdateManager {
             if (checking) return;
             checking = true;
         }
+        prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply();
         new Thread(() -> {
             try {
                 UpdateInfo info = fetchManifest(BuildConfig.UPDATE_URL);
-                appContext
-                        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                        .edit()
-                        .putLong("last_check", System.currentTimeMillis())
-                        .apply();
                 if (info.versionCode > BuildConfig.VERSION_CODE) {
-                    MAIN.post(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        showUpdateDialog(activity, info);
-                    });
+                    postShowUpdate(activity, info, !manual);
                 } else if (manual) {
                     MAIN.post(
                             () -> Toast.makeText(
@@ -104,6 +103,32 @@ public final class UpdateManager {
                 }
             }
         }, "nhungocho-update-check").start();
+    }
+
+    private static void postShowUpdate(Activity activity, UpdateInfo info, boolean autoPrompt) {
+        MAIN.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            SharedPreferences prefs = activity
+                    .getApplicationContext()
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (autoPrompt && !MainActivity.isAppInForeground()) {
+                // Bị đưa ra nền trước khi kịp hiện hộp thoại: kiểm tra lại ngay
+                // lần quay lại ứng dụng kế tiếp thay vì chờ hết khoảng giãn cách.
+                prefs.edit().putLong(KEY_LAST_CHECK, 0L).apply();
+                return;
+            }
+            if (autoPrompt && info.versionCode <= prefs.getInt(KEY_PROMPTED_VERSION, 0)) {
+                return;
+            }
+            synchronized (UpdateManager.class) {
+                if (dialogShowing) return;
+                dialogShowing = true;
+            }
+            if (autoPrompt) {
+                prefs.edit().putInt(KEY_PROMPTED_VERSION, info.versionCode).apply();
+            }
+            showUpdateDialog(activity, info);
+        });
     }
 
     private static UpdateInfo fetchManifest(String manifestUrl) throws Exception {
@@ -168,6 +193,11 @@ public final class UpdateManager {
                 .setMessage(message.toString())
                 .setPositiveButton("Cập nhật", (dialog, which) -> startInstallFlow(activity, info))
                 .setNegativeButton("Để sau", null)
+                .setOnDismissListener(dialog -> {
+                    synchronized (UpdateManager.class) {
+                        dialogShowing = false;
+                    }
+                })
                 .show();
     }
 

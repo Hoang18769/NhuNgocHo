@@ -16,8 +16,6 @@ export type AdminNativeBridge = {
   getAppInfo?: () => string
   checkUpdate?: () => string | boolean
   vibrate?: (milliseconds: number) => string | boolean
-  getAutoPrintEnabled?: () => string | boolean
-  setAutoPrintEnabled?: (enabled: boolean) => string | boolean
   getNotificationsEnabled?: () => string | boolean
   setNotificationsEnabled?: (enabled: boolean) => string | boolean
   openNotificationSettings?: () => string | boolean
@@ -134,29 +132,6 @@ export function vibrateDevice(milliseconds: number): void {
     } catch {
       // Bỏ qua.
     }
-  }
-}
-
-/** Công tắc tự động in trong Aiyin (mặc định tắt; lưu trong SharedPreferences của app). */
-export function getAdminAutoPrintEnabled(): boolean {
-  const bridge = getAdminNativeBridge()
-  if (!bridge || typeof bridge.getAutoPrintEnabled !== 'function') return false
-  try {
-    const result = parseBridgeResult(bridge.getAutoPrintEnabled())
-    return result.ok && result.enabled === true
-  } catch {
-    return false
-  }
-}
-
-export function setAdminAutoPrintEnabled(enabled: boolean): boolean {
-  const bridge = getAdminNativeBridge()
-  if (!bridge || typeof bridge.setAutoPrintEnabled !== 'function') return false
-  try {
-    const result = parseBridgeResult(bridge.setAutoPrintEnabled(enabled))
-    return result.ok && result.enabled === enabled
-  } catch {
-    return false
   }
 }
 
